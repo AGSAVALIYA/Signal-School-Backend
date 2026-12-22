@@ -5,15 +5,48 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
-### Changed
-- Docker Compose publishes the web app on port **18080** (was 8080; the container still listens on 8080) and takes
-  `WEB_BIND` (e.g. `127.0.0.1` behind a tunnel or reverse proxy on the same host). Existing `.env.stack` files keep
-  their own `WEB_PORT`. The API alone is also published on `127.0.0.1:18081` (`API_BIND`, `API_PORT`), for a
-  separate tunnel hostname; `REAL_IP_HEADER`/`REAL_IP_FROM` give the web container the visitor's IP behind
-  Cloudflare Tunnel, so login and request limits count each visitor, not the tunnel. Cloudflare Tunnel set-up in
-  `docs/deployment.md`.
+### Fixed
+- **Lost or wrong data:** CSV import swapped day and month and dropped leading zeros; a refused photo or diary save deleted
+  the old photo; attendance marked offline was refused as a whole when one child had left meanwhile; two phones saving
+  the same class at the same moment could fail with a server error.
+- After the new-year wizard ran, the year still running looked empty everywhere (class lists, attendance, exports).
+- Automatic register (GR) numbers skip numbers typed by hand; before, admissions got stuck on the first one in use.
+- Import preview reports everything the import would refuse, with the row number of the sheet; files with more than
+  2,000 children are refused instead of being cut off.
+- A refresh whose answer was lost on a bad connection logged the user out; it can now be repeated for 60 seconds
+  (migration `0005-refresh-rotation`).
+- Login works however the mobile number is typed (`+91 …`, `0…`, spaces), and one number cannot get two accounts. Only
+  failed logins count towards the login limit, so a school behind one address can log in together.
+- Attendance percentages no longer count days later declared a holiday; exam days and events are school days.
+- Impossible dates (31 February), huge ids, broken URLs and other wrong input get a 400 with the field, not a 500.
+- Excel exports fail no more when a year or class is called `2026/27` or contains `[ ]`.
+- While the database restarts the API answers `503 UNAVAILABLE` instead of a 500, so phones keep attendance and retry.
+- `create-owner` normalises the mobile number and refuses an existing account, a wrong email or a short password.
+- `npm run stack` on a fresh machine: the private permissions used for `.env.stack` also applied to the web app it
+  cloned, so nginx could not read its files and the web container kept restarting. Both images now make their code
+  readable whatever the checkout's permissions; `stack -- logs` follows only in a terminal; CI stack job has a timeout.
+- Student import refused .xlsx/.csv files that phones send as a generic file type (picked from WhatsApp or Drive),
+  and a damaged or renamed file gave a server error instead of "This file type is not allowed".
+- Closed academic years showed "0 students" in Academic years and Classes: children who moved up, stayed back or
+  finished school that year are counted now (only those who left during the year are not).
+- Clerks could not admit children, edit them or add photos (refused by the teacher class check).
+- Student list: the status filter was ignored within a year, the order ignored class level, and `%`/`_` in a search
+  matched every child.
+
+### Security
+- A principal could reset the password of somebody who is an owner in another school of the trust, and so take over the
+  trust. Only owners can now change, reset or deactivate them, and nobody changes their own role.
+- Logs no longer contain login tokens, search words (children's names, phone numbers), photo-link signatures or SQL values.
+- The last active school of a trust cannot be archived (it locked everybody out); `POST /schools/:id/restore` reopens one.
+- `proxy-addr` 2.0.8 (critical: IP spoofing through IPv4-mapped IPv6 trust subnets, via Express).
+- Migrations run by a small built-in runner instead of umzug, removing its command-line dependency tree (`argparse`
+  1 → `sprintf-js`, a moderate advisory with no fixed version); the `schema_migrations` table is unchanged. The same
+  advisory in the test tooling is closed with an override to `js-yaml` 4. `npm audit`: 0 vulnerabilities.
 
 ### Added
+- Pages for lists that were cut off or loaded whole: `GET /users`, `GET /health/follow-ups`, `GET /diary/students/:id`.
+- `POST /holidays` takes a range (`endDate`), `DELETE /holidays?ids=` removes one; `GET /users/:id`.
+- Activity log entries for changes to class levels, classes, subjects, activity groups, holidays and restored schools.
 - `npm run db:seed:qa` / `npm run stack -- qa`: the demo plus fixed children and logins (`scripts/demo/qa.js`) that the
   web app's manual QA pack refers to; today is always a school day.
 - `S3_ENDPOINT` for Cloudflare R2 and other S3-compatible storage. Docker Compose can use an outside database and
@@ -44,13 +77,17 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - Gzip compression; `API_RATE_LIMIT`; load-test tooling (`npm run db:seed:perf`, `scripts/bench.js`) and
   [docs/performance.md](docs/performance.md).
 
-### Security
-- `proxy-addr` 2.0.8 (critical: IP spoofing through IPv4-mapped IPv6 trust subnets, via Express).
-- Migrations run by a small built-in runner instead of umzug, removing its command-line dependency tree (`argparse`
-  1 → `sprintf-js`, a moderate advisory with no fixed version); the `schema_migrations` table is unchanged. The same
-  advisory in the test tooling is closed with an override to `js-yaml` 4. `npm audit`: 0 vulnerabilities.
-
 ### Changed
+- Attendance: a save uses fewer queries and plain rows; saving a syllabus is a few statements whatever its size.
+- Dashboard: its 30-day query reads the index only, as intended by `0004`; Postgres vacuumed the attendance table too
+  rarely for that (migration `0006-attendance-vacuum`: 43 → 8 ms for 1,200 children).
+- Tests run in parallel, one database per worker: 56 → 20 s.
+- Docker Compose publishes the web app on port **18080** (was 8080; the container still listens on 8080) and takes
+  `WEB_BIND` (e.g. `127.0.0.1` behind a tunnel or reverse proxy on the same host). Existing `.env.stack` files keep
+  their own `WEB_PORT`. The API alone is also published on `127.0.0.1:18081` (`API_BIND`, `API_PORT`), for a
+  separate tunnel hostname; `REAL_IP_HEADER`/`REAL_IP_FROM` give the web container the visitor's IP behind
+  Cloudflare Tunnel, so login and request limits count each visitor, not the tunnel. Cloudflare Tunnel set-up in
+  `docs/deployment.md`.
 - Load test fixes (`docs/performance.md`): 216 → 333 requests/s in one process, ~430 with two; 40 simultaneous logins
   4.2 → 1.4 s. Passwords use scrypt on the thread pool (bcrypt hashes upgraded at login); user, school and year
   lookups are cached 5 s per process; the JWT key and date formatter are made once; the dashboard's low-attendance
@@ -64,18 +101,6 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   1,200-child school (2,400 enrollments) 46 s → 0.9 s. The per-class promotion screen uses the same code.
 - Attendance sheet and register read in parallel with plain rows; `DB_POOL_MAX` sets the connection pool.
 - `npm run dev` uses `node --watch` instead of nodemon (unpatched advisory in its `braces` dependency).
-
-### Fixed
-- `npm run stack` on a fresh machine: the private permissions used for `.env.stack` also applied to the web app it
-  cloned, so nginx could not read its files and the web container kept restarting. Both images now make their code
-  readable whatever the checkout's permissions; `stack -- logs` follows only in a terminal; CI stack job has a timeout.
-- Student import refused .xlsx/.csv files that phones send as a generic file type (picked from WhatsApp or Drive),
-  and a damaged or renamed file gave a server error instead of "This file type is not allowed".
-- Closed academic years showed "0 students" in Academic years and Classes: children who moved up, stayed back or
-  finished school that year are counted now (only those who left during the year are not).
-- Clerks could not admit children, edit them or add photos (refused by the teacher class check).
-- Student list: the status filter was ignored within a year, the order ignored class level, and `%`/`_` in a search
-  matched every child.
 
 ## 1.0.0
 
