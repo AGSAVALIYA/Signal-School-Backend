@@ -5,6 +5,10 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Documentation
+- User guide, user stories, performance notes and pictures follow the web app's calmer deep-blue look, its one-tap install and
+  the movement of pages and dialogs. No API change.
+
 ### Fixed
 - **Lost or wrong data:** CSV import swapped day and month and dropped leading zeros; a refused photo or diary save deleted
   the old photo; attendance marked offline was refused as a whole when one child had left meanwhile; two phones saving

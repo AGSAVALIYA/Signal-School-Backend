@@ -106,6 +106,9 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | UQ-6 | Children's data is private | See [security](security.md) | ✅ |
 | UQ-7 | Readable for weak eyesight | Me → Text size: Normal / Large / Extra large; screens still fit a 360 px phone at 130% | ✅ (e2e) |
 | UQ-9 | Usable with a screen reader and keyboard | Automated WCAG 2.1 AA scan of every screen reports no violations | ✅ (e2e) |
+| UQ-10 | The app is on my phone like any other app, always the newest version | One-tap **Install** (Today, Me); no app store; new versions take over when the app is opened or after a break, never over unsaved work | ✅ (e2e, unit) |
+| UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; under 0.3 s, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
+| UQ-12 | One look tells me what to do | One filled button per screen; red only for absent and mistakes; help texts behind "?" | ✅ |
 | UQ-8 | Indian names display correctly | Avatar initials keep Devanagari/Gujarati syllables whole | ✅ (unit) |
 
 ## Later (not in v1)

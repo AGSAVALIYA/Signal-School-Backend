@@ -169,6 +169,18 @@ Android phone, on the 1,200-child data:
 | Changing one child's decision in the new-year wizard (1,200 children) | **5,500 ms** | 138 ms |
 | Ticking "Search all years" above a list of 50 children | 0.3 s | 0.2 s |
 
+With the processor slowed down **6×** (a very cheap phone), after the lists that are open all day became plain elements with one
+shared style (`LongList` in the web app) instead of MUI components in every row:
+
+| Longest time the screen could not react | Before | After |
+|---|---:|---:|
+| Going back from a child to the list of 50 | 733 ms | 280 ms |
+| Opening the list of 50 children | 509 ms | 220 ms |
+| Opening an attendance sheet (17 children) | 396 ms | 175 ms |
+
+- **Movement** (a button that opens into its page or dialog) changes only `transform` and `opacity` of empty, one-coloured
+  layers, which the graphics chip does by itself while the page is still being built. In a Chrome trace none of these
+  animations ran on the main thread. The first sign of a tap shows after about 40 ms, also at 6×.
 - **Languages:** only English is in the main bundle; हिंदी / मराठी / ગુજરાતી are separate chunks loaded when chosen (or for a
   guardian's WhatsApp message) and precached for offline use. The app renders after the chosen language has loaded, so
   there is no English flash.

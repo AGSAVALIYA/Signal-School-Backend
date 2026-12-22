@@ -9,18 +9,22 @@ your language on the login screen or under **Me**. Everything below works the sa
 1. The office gives you a **mobile number** (or email) and a **temporary password** (often on WhatsApp).
 2. Open the app link, tap your language, type the number and password, tap **Log in**.
 3. Choose your own password (at least 8 letters/numbers) and type it twice. Done — next time you stay logged in.
-4. Tip: in Chrome tap **⋮ → Add to Home screen** to open the app like any other app, even without internet.
+4. On the first page a card says **Put Signal School on your phone**: tap **Install**. The app then has its own picture on
+   your home screen, opens without internet too, and updates itself. You do not need the Play Store. No card? In Chrome tap
+   **⋮ → Add to Home screen**; on an iPhone tap **Share → Add to Home Screen**. You find it again under **Me**.
 5. At the bottom of the screen are **Today**, **Attendance**, **Students**, **Syllabus** and **More** (marks, your
    profile and the rest). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
 1. **Today** shows your classes. Tap **Take attendance** on your class.
 2. Everyone starts as **P (Present)**. Next to each child there are three buttons: tap **A** for a child who did not
-   come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter.
-3. Tap the big **Save attendance** button. You will see "Saved at 09:10".
+   come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. The line above the
+   list counts present, absent and leave. (**Mark everyone present**, below the last child, starts over.)
+3. Tap the big **Save attendance** button. It turns into a green tick with the result.
+   Another day? Tap the date at the top right.
 4. Made a mistake? Open it again, change, save again. You can correct the last few days (the office decides how many).
 
-**No internet?** Save anyway. The app says "waiting for internet" and uploads by itself later. Do not log out until it
+**No internet?** Save anyway. The button says "Saved on this phone" and the app uploads by itself later. Do not log out until it
 has uploaded — the app warns you if something is still waiting. If the school did not accept it (for example the date
 was locked), a red message on top tells you which class and date to take again.
 
@@ -30,6 +34,10 @@ was locked), a red message on top tells you which class and date to take again.
 ### Show a parent their child's month
 Child's page → **Past years** tab → the calendar at the top shows each day of the month (green present, red absent);
 the arrows above it go to the month before and after.
+
+### Things that move
+A button you tap opens into its page, and folds back when you go back. If you do not like that, or it makes you dizzy, turn on
+**Remove animations** in your phone's settings (under Accessibility): the app then stays still.
 
 ### Class diary and child notes
 - On **Today**, tap **Class diary** to write what you taught and add one photo for the whole class.
@@ -42,6 +50,7 @@ the arrows above it go to the month before and after.
 
 ### Marks
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
+  **Add a remark** opens a line for a few words about the child.
   On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
 
 ### Health camp
@@ -97,7 +106,7 @@ The **Dashboard** shows a checklist; tap **Do this** on each line:
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
-The **Dashboard** starts with today: which classes have not taken attendance (tap to open), how many children are absent
+The **Dashboard** starts with today: how many classes have taken attendance, which are still waiting (tap to open), how many children are absent
 and **meals to serve** ("so far" until every class is done). Below are children who need a doctor or a call, the two-week
 attendance trend, syllabus progress and birthdays. Tap a number to open the page behind it.
 
