@@ -6,8 +6,8 @@ your language on the login screen or under **Me**. Everything below works the sa
 ## For teachers
 
 ### First login
-1. The office sends you a WhatsApp message. Tap the **link** in it: the app opens, your number and password are filled in.
-2. Tap your language, then **Log in**. (No WhatsApp? Open the app and type the number and the password from the office.)
+1. The office gives you a message with a **link**. Tap it: the app opens, your number and password are filled in.
+2. Tap your language, then **Log in**. (No link? Open the app and type the number and the password from the office.)
 3. Choose your own password (at least 8 letters/numbers). Done — next time you stay logged in. The link works only once.
 4. On the first page a card says **Put Signal School on your phone**: tap **Install**. The app then has its own picture on
    your home screen, opens without internet too, and updates itself. You do not need the Play Store. No card? In Chrome tap
@@ -34,10 +34,13 @@ was locked), a red message on top tells you which class and date to take again.
 ### Bigger letters
 **Me** → **Text size** → **Large** or **Extra large**. The whole app gets bigger on this phone.
 
-### Show a parent their child's month
-The child's page starts with the calendar of this month (green came, orange leave, red absent) and says "Came 16 of 18
-days"; the arrows above it go to the month before and after. Tap a day to read more about it. **Send this month to the
-family** opens WhatsApp with the days written in the family's language.
+### How is a child doing?
+Tap a child: the page opens with **Studies**.
+- The calendar of this month (green came, orange leave, red absent) says "Came 16 of 18 days"; the arrows above it go to the
+  month before and after. Tap a day to read more about it.
+- Beside or below it is the school year so far: the attendance, and one line per subject with the result of every term, so you
+  see where the child gets better and where it needs help. **Open report card** shows and prints the whole card.
+- **Diary**: what you noticed about the child. **Past years**: the same table for every year before.
 
 ### Things that move
 A button you tap opens into its page, and folds back when you go back. If you do not like that, or it makes you dizzy, turn on
@@ -73,8 +76,8 @@ A button you tap opens into its page, and folds back when you go back. If you do
 3. If the app asks **"Is this child already in the school records?"**, the child (or a child with the same guardian
    phone) is already there — often a family that moved away and came back. Tap the name and use **Re-admit** so the old
    attendance and health history stay together. Only if it is a different child, tap **No, add as a new child**.
-4. Add the guardian's name, **who it is to the child** (father, grandmother …), the phone and the **language**. The child's
-   page then has a big button such as **Call grandmother**, and WhatsApp messages are in the family's own language.
+4. Add the guardian's name, **who it is to the child** (father, grandmother …) and the phone. They stand under **Details** on
+   the child's page.
 
 5. In spring, once next year is prepared, the form first asks **For which school year?** Choose next year for a child who
    starts in June. It is then in its class from the first day; until then its page says when it starts.
@@ -85,15 +88,14 @@ A button you tap opens into its page, and folds back when you go back. If you do
 others in the file and upload it again: children who are already in the class are left out. If the internet stops
 during the import, just press **Import** again: no child is added twice.
 
-### Absent children — call the family
-**Attendance** lists today's absent children with **Call** and **WhatsApp** buttons. WhatsApp opens with a polite
-message already written in the guardian's language — just press send. **Today** lists the children **absent several days in
-a row** (call these families first — they may have moved), and below them children who often miss school (below 75% in the
-last 30 days).
+### Children who stay away
+**Attendance** lists today's absent children by class. **Today** lists the children **absent several days in a row** (they may
+have moved away or need help), and below them children who often miss school (below 75% in the last 30 days). Tap a child to
+see its attendance and marks.
 
 ### Children who need a doctor
 **Health follow-ups** lists every child who should see a doctor again, the longest waiting first, with what the doctor
-found and buttons to call or message the family.
+found.
 
 ### A child leaves
 Child's page → **Mark as left school** (at the bottom) → date, reason, and the new school if known. The note is printed on the
@@ -102,7 +104,7 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 
 ### Reports to print
 - **Attendance → Monthly register**: print or download Excel.
-- Child's page → **Marks** tab → tap the term: the report card opens → **Print**.
+- Child's page → **Open report card** → choose the term → **Print**.
 
 ## For the principal / admin
 
@@ -113,14 +115,14 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
    **Nothing, it is the last class**.
 3. **Classes this year** (e.g. Std 1 A). Tap a class to open it: choose the **class teacher** and add the **subjects**
    (several at once: *Marathi, Hindi, Maths*). The pencil corrects a name. A class without a teacher is marked in the list.
-4. **Teachers & staff**: add teachers with their mobile number; **Send on WhatsApp** sends the link that logs them in.
+4. **Teachers & staff**: add teachers with their mobile number; **Copy message** gives you a text with the link that logs them in.
 5. **Students**: add or import.
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
 **Today** starts with two numbers: **meals to serve** and **children absent** ("so far" until every class is done). Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
-come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or a call, birthdays and the topics taught. Tap a line to open the page
+come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and the topics taught. Tap a line to open the page
 behind it.
 
 ### New academic year (once a year)
@@ -157,7 +159,7 @@ time.
 If the person also works in another school of the trust, only the trust owner can change their login.
 
 ### Forgotten password
-**Teachers & staff** → the person → **Reset password** → **Send on WhatsApp**. The new password is shown only once.
+**Teachers & staff** → the person → **Reset password** → **Copy message**, and give it to that person. The new password is shown only once.
 
 ### Several schools (trust owner)
 **School settings → All schools** shows every school of the trust. **Work in this school** opens another one; schools can be

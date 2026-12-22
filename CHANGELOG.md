@@ -5,6 +5,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### For teachers, not for messages
+- The app follows each child's studies and writes to nobody. `guardianLanguage` is gone from the API and the database (migration
+  `0010-no-guardian-language`).
+- `GET /attendance/today`, `/dashboard`, `/health/follow-ups` and `/students` no longer hold guardians' names or numbers; they
+  are on the child's own page (`GET /students/:id`).
+
 ### Academic years: the dates decide
 - **Nobody switches the year any more.** A prepared year starts by itself on its first day and the old one closes; `/activate` and
   `/close` are gone. An empty year never takes over, so no teacher stands without a class. Between two years the old one stays
@@ -29,8 +35,8 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ### Changed
 - `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other`
-  (migration `0008-guardian-relation` translates what was typed before; unknown words become `other`), so that the app can say
-  "Call grandmother" in every language.
+  (migration `0008-guardian-relation` translates what was typed before; unknown words become `other`), so that every
+  language shows its own word.
 - `GET /attendance/today` and `/dashboard` name each class's teacher (`teacherName`), `/today` also counts children on leave.
 - The activity log names the child of a health check-up instead of only its date.
 

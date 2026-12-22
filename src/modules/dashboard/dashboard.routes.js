@@ -64,8 +64,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
          SELECT student_id, class_section_id, count(*) FILTER (WHERE status IN ('P','LATE')) AS present, count(*) AS marked
          FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date = ANY (ARRAY(${countedDays})) GROUP BY 1, 2
        )
-       SELECT st.id, st.name, cs.name AS "sectionName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
-              st.photo_key AS "photoKey", round(100.0 * c.present / c.marked)::int AS percent, c.marked::int AS marked
+       SELECT st.id, st.name, cs.name AS "sectionName", st.photo_key AS "photoKey", round(100.0 * c.present / c.marked)::int AS percent, c.marked::int AS marked
        FROM counts c JOIN students st ON st.id = c.student_id AND st.status <> 'left' JOIN class_sections cs ON cs.id = c.class_section_id
        WHERE c.marked >= 5 AND 100.0 * c.present / c.marked < 75
        ORDER BY percent ASC, st.name LIMIT 50`,
@@ -101,8 +100,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
          ) k
          WHERE k.days >= :min
        )
-       SELECT st.id, st.name, cs.name AS "sectionName", k.days, k.since, st.photo_key AS "photoKey",
-              st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage"
+       SELECT st.id, st.name, cs.name AS "sectionName", k.days, k.since, st.photo_key AS "photoKey"
        FROM streaks k JOIN students st ON st.id = k.student_id
        JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND ${inClass('e')}
        JOIN class_sections cs ON cs.id = e.class_section_id

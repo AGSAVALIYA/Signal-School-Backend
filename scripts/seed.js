@@ -113,7 +113,6 @@ function simulate({ years, grades, size, lateJoin }) {
     const kid = {
       name,
       gender,
-      lang,
       ability: rand(),
       // Most children come nearly every day; about one in eight misses school often (work at the signal, migration).
       absentRate: chance(0.12) ? between(22, 38) : between(2, 11),
@@ -292,7 +291,6 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
       guardianName: chance(0.8) ? `${pick(['father', 'uncle'].includes(relation) ? C.BOYS : C.GIRLS)} ${surname}`.trim() : null,
       guardianRelation: relation,
       guardianPhone: chance(0.9) ? `9${String(800000000 + ((i * 7919 + school.id * 104729) % 199999999)).padStart(9, '0')}` : null,
-      guardianLanguage: k.lang,
       admissionDate: k.admissionDate,
       status: k.status,
       leftOn: k.leftOn || null,
@@ -412,11 +410,11 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
     QueryTypes.INSERT,
   );
 
-  // Marks: both terms of past years; this year's first term only for the older classes (Std 1 is still open to try).
+  // Marks: both terms of past years; this year's first term too, except Maths of Std 1, which is still open to try.
   const entries = [];
   for (const { subject, yearIndex, gradeIndex, teacherId } of subjects) {
     const year = years[yearIndex];
-    const terms = year.status === 'active' ? (gradeIndex >= 5 ? ['S1'] : []) : ['S1', 'S2'];
+    const terms = year.status !== 'active' ? ['S1', 'S2'] : gradeIndex === 1 && subject.name === 'Maths' ? [] : ['S1'];
     for (const k of kids) {
       const e = k.enrollments.find((x) => x.yearIndex === yearIndex && x.gradeIndex === gradeIndex);
       if (!e || ['left', 'transferred'].includes(e.status)) continue;

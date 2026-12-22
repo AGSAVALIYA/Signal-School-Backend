@@ -64,12 +64,11 @@ router.delete('/health/:id', requirePerm('health.write'), async (req, res) => {
   res.status(204).end();
 });
 
-// Children whose last check-up asked for a follow-up, longest waiting first: which class they are in and whom to call.
+// Children whose last check-up asked for a follow-up, longest waiting first, with their class.
 router.get('/health/follow-ups', yearScope({ required: false }), async (req, res) => {
   const { limit, offset } = page(req.query);
   const rows = await m.sequelize.query(
     `SELECT latest."studentId", st.name, st.photo_key AS "photoKey", latest."checkedOn", latest.notes, cs.name AS "sectionName",
-            st.guardian_name AS "guardianName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
             count(*) OVER()::int AS total
      FROM (SELECT DISTINCT ON (h.student_id) h.student_id AS "studentId", h.checked_on AS "checkedOn", h.notes, h.needs_follow_up
            FROM health_checks h WHERE h.school_id = :s ORDER BY h.student_id, h.checked_on DESC, h.id DESC) latest

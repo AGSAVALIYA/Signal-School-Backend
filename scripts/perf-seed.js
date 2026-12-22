@@ -52,10 +52,9 @@ async function run() {
   );
   // Children with guardians, photo keys left empty (photos are measured separately)
   await q(
-    `INSERT INTO students (school_id, gr_number, name, gender, dob, guardian_name, guardian_phone, guardian_language, admission_date)
+    `INSERT INTO students (school_id, gr_number, name, gender, dob, guardian_name, guardian_phone, admission_date)
            SELECT 1, 'P-' || n, 'Child ' || n || ' ' || (ARRAY['Pawar','Shinde','More','Jadhav','Patil'])[1 + n % 5],
-                  (ARRAY['F','M'])[1 + n % 2], DATE '2016-01-01' + (n % 1500), 'Parent ' || n, '98' || lpad(n::text, 8, '0'),
-                  (ARRAY['mr','hi','gu'])[1 + n % 3], :p
+                  (ARRAY['F','M'])[1 + n % 2], DATE '2016-01-01' + (n % 1500), 'Parent ' || n, '98' || lpad(n::text, 8, '0'), :p
            FROM generate_series(1, ${CLASSES * PER_CLASS}) n`,
     { p: startPrev },
   );

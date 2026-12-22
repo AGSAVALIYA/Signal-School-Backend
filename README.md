@@ -14,7 +14,7 @@ Node.js 22 · Express 5 · PostgreSQL 16 (Sequelize, SQL migrations) · zod · J
 
 | Principal's day | Child's profile | New academic year wizard |
 |---|---|---|
-| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: meals, absent children and one line per class"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page with calendar, family and call buttons"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="Five-step new academic year wizard"> |
+| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: meals, absent children and one line per class"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page: this month's calendar beside the year's attendance and marks"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="New academic year wizard with four steps"> |
 
 The principal picks the school's **look** (School settings → Look): Signal Shala (default), Blackboard, Notebook,
 Marigold, Calm teal or Easy to read; every look has its own colours, fonts, shapes and icons.

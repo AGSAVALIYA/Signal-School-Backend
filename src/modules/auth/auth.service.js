@@ -19,7 +19,7 @@ const DUMMY_HASH = hashPassword('signal-school-timing-guard');
 // simply gets a new pair. The same token presented later means it was copied: end every session of that user.
 const REUSE_GRACE_MS = 60 * 1000;
 
-// Readable temporary password (no 0/O/1/l confusion) for sharing over the phone or WhatsApp.
+// Readable temporary password (no 0/O/1/l confusion) that can be read out or written down.
 function tempPassword(length = 10) {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from(crypto.randomBytes(length), (b) => chars[b % chars.length]).join('');

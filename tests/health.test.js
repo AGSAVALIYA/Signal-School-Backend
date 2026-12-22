@@ -66,14 +66,18 @@ test('import dates: impossible days are invalid, real ones normalised', () => {
   expect(parseDate('')).toBeNull();
 });
 
-test('dashboard counts children whose latest check-up needs a doctor, and absentees carry the guardian language', async () => {
+test('dashboard counts children whose latest check-up needs a doctor, and no list holds a phone number', async () => {
   await as(A.teacher).post(`/students/${A.students[2].student.id}/health`).send({ checkedOn: today(), notes: 'Eye check', needsFollowUp: true });
   const res = await as(A.admin).get('/dashboard');
   expect(res.body.data.counts.healthFollowUps).toBeGreaterThanOrEqual(1);
-  await A.students[0].student.update({ guardianPhone: '9876543210', guardianLanguage: 'mr' });
+  await A.students[0].student.update({ guardianName: 'Sita', guardianPhone: '9876543210' });
   await as(A.teacher)
     .put(`/attendance/sections/${A.s1.id}/${today()}`)
     .send({ rows: [{ studentId: A.students[0].student.id, status: 'A' }] });
   const t = await as(A.admin).get('/attendance/today');
-  expect(t.body.data.absentees[0]).toMatchObject({ guardianLanguage: 'mr', guardianPhone: '9876543210' });
+  expect(t.body.data.absentees[0]).toMatchObject({ id: A.students[0].student.id, sectionName: A.s1.name });
+  // A family's number is on the child's own page only.
+  const lists = await Promise.all(['/dashboard', '/students', '/health/follow-ups'].map((path) => as(A.admin).get(path)));
+  for (const r of [t, ...lists]) expect(JSON.stringify(r.body)).not.toMatch(/9876543210|guardianPhone/);
+  expect((await as(A.admin).get(`/students/${A.students[0].student.id}`)).body.data.guardianPhone).toBe('9876543210');
 });

@@ -17,7 +17,6 @@ module.exports = (sequelize, DT) => {
       guardianRelation: DT.TEXT,
       guardianPhone: DT.TEXT,
       guardianPhone2: { type: DT.TEXT, field: 'guardian_phone_2' },
-      guardianLanguage: DT.TEXT,
       aadhaarLast4: { type: DT.CHAR(4), field: 'aadhaar_last4' },
       photoKey: DT.TEXT,
       admissionDate: DT.DATEONLY,

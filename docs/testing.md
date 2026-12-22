@@ -27,8 +27,7 @@ child's data leaks to another school. Tests are layered so that most problems ar
   (network, logged out, 5xx), move refusals to the visible failed list, clear on logout, never send or delete another
   teacher's items, keep a sheet that is saved again during an upload.
 - `shared/hooks/useDraft.test.jsx`: a background refetch never overwrites what the user typed.
-- `shared/components/components.test.jsx`: WhatsApp number/country code and message in the guardian's language; the error
-  boundary shows a friendly screen.
+- `shared/components/components.test.jsx`: the error boundary shows a friendly screen.
 - `shared/utils/utils.test.js`: formatting and the permission mirror.
 
 ## 3. API integration tests (`npm test` here)
@@ -107,7 +106,7 @@ child's and a person's page, the page of a class and the attendance sheet; it mu
 Non-technical users find problems no automated test does. Run short sessions (20 minutes, one teacher, her own phone):
 
 1. Give a task, not instructions: "Take today's attendance; Aarav is absent", "Add a new child who has no birth
-   certificate", "Find Diya's mother's number and send her a WhatsApp".
+   certificate", "In which subject does Diya need help?".
 2. Watch silently; note where she hesitates, what she taps first, which words she reads aloud or asks about.
 3. Measure: time to finish, mistakes, whether she was sure it was saved.
 4. Ask her to say in her own words what each button does; replace our wording with hers in the locale files.

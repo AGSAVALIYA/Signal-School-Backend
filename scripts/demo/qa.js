@@ -10,7 +10,6 @@ function kids(years, today) {
   const kid = (name, gender, gradeIndex, row, extra = {}) => ({
     name,
     gender,
-    lang: 'mr',
     ability: 0.7,
     absentRate: 4,
     dob: `${Number(start.slice(0, 4)) - 5 - gradeIndex}-03-12`,
@@ -19,7 +18,7 @@ function kids(years, today) {
     enrollments: [{ yearIndex: cur, gradeIndex, enrolledOn: start, status: 'active' }],
     status: 'active',
     ...extra,
-    qa: { photo: true, ...extra.qa, row: { guardianRelation: 'father', guardianLanguage: 'mr', ...row } },
+    qa: { photo: true, ...extra.qa, row: { guardianRelation: 'father', ...row } },
   });
   // In school since last year: Balwadi then Std 1 (shows "Past years").
   const riya = kid('Riya Kale', 'F', 1, { guardianName: 'Sunil Kale', guardianPhone: '9123400001', address: 'Teen Hath Naka, Thane' });

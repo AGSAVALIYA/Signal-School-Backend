@@ -9,20 +9,19 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 |---|---|---|---|
 | **Sunita — class teacher** | Teaches Std 1 A, first-generation smartphone user | Cheap Android phone, mobile data that drops; reads Marathi best | Take attendance in under a minute, never lose it, no English jargon |
 | **Rahul — subject teacher** | Teaches Maths in two classes | Phone | See his subjects, tick topics taught |
-| **Meena — office clerk** | Admissions, records, certificates | Office desktop + phone | Add/import children quickly, print certificates, call absent children's families |
+| **Meena — office clerk** | Admissions, records, certificates | Office desktop + phone | Add/import children quickly, print certificates, know which children stay away |
 | **Principal / admin** | Runs one school | Laptop + phone | Today's status at a glance, set up classes and teachers, start the new year |
 | **Trust owner** | Runs several schools for the NGO | Laptop | Compare schools, add a school, control who has owner rights |
-| **Guardian** (indirect) | Parent, often migrant labourer | Basic phone with WhatsApp | Hear quickly, in their language, when the child is absent |
 
 ## Getting in
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-01 | As a teacher I log in with my **mobile number or email** | Wrong details give one clear message (no hint which part was wrong); 10 wrong tries lock the account for 15 minutes | ✅ |
-| US-02 | As a new teacher I **log in with one tap** and choose my own password | The link in the office's WhatsApp message opens the app with number and temporary password filled in; it works once; the new password (min 8 characters) is typed one time, in plain sight | ✅ |
+| US-02 | As a new teacher I **log in with one tap** and choose my own password | The link in the office's message opens the app with number and temporary password filled in; it works once; the new password (min 8 characters) is typed one time, in plain sight | ✅ |
 | US-03 | As a teacher I **choose my language** on the login screen | English / हिंदी / मराठी / ગુજરાતી buttons in their own script; choice remembered on the device and in my profile | ✅ |
 | US-04 | As a teacher I **stay logged in** on my own phone | Sessions renew silently for 30 days; a stolen, replayed renewal token ends all my sessions | ✅ |
-| US-05 | As an admin I **reset a teacher's password** and share it on WhatsApp | One-time readable password (no 0/O, 1/l), "copy message" button | ✅ |
+| US-05 | As an admin I **reset a teacher's password** and hand it over | One-time readable password (no 0/O, 1/l), "copy message" button | ✅ |
 | US-06 | As anyone on a **shared phone** I log out and leave no children's data behind | Logout clears offline copies; warns if attendance is still waiting to upload | ✅ |
 
 ## Daily teaching
@@ -46,27 +45,26 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-20 | As a clerk I **admit a child with only a name and class** | GR number auto-assigned (school prefix); everything else optional under "More details"; saved again after a lost connection, the child is still added once | ✅ |
 | US-20a | As a clerk I **admit a child for next year** | Offered as soon as the next year is prepared; the child is in its class from the first day, and its page says so | ✅ |
 | US-20b | As a clerk I am **warned before admitting a child twice** | Similar name or same guardian phone → "Is this the same child?" with a link to the existing record (re-admit keeps history) | ✅ |
-| US-20c | As the office I note **who the guardian is to the child** | Father, mother, grandmother, uncle … from a list, so every language shows its own word; the call button says "Call grandmother" | ✅ |
+| US-20c | As the office I note **who the guardian is to the child** | Father, mother, grandmother, uncle … from a list, so every language shows its own word | ✅ |
 | US-21 | As a clerk I admit a child **without a birth certificate** | "Date of birth unknown" + approximate age stored as estimated birth year | ✅ |
 | US-22 | As a clerk I **import a class list from Excel/CSV** | Template download; rows with problems first, with the reason; only good rows imported; impossible dates (31/02) rejected; after a lost connection the import goes on without adding anybody twice | ✅ |
 | US-23 | As anyone I **find a child** by name, GR number or guardian phone | Search as I type; filter by class/status; "show more" paging | ✅ |
 | US-24 | As a clerk I **mark a child as left** with reason and the school they joined | Never deleted; history kept; can be re-admitted later | ✅ |
 | US-25 | As a clerk I **print a school leaving certificate** | Printable A4 portrait in the selected language with last class, attendance, dates, destination school | ✅ |
 | US-26 | As a teacher I record **health camp check-ups** | Height, weight, notes, "needs a doctor again"; growth history per child | ✅ |
-| US-27 | As a principal I see **which children need a doctor** | **Today** counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first, with call/WhatsApp | ✅ |
+| US-27 | As a principal I see **which children need a doctor** | **Today** counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first | ✅ |
 | US-28 | As a clerk I **export the student list** to Excel | Ordered by class level, roll number | ✅ |
 | US-29 | As anyone I see a child's **history across years** | Class, attendance %, results per year; open any past year | ✅ |
-| US-29b | As a teacher I show a guardian **the child's month** | First thing on the child's page: calendar with each day's mark (late too), holidays greyed, "Came 16 of 18 days"; a tapped day says more and leads to that day's attendance | ✅ |
+| US-29a | As a teacher I see **how a child is doing** the moment I open it | Tab **Studies**: this month's calendar, the year's attendance, one line per subject with the result of every term, the report card of the latest term | ✅ |
+| US-29b | As a teacher I see **which days a child came** | Calendar with each day's mark (late too), holidays greyed, "Came 16 of 18 days"; a tapped day says more and leads to that day's attendance | ✅ |
 
-## Reaching families
+## Children who stay away
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-30 | As the office I see **today's absent children with their guardian's phone** | Call and WhatsApp buttons next to each child | ✅ |
-| US-31 | The WhatsApp message is **in the guardian's language** | Uses the guardian language saved on the child (falls back to the app language) | ✅ |
-| US-31b | As a teacher I **send a family their child's month** | One button under the calendar: a WhatsApp message in the guardian's language with the days the child came and the dates it was missed | ✅ |
-| US-32 | As a principal I see **children who often miss school** | Below 75% in the last 30 days (min. 5 marked days), with call/WhatsApp | ✅ |
-| US-33 | As a principal I see **children absent several days in a row** | Absent on each of the latest 3+ marked school days (holidays don't break a streak), with call/WhatsApp in the guardian's language | ✅ |
+| US-30 | As the office I see **today's absent children** | By class, with picture; a tap opens the child | ✅ |
+| US-32 | As a principal I see **children who often miss school** | Below 75% in the last 30 days (min. 5 marked days) | ✅ |
+| US-33 | As a principal I see **children absent several days in a row** | Absent on each of the latest 3+ marked school days (holidays don't break a streak) | ✅ |
 
 ## Running the school
 
@@ -121,7 +119,6 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 ## Later (not in v1)
 
-- SMS to families without WhatsApp (needs an SMS provider and DLT registration in India).
 - Staff attendance and leave.
 - Mid-day meal stock register (v1 only shows how many meals to serve, from today's attendance).
 - Learning-level assessments (e.g. reading level: letter / word / paragraph / story) tracked per term.

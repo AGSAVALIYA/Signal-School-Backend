@@ -255,8 +255,7 @@ async function today(req, year) {
     { replacements: { date, y: year.id, ...missedDays(req.school, year, date) }, type: QueryTypes.SELECT },
   );
   const absenteesQuery = m.sequelize.query(
-    `SELECT st.id, st.name, st.guardian_name AS "guardianName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
-            cs.name AS "sectionName", st.photo_key AS "photoKey"
+    `SELECT st.id, st.name, cs.name AS "sectionName", st.photo_key AS "photoKey"
      FROM attendance a JOIN students st ON st.id = a.student_id JOIN class_sections cs ON cs.id = a.class_section_id
      WHERE a.school_id = :s AND a.academic_year_id = :y AND a.date = :date AND a.status = 'A' ORDER BY cs.name, st.name`,
     { replacements: { s: req.school.id, y: year.id, date }, type: QueryTypes.SELECT },

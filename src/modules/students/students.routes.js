@@ -22,7 +22,7 @@ const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
 const str = (max = 200) => opt(z.string().trim().max(max));
 const date = opt(zDate);
 
-// Chosen from a list, so that the web app can say "Call father" in every language.
+// Chosen from a list, so that every language shows its own word.
 const RELATIONS = ['father', 'mother', 'grandfather', 'grandmother', 'uncle', 'aunt', 'sibling', 'other'];
 
 const profile = {
@@ -49,7 +49,6 @@ const profile = {
       .trim()
       .regex(/^\+?[\d\s-]{8,16}$/),
   ),
-  guardianLanguage: opt(z.enum(['en', 'hi', 'mr', 'gu'])),
   aadhaarLast4: opt(z.string().regex(/^\d{4}$/)),
   admissionDate: date,
   consentPhoto: z.boolean().optional(),
@@ -86,7 +85,7 @@ async function loadStudent(req, id) {
 
 // ---- List ----
 // Lean rows for list screens: raw SQL (no model building) and a thumbnail instead of the full photo.
-const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.guardian_phone AS "guardianPhone", s.photo_key AS "photoKey"`;
+const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.photo_key AS "photoKey"`;
 const listDto = async ({
   photoKey,
   enrollmentId,

@@ -217,8 +217,8 @@ open the list, 140 ms to open an attendance sheet, 45–130 ms for a tap on pres
 - **Movement** (a button that opens into its page or dialog) changes only `transform` and `opacity` of empty, one-coloured
   layers, which the graphics chip does by itself while the page is still being built. In a Chrome trace none of these
   animations ran on the main thread. The first sign of a tap shows after about 40 ms, also at 6×.
-- **Languages:** only English is in the main bundle; हिंदी / मराठी / ગુજરાતી are separate chunks loaded when chosen (or for a
-  guardian's WhatsApp message) and precached for offline use. The app renders after the chosen language has loaded, so
+- **Languages:** only English is in the main bundle; हिंदी / मराठी / ગુજરાતી are separate chunks loaded when chosen
+  and precached for offline use. The app renders after the chosen language has loaded, so
   there is no English flash.
 - **Form libraries** (zod, react-hook-form) load with the screens that have forms, not for the login page. The router's data
   API (~18 KB) is in the first bundle on purpose: it lets a page ask before unsaved marks or attendance are left behind.

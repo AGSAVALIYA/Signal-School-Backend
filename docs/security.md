@@ -15,7 +15,7 @@ least access their job needs.
 | Password guessing | Script tries passwords | Login rate limit (20 failed logins / 15 min / IP, so a school behind one address can still log in), account lock after 10 failures (15 min), scrypt hashes (32 MiB, Node core; older bcrypt hashes upgraded at login), same answer and similar timing for unknown users |
 | Taking over a stronger account | A principal resets an owner's password and logs in as the owner | Only owners change, reset or deactivate somebody who is an owner in any school of the trust; nobody changes their own role; tests |
 | Entering another school | A principal adds a person of another school to their own and resets their password | Email, phone, password and status of someone who works in several schools: only an owner, or an admin of all those schools; tests |
-| First-login link read by somebody else | The WhatsApp message with the link is forwarded | The link holds the temporary password and nothing more: it works only until the person has chosen their own password, and a reset makes a new one. It stands after the `#`, so it never reaches a server or its log, and the app removes it from the address at once |
+| First-login link read by somebody else | The message with the link is forwarded | The link holds the temporary password and nothing more: it works only until the person has chosen their own password, and a reset makes a new one. It stands after the `#`, so it never reaches a server or its log, and the app removes it from the address at once |
 | Forged tokens | `alg: none`, other secret | JWT verified with HS256 only; secret ≥ 32 chars enforced in production; example secret refused |
 | Public photo links | Photo URL shared or guessed | S3 bucket private with 2-hour signed URLs; local storage serves files only with HMAC-signed, expiring links; random UUID keys |
 | Malicious uploads | Script disguised as JPEG; decompression bomb | Type allow-list, size limits (8 MB photo, 5 MB sheet), every image decoded and re-encoded by sharp (EXIF/GPS stripped, ≤ 40 MP), invalid images → `FILE_TYPE` |
@@ -32,8 +32,8 @@ least access their job needs.
 - **Photo consent** flag per child. Photos are compressed and stripped of location data.
 - **Teachers** see colleagues' names only, not their phones/emails or login history.
 - **Health notes** are visible to staff of the child's school only; deletion limited to the author or admins.
-- **WhatsApp/call** buttons open the staff member's own phone apps; the server never sends messages or shares numbers
-  with third parties.
+- **Families' phone numbers** are on the child's own page only; no list holds them. The app sends no messages and shares no
+  numbers with third parties.
 - **Retention:** audit log 2 years; refresh tokens deleted 7 days after they expire (maintenance job every 6 hours).
 - **Seed script** refuses to run against `NODE_ENV=production` (it wipes the database).
 

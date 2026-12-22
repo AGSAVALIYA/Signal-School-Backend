@@ -130,7 +130,6 @@ from its first day.
 - Data: class levels, subjects and activities have optional `name_translations`. Children's and people's names are never
   machine-translated.
 - Dates: dayjs locale follows the app language; printing uses the browser so Devanagari and Gujarati render correctly.
-- WhatsApp messages to families use the **guardian's** language saved on the child.
 
 ## Adding a feature
 
