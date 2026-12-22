@@ -21,6 +21,8 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - Leaving and coming back around the new-year wizard: a readmitted child gets the place in next year's class back and is
   in its register; a child who left while the wizard was open stays left; children who will leave or finish at the end of
   the year stay in every list and on the doctor follow-ups until then; nobody is promoted into a closed year.
+- Holidays of a closed year can no longer be added or deleted: they changed that year's attendance totals.
+- Adding a person whose mobile number is already used says so on the mobile number, not on the email.
 - The import preview marks children who are already in the class (`already: true`), so a corrected file can be uploaded whole
   again; before, everybody in it was added a second time.
 - Adding a child or a file of children again after a lost answer no longer adds them twice (`Idempotency-Key`,

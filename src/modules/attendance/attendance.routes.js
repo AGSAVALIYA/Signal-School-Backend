@@ -8,7 +8,7 @@ const { cacheResponse } = require('../../utils/cache');
 const m = require('../../db/models');
 const svc = require('./attendance.service');
 const audit = require('../../utils/audit');
-const { findInSchool, assertSectionWrite } = require('../../utils/scope');
+const { findInSchool, assertSectionWrite, assertYearWritable } = require('../../utils/scope');
 const { sheetName, safeName } = require('../../utils/http');
 const { zDate, zMonth, addDays } = require('../../utils/dates');
 const { badRequest, conflict, notFound } = require('../../utils/errors');
@@ -92,6 +92,12 @@ router.get('/holidays', validate({ query: z.object({ from: zDate, to: zDate }) }
   });
 });
 
+// A holiday changes the attendance totals of its year, so a closed year keeps its calendar.
+async function assertDaysWritable(req, dates) {
+  const years = await m.AcademicYear.findAll({ where: { schoolId: req.school.id, status: 'closed' } });
+  years.filter((y) => dates.some((d) => d >= y.startDate && d <= y.endDate)).forEach(assertYearWritable);
+}
+
 // One day, or every day from `date` to `endDate` (a vacation). Days that already have an entry keep it.
 const MAX_HOLIDAY_DAYS = 120;
 router.post(
@@ -106,12 +112,13 @@ router.post(
         type: z.enum(['holiday', 'exam', 'event']).default('holiday'),
       })
       .refine((b) => !b.endDate || b.endDate >= b.date, { path: ['endDate'], message: 'END_BEFORE_START' })
-      .refine((b) => !b.endDate || b.endDate <= addDays(b.date, MAX_HOLIDAY_DAYS), { path: ['endDate'], message: 'TOO_BIG' }),
+      .refine((b) => !b.endDate || b.endDate <= addDays(b.date, MAX_HOLIDAY_DAYS - 1), { path: ['endDate'], message: 'TOO_BIG' }),
   }),
   async (req, res) => {
     const { date, endDate, name, type } = req.v.body;
     const dates = [date];
     while (endDate && dates.at(-1) < endDate) dates.push(addDays(dates.at(-1), 1));
+    await assertDaysWritable(req, dates);
     const taken = await m.Holiday.findAll({ where: { schoolId: req.school.id, date: dates }, attributes: ['date'], raw: true });
     const free = dates.filter((d) => !taken.some((t) => t.date === d));
     if (!free.length) throw conflict('DUPLICATE');
@@ -124,6 +131,10 @@ router.post(
 async function deleteHolidays(req, res, ids) {
   const rows = await m.Holiday.findAll({ where: { id: ids, schoolId: req.school.id }, order: [['date', 'ASC']] });
   if (rows.length !== ids.length) throw notFound();
+  await assertDaysWritable(
+    req,
+    rows.map((r) => r.date),
+  );
   await m.Holiday.destroy({ where: { id: ids, schoolId: req.school.id } });
   await audit(req, 'holiday.delete', { entityType: 'holiday', entityId: ids[0], summary: `${rows[0].date} ${rows[0].name} (${rows.length})` });
   res.status(204).end();

@@ -38,11 +38,14 @@ const assertMayManage = async (req, user, { account = true } = {}) => {
   if (account && theirs.some((m) => !managed.includes(m.schoolId))) throw new AppError(403, 'SHARED_ACCOUNT');
 };
 
+// The box to correct: the one that the other account has too.
+const taken = (other, email) => ({ fields: { [email && other.email?.toLowerCase() === email.toLowerCase() ? 'email' : 'phone']: 'DUPLICATE' } });
+
 // The same phone saved in an older spelling (+91…, 0…) is not a different phone.
 const assertLoginFree = async ({ email, phone }, exceptId) => {
   const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
   const other = or.length && (await User.findOne({ where: { [Op.or]: or, id: { [Op.ne]: exceptId } }, attributes: ['email'] }));
-  if (other) throw conflict('DUPLICATE', { fields: { [email && other.email?.toLowerCase() === email.toLowerCase() ? 'email' : 'phone']: 'DUPLICATE' } });
+  if (other) throw conflict('DUPLICATE', taken(other, email));
 };
 
 async function userDto(user, schoolId) {
@@ -120,7 +123,7 @@ router.post(
       const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
       let user = await User.findOne({ where: { [Op.or]: or }, transaction });
       let password = null;
-      if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', { fields: { email: 'DUPLICATE' } });
+      if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', taken(user, email));
       if (!user) {
         password = auth.tempPassword();
         user = await User.create(
@@ -129,7 +132,7 @@ router.post(
         );
       }
       const [membership, created] = await UserSchool.findOrCreate({ where: { userId: user.id, schoolId: req.school.id }, defaults: { role }, transaction });
-      if (!created) throw badRequest('DUPLICATE', { fields: { email: 'DUPLICATE' } });
+      if (!created) throw badRequest('DUPLICATE', taken(user, email));
       user.memberships = [membership];
       return { user, password };
     });

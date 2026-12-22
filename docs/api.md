@@ -131,7 +131,7 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | GET | `/attendance/today` | any | per-class status + absentees with guardian phone & language |
 | GET | `/attendance/register` | any | `sectionId`, `month=YYYY-MM`, `format=json|xlsx` |
 | GET | `/holidays?from&to` | any | `type`: `holiday` (no school) or `exam` / `event` (a normal school day that is shown in the calendar) |
-| POST | `/holidays` | owner, admin | `{ date, endDate?, name, type }`; a range of up to 120 days, days already in the calendar are skipped, `meta.created` says how many were added |
+| POST | `/holidays` | owner, admin | `{ date, endDate?, name, type }` (`423 YEAR_CLOSED` for a day of a closed year); a range of up to 120 days, days already in the calendar are skipped, `meta.created` says how many were added |
 | DELETE | `/holidays/:id`, `/holidays?ids=1,2,3` | owner, admin | |
 
 ### Diary, syllabus, marks, health, dashboard

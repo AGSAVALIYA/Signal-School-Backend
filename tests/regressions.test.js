@@ -285,6 +285,19 @@ describe('staff management', () => {
 });
 
 describe('marks, holidays, health and diary', () => {
+  test('the calendar of a closed year cannot change', async () => {
+    const S = await makeSchool('Cal');
+    const day = addDays(S.year.startDate, 40);
+    const post = (date) => as(S.admin).post('/holidays').send({ date, name: 'Diwali' });
+    const { id } = (await post(day).expect(201)).body.data;
+    await S.year.update({ status: 'closed' });
+    expect((await post(addDays(day, 1))).body.error.code).toBe('YEAR_CLOSED');
+    expect((await as(S.admin).delete(`/holidays/${id}`)).status).toBe(423);
+    await post(addDays(S.year.endDate, 5)).expect(201); // the next year is open
+    await S.year.update({ unlockedUntil: new Date(Date.now() + 60000) });
+    await as(S.admin).delete(`/holidays/${id}`).expect(204);
+  });
+
   test('marks come back as numbers', async () => {
     const entry = { enrollmentId: A.students[0].enrollment.id, marks: 42.5, maxMarks: 50, grade: 'A' };
     await as(A.teacher)
@@ -470,6 +483,14 @@ describe('one account, several schools and devices', () => {
     await m.sequelize.query(`UPDATE users SET phone = '+919800000001' WHERE id = ${S.teacher.user.id}`);
     const res = await as(S.admin).patch(`/users/${S.teacher2.user.id}`).send({ phone: '98000 00001' });
     expect([res.status, res.body.error.fields]).toEqual([409, { phone: 'DUPLICATE' }]);
+    const add = async (body) =>
+      (
+        await as(S.admin)
+          .post('/users')
+          .send({ name: 'Second', role: 'teacher', ...body })
+      ).body.error.fields;
+    expect(await add({ phone: '9800000001', email: 'second@spell.test' })).toEqual({ phone: 'DUPLICATE' });
+    expect(await add({ phone: '9800000002', email: S.teacher.user.email })).toEqual({ email: 'DUPLICATE' });
     expect((await login('9800000001')).body.data.user.id).toBe(S.teacher.user.id);
   });
 

@@ -50,7 +50,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-24 | As a clerk I **mark a child as left** with reason and the school they joined | Never deleted; history kept; can be re-admitted later | ✅ |
 | US-25 | As a clerk I **print a school leaving certificate** | Printable A4 portrait in the selected language with last class, attendance, dates, destination school | ✅ |
 | US-26 | As a teacher I record **health camp check-ups** | Height, weight, notes, "needs a doctor again"; growth history per child | ✅ |
-| US-27 | As a principal I see **which children need a doctor** | Dashboard counts children whose latest check-up asks for a follow-up | ✅ |
+| US-27 | As a principal I see **which children need a doctor** | Dashboard counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first, with call/WhatsApp | ✅ |
 | US-28 | As a clerk I **export the student list** to Excel | Ordered by class level, roll number | ✅ |
 | US-29 | As anyone I see a child's **history across years** | Class, attendance %, results per year; open any past year | ✅ |
 | US-29b | As a teacher I show a guardian **the child's month** | Calendar with each day's mark, holidays greyed, totals and % | ✅ |
@@ -69,11 +69,11 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students, each with a "Do this" link | ✅ |
-| US-41 | As a principal I see **today at a glance** | Classes done/pending (pending ones link to the sheet), absent count, meals to serve, 2-week trend, syllabus progress, birthdays | ✅ |
+| US-41 | As a principal I see **today at a glance** | Classes done/pending (pending ones link to the sheet), absent count, meals to serve, 2-week trend, syllabus progress, birthdays; numbers open the page behind them | ✅ |
 | US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; deleting a class with children is refused | ✅ |
 | US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated; their login can then be changed only by an owner or the admin of all their schools | ✅ |
 | US-44 | As an admin I **assign teachers** to classes and subjects per year | One class teacher per class; teachers can only write to their own classes | ✅ |
-| US-45 | As an admin I mark **holidays and weekly offs** | Excluded from attendance %; shown on Today and attendance sheet | ✅ |
+| US-45 | As an admin I mark **holidays and weekly offs** | A vacation is entered with first and last day and deleted as one; excluded from attendance %; shown on Today and attendance sheet; the calendar of a closed year cannot change | ✅ |
 | US-46 | As an admin I print the **monthly attendance register** and download Excel | Students × days, totals, % below 75 highlighted | ✅ |
 | US-47 | As a principal I print **report cards** | One page per child per term, A4 portrait, signatures | ✅ |
 | US-48 | As an admin I see an **activity log** | Who did what and when (2-year retention); filter by person and kind of change; page through history | ✅ |
@@ -91,7 +91,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-60 | As an owner I **compare my schools** | Students, teachers, 30-day attendance %, syllabus % per school | ✅ |
+| US-60 | As an owner I **compare my schools** | Students, teachers, 30-day attendance %, syllabus % per school; open, add, close and reopen schools | ✅ |
 | US-61 | As an owner I **add a school** and switch between schools | Every owner gets access to the new school; data never mixes between schools or trusts | ✅ |
 
 ## Quality stories (apply to every screen)

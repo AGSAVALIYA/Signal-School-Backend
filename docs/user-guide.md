@@ -46,7 +46,8 @@ the arrows above it go to the month before and after.
 
 ### Health camp
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
-  again** if the child must be seen again — the principal will see it on the dashboard.
+  again** if the child must be seen again. The child is then listed under **More → Health follow-ups** until a later
+  check-up without that tick.
 
 ## For the office (clerk) and principal
 
@@ -61,8 +62,8 @@ the arrows above it go to the month before and after.
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
 → upload. The app shows the rows with problems first, each with the reason. Import the good rows now, then correct the
-others in the file and upload it again: children who are already in the class are left out. If the internet stops during the import, just press **Import** again: no child
-is added twice.
+others in the file and upload it again: children who are already in the class are left out. If the internet stops
+during the import, just press **Import** again: no child is added twice.
 
 ### Absent children — call the family
 **Attendance** lists today's absent children with **Call** and **WhatsApp** buttons. WhatsApp opens with a polite
@@ -70,11 +71,14 @@ message already written in the guardian's language — just press send. The **Da
 **absent several school days in a row** (call these families first — they may have moved), and further down children
 who often miss school (below 75% in the last 30 days).
 
+### Children who need a doctor
+**Health follow-ups** lists every child who should see a doctor again, the longest waiting first, with what the doctor
+found and buttons to call or message the family.
+
 ### A child leaves
 Child's page → **Mark as left school** → date, reason, and the new school if known. The note is printed on the
-certificate. Nothing is deleted. Then tap
-**Leaving certificate** → **Print** (A4). If the child comes back: **Re-admit**. A place already
-given in next year's class comes back too.
+certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** (A4). If the child comes back:
+**Re-admit**. A place already given in next year's class comes back too.
 
 ### Reports to print
 - **Attendance → Monthly register**: print or download Excel.
@@ -86,18 +90,21 @@ given in next year's class comes back too.
 The **Dashboard** shows a checklist; tap **Do this** on each line:
 1. **Academic year** (e.g. 2026-27, June to April).
 2. **Class levels** (Balwadi, Std 1, Std 2 …) in order, with which level comes next, and mark the last level.
-3. **Classes this year** (e.g. Std 1 A) and their **subjects**, and choose a **class teacher**.
-4. **Teachers & staff**: add teachers with their mobile number; share the temporary password the app shows.
+3. **Classes this year** (e.g. Std 1 A) and their **subjects** (several at once: *Marathi, Hindi, Maths*), and choose a
+   **class teacher**. The pencil corrects a name; tap a subject to correct that.
+4. **Teachers & staff**: add teachers with their mobile number; **Send on WhatsApp** shares the temporary password.
 5. **Students**: add or import.
-6. **Holidays** and the **weekly off** day (School settings).
+6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
-The **Dashboard** shows which classes have not taken attendance (tap to open), absent count, **meals to serve**, the
-two-week attendance trend, syllabus progress, children who need a doctor, and birthdays.
+The **Dashboard** starts with today: which classes have not taken attendance (tap to open), how many children are absent
+and **meals to serve** ("so far" until every class is done). Below are children who need a doctor or a call, the two-week
+attendance trend, syllabus progress and birthdays. Tap a number to open the page behind it.
 
 ### New academic year (once a year)
 **Academic years** → **Start new academic year** and follow the 5 steps: dates → classes → copy subjects/syllabus/
-teachers → move students (promote, keep in same class, left, completed school) → check and create. You can create it
+teachers → move students → check and create. Every class moves up as a whole; open **Change single children** for those who
+stay in the same class, left or completed school. You can create it
 early and make it current on the first day: children who will leave or finish stay in their class lists until the last
 day of the old year. Old years stay readable from the year switcher at the top; they cannot be
 changed unless you **Unlock** them for a short time with a reason.
@@ -112,11 +119,15 @@ letters on white, thick lines and bigger letters, for teachers with weak eyes or
 time.
 
 ### Staff leaving
-**Teachers & staff** → the person → **Deactivate**. They are logged out on every phone immediately; their past work stays.
+**Teachers & staff** → the person → **Make inactive**. They are logged out on every phone immediately; their past work stays.
 If the person also works in another school of the trust, only the trust owner can change their login.
 
 ### Forgotten password
-**Teachers & staff** → the person → **Reset password** → **Copy message for WhatsApp** and send it on WhatsApp.
+**Teachers & staff** → the person → **Reset password** → **Send on WhatsApp**. The new password is shown only once.
+
+### Several schools (trust owner)
+**School settings → All schools** shows every school of the trust. **Work in this school** opens another one; schools can be
+added, closed (nothing is deleted) and opened again.
 
 ## Getting help
 Every main screen has a **?** button with a short explanation. If something goes wrong, the message tells you what to do;
