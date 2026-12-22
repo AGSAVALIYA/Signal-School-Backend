@@ -118,7 +118,10 @@ async function revokeAll(user, transaction) {
 
 async function changePassword(userId, current, next) {
   const user = await User.scope('withSecret').findByPk(userId);
-  if (!(await verifyPassword(current, user.passwordHash))) throw new AppError(400, 'WRONG_PASSWORD', { fields: { currentPassword: 'WRONG' } });
+  // With a temporary password there is nothing to ask: this session was just opened with it.
+  if (!user.mustChangePassword && !(await verifyPassword(current || '', user.passwordHash)))
+    throw new AppError(400, 'WRONG_PASSWORD', { fields: { currentPassword: 'WRONG' } });
+  if (await verifyPassword(next, user.passwordHash)) throw new AppError(400, 'VALIDATION', { fields: { newPassword: 'SAME_PASSWORD' } });
   await user.update({ passwordHash: await hashPassword(next), mustChangePassword: false });
   await revokeAll(user);
   await user.reload();

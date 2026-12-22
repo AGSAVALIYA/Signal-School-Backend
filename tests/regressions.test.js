@@ -375,6 +375,19 @@ describe('logs', () => {
   });
 });
 
+describe('first login', () => {
+  it('chooses a new password without typing the temporary one again, but not the same one', async () => {
+    const { tempPassword } = (await as(A.admin).post('/users').send({ name: 'First Login', phone: '9811122233', role: 'teacher' })).body.data;
+    const { accessToken } = (await api().post('/api/v1/auth/login').send({ identifier: '9811122233', password: tempPassword })).body.data;
+    const change = (body, token = accessToken) => api().post('/api/v1/me/password').set('Authorization', `Bearer ${token}`).send(body);
+    expect((await change({ newPassword: tempPassword })).body.error.fields).toEqual({ newPassword: 'SAME_PASSWORD' });
+    const changed = await change({ newPassword: 'my-own-password' });
+    expect(changed.status).toBe(200);
+    // From now on the current password is asked for.
+    expect((await change({ newPassword: 'another-one-1' }, changed.body.data.accessToken)).body.error.code).toBe('WRONG_PASSWORD');
+  });
+});
+
 describe('database away', () => {
   it('answers 503 so that phones keep the work and try again', async () => {
     const { ConnectionRefusedError } = require('sequelize');

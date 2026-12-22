@@ -59,8 +59,11 @@ router.patch(
   },
 );
 
-router.post('/me/password', authenticate, validate({ body: z.object({ currentPassword: z.string().max(100), newPassword: password }) }), async (req, res) =>
-  res.json({ data: await svc.changePassword(req.user.id, req.v.body.currentPassword, req.v.body.newPassword) }),
+router.post(
+  '/me/password',
+  authenticate,
+  validate({ body: z.object({ currentPassword: z.string().max(100).optional(), newPassword: password }) }),
+  async (req, res) => res.json({ data: await svc.changePassword(req.user.id, req.v.body.currentPassword, req.v.body.newPassword) }),
 );
 
 router.post('/me/photo', authenticate, upload.image(), async (req, res) => {

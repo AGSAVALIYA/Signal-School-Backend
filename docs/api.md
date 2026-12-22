@@ -60,7 +60,7 @@ assigned to them; owners and admins bypass assignment checks.
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new pair; old token revoked. The same token may be sent again for 60 s (the answer got lost on a bad connection); after that a replay revokes all sessions. Tokens ended by logout or a password change never work again |
 | POST | `/auth/logout` | public | `{ refreshToken }` |
 | GET / PATCH | `/me` | any | name, `preferredLanguage` (`en`/`hi`/`mr`/`gu`) |
-| POST | `/me/password` | any | returns a fresh token pair; other sessions end |
+| POST | `/me/password` | any | `{ currentPassword, newPassword }`; `currentPassword` is not needed while the password is a temporary one (`mustChangePassword`); returns a fresh token pair; other sessions end |
 | POST | `/me/photo` | any | multipart `photo` |
 | PUT | `/me/default-school` | any | |
 

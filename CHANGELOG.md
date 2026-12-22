@@ -46,6 +46,8 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 ### Added
 - Pages for lists that were cut off or loaded whole: `GET /users`, `GET /health/follow-ups`, `GET /diary/students/:id`.
 - `POST /holidays` takes a range (`endDate`), `DELETE /holidays?ids=` removes one; `GET /users/:id`.
+- First login: a teacher with a temporary password chooses their own without typing the temporary one again; the new
+  password must differ from the old one.
 - Activity log entries for changes to class levels, classes, subjects, activity groups, holidays and restored schools.
 - `npm run db:seed:qa` / `npm run stack -- qa`: the demo plus fixed children and logins (`scripts/demo/qa.js`) that the
   web app's manual QA pack refers to; today is always a school day.
