@@ -350,3 +350,27 @@ describe('sign-in on a bad network', () => {
     expect((await as(A.teacher).patch('/me').send({ name: '   ' })).status).toBe(400);
   });
 });
+
+describe('logs', () => {
+  const { serializers } = require('../src/utils/logger');
+
+  it('hold no login token, search words, photo signatures or SQL values', () => {
+    const line = JSON.stringify([
+      serializers.req({
+        id: 'r1',
+        method: 'GET',
+        url: '/api/v1/students?q=Gauri%20Waghmare&page=2',
+        query: { q: 'Gauri Waghmare' },
+        headers: { authorization: 'Bearer secret-token' },
+        remoteAddress: '10.0.0.1',
+      }),
+      serializers.req({ id: 'r2', method: 'GET', url: '/files/a.jpg?e=1&s=signature', headers: {} }),
+      serializers.err(
+        Object.assign(new Error('null value'), { sql: "INSERT … 'Gauri Waghmare'", parent: { code: '23502', table: 'students', parameters: ['Gauri'] } }),
+      ),
+    ]);
+    expect(line).not.toMatch(/Gauri|secret-token|signature/);
+    expect(line).toMatch(/"path":"\/api\/v1\/students","query":"q,page"/);
+    expect(line).toMatch(/23502/);
+  });
+});

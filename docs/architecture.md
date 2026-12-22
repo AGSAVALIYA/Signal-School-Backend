@@ -53,7 +53,7 @@ activities), `years` (academic years + rollover), `students` (+ import/export), 
 ## Request pipeline
 
 1. `X-Request-Id` (validated) → log line per request (pino).
-2. Per-IP rate limit on `/api/v1` (600/min) and stricter limits on login (20 / 15 min) and refresh.
+2. Per-IP rate limit on `/api/v1` (600/min) and stricter limits on failed logins (20 / 15 min) and refresh.
 3. `authenticate` — verifies the JWT and that the user is still active and the token version matches (password change,
    reset and deactivation end every session immediately).
 4. `schoolScope` — picks the school from `X-School-Id` among the user's memberships (default school otherwise) and sets

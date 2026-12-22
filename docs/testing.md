@@ -6,7 +6,7 @@ child's data leaks to another school. Tests are layered so that most problems ar
 ```
             ▲  Field testing with teachers (each term)           — manual, real phones, real classes
            ▲▲  Browser end-to-end (Playwright, phone + desktop)   — ~4 min, web repo `e2e/`
-         ▲▲▲▲  API integration (Jest + supertest + Postgres)      — ~35 s, this repo `tests/`
+         ▲▲▲▲  API integration (Jest + supertest + Postgres)      — ~20 s, this repo `tests/`
       ▲▲▲▲▲▲▲  Unit (Vitest: offline queue, locales, utils)       — ~2 s, web repo `src/**/*.test.*`
    ▲▲▲▲▲▲▲▲▲▲  Static: ESLint (incl. no literal UI text), Prettier, npm audit
 ```
@@ -24,7 +24,9 @@ child's data leaks to another school. Tests are layered so that most problems ar
 - `i18n/locales.test.js`: every language has exactly the English keys, no empty strings, same `{{placeholders}}`; every
   `t('key')` in the code exists.
 - `features/attendance/offlineQueue.test.js`: one entry per class/date, upload on success, **keep on temporary errors**
-  (network, logged out, 5xx), move refusals to the visible failed list, clear on logout.
+  (network, logged out, 5xx), move refusals to the visible failed list, clear on logout, never send or delete another
+  teacher's items, keep a sheet that is saved again during an upload.
+- `shared/hooks/useDraft.test.jsx`: a background refetch never overwrites what the user typed.
 - `shared/components/components.test.jsx`: WhatsApp number/country code and message in the guardian's language; the error
   boundary shows a friendly screen.
 - `shared/utils/utils.test.js`: formatting and the permission mirror.
@@ -32,7 +34,9 @@ child's data leaks to another school. Tests are layered so that most problems ar
 ## 3. API integration tests (`npm test` here)
 
 Run against a real PostgreSQL (`TEST_DATABASE_URL`, default `postgres://postgres:postgres@localhost:5432/signal_test`);
-the schema is dropped and migrated fresh each run, so migrations are tested too.
+the schema is dropped and migrated fresh each run, so migrations are tested too. Test files run in parallel (4 workers), each
+worker in its own database: the one in `TEST_DATABASE_URL`, then `…_2`, `…_3`, `…_4`, created when missing (the database
+user needs the right to create databases, or run `npx jest --runInBand` to use one).
 
 | File | Focus |
 |---|---|
@@ -45,6 +49,7 @@ the schema is dropped and migrated fresh each run, so migrations are tested too.
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `syllabus.test.js` | Tree edits keep ticks, taught topics cannot be removed, teacher may untick only own, progress, marks → report card, dashboard, class diary |
 | `followup.test.js` | Possible duplicates (similar names, same phone, isolation), absence streaks (holidays don't break them), one child's month, activity-log filters |
+| `regressions.test.js` | One test per bug found by end-to-end testing, each seen failing before its fix. Add one here when you fix a bug |
 | `health.test.js` | Health check-ups, follow-ups, leaving destination, marks above maximum, import date validation, dashboard counts |
 
 The response cache is **off** in tests (`CACHE_TTL=0`) except in `cache.test.js`, because many tests change rows

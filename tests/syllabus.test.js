@@ -86,3 +86,29 @@ test('structure: cannot delete a section that has students', async () => {
   expect(sec.status).toBe(201);
   expect((await as(A.admin).delete(`/sections/${sec.body.data.id}`)).status).toBe(204);
 });
+
+it('saves a big syllabus in one go: new, renamed, reordered and moved chapters and topics', async () => {
+  const save = (chapters) => as(A.admin).put(`/syllabus/subjects/${A.maths.id}`).send({ chapters });
+  const before = (await tree()).body.data.chapters.map((c) => ({ id: c.id, name: c.name, topics: c.Topics.map((t) => ({ id: t.id, content: t.content })) }));
+  const extra = Array.from({ length: 30 }, (_, c) => ({
+    name: `Big ${c}: "quoted" :rows`,
+    topics: Array.from({ length: 20 }, (_, i) => ({ content: `Topic ${c}.${i} :id` })),
+  }));
+  const first = await save([...extra, ...before]);
+  expect(first.status).toBe(200);
+  const got = first.body.data.chapters;
+  expect(got.map((c) => c.name)).toEqual([...extra, ...before].map((c) => c.name));
+  expect(got[3].Topics.map((t) => t.content)).toEqual(extra[3].topics.map((t) => t.content));
+
+  // Topic 0 of the first chapter moves to the end of the second; the first chapter goes last with a new name.
+  const plain = got.map((c) => ({ id: c.id, name: c.name, topics: c.Topics.map((t) => ({ id: t.id, content: t.content })) }));
+  const [one, two, ...rest] = plain;
+  const moved = one.topics.shift();
+  two.topics.push(moved);
+  one.name = 'Renamed';
+  const second = (await save([two, ...rest, one])).body.data.chapters;
+  expect(second.at(-1)).toMatchObject({ id: one.id, name: 'Renamed' });
+  expect(second[0].Topics.at(-1).id).toBe(moved.id);
+  expect((await save([{ id: 999999, name: 'x', topics: [] }])).status).toBe(400);
+  expect((await save(before)).body.data.chapters).toHaveLength(before.length);
+});

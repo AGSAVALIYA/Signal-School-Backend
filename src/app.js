@@ -31,7 +31,7 @@ function createApp() {
     res.setHeader('X-Request-Id', req.id);
     next();
   });
-  app.use(pinoHttp({ logger, genReqId: (req) => req.id, autoLogging: env.NODE_ENV !== 'test' }));
+  app.use(pinoHttp({ logger, serializers: logger.serializers, genReqId: (req) => req.id, autoLogging: env.NODE_ENV !== 'test' }));
   // JSON shrinks ~85% with gzip: the difference between seconds and instant on 2G/3G school phones.
   app.use(compression({ threshold: 1024 }));
   app.use(express.json({ limit: '1mb' }));

@@ -25,6 +25,8 @@ async function loadTree(subjectId) {
   });
 }
 
+const ids = (list) => list.map((x) => x.id).filter(Boolean);
+
 const progressOf = (chapters) => {
   const topics = chapters.flatMap((c) => c.Topics);
   const done = topics.filter((t) => t.completion).length;
@@ -58,33 +60,46 @@ router.put(
     const subject = await findInSchool(m.Subject, req.params.id, req);
     assertYearWritable(await m.AcademicYear.findByPk(subject.academicYearId));
     await m.sequelize.transaction(async (transaction) => {
+      // Two people saving the same syllabus: one after the other, never mixed.
+      await m.Subject.findByPk(subject.id, { attributes: ['id'], lock: transaction.LOCK.UPDATE, transaction });
       const existing = await m.Chapter.findAll({
         where: { subjectId: subject.id },
         include: [{ model: m.Topic, include: [{ model: m.TopicCompletion, as: 'completion' }] }],
         transaction,
       });
-      const chapterById = new Map(existing.map((c) => [c.id, c]));
-      const keptTopicIds = new Set(req.v.body.chapters.flatMap((c) => c.topics.map((t) => t.id).filter(Boolean)));
-      const keptChapterIds = new Set(req.v.body.chapters.map((c) => c.id).filter(Boolean));
-
-      const removedTopics = existing.flatMap((c) => c.Topics).filter((t) => !keptTopicIds.has(t.id));
+      const { chapters } = req.v.body;
+      const known = { chapters: new Set(existing.map((c) => c.id)), topics: new Map(existing.flatMap((c) => c.Topics).map((t) => [t.id, t])) };
+      const kept = { chapters: new Set(ids(chapters)), topics: new Set(ids(chapters.flatMap((c) => c.topics))) };
+      if ([...kept.chapters].some((id) => !known.chapters.has(id)) || [...kept.topics].some((id) => !known.topics.has(id))) throw badRequest('VALIDATION');
+      const removedTopics = [...known.topics.values()].filter((t) => !kept.topics.has(t.id));
       if (removedTopics.some((t) => t.completion)) throw conflict('TOPIC_HAS_COMPLETION');
-      const topicById = new Map(existing.flatMap((c) => c.Topics).map((t) => [t.id, t]));
 
-      for (const [ci, input] of req.v.body.chapters.entries()) {
-        let chapter = input.id && chapterById.get(input.id);
-        if (input.id && !chapter) throw badRequest('VALIDATION');
-        if (chapter) await chapter.update({ name: input.name, sortOrder: ci }, { transaction });
-        else chapter = await m.Chapter.create({ schoolId: req.school.id, subjectId: subject.id, name: input.name, sortOrder: ci }, { transaction });
-        for (const [ti, t] of input.topics.entries()) {
-          const row = t.id && topicById.get(t.id);
-          if (t.id && !row) throw badRequest('VALIDATION');
-          if (row) await row.update({ content: t.content, sortOrder: ti, chapterId: chapter.id }, { transaction });
-          else await m.Topic.create({ schoolId: req.school.id, chapterId: chapter.id, content: t.content, sortOrder: ti }, { transaction });
-        }
-      }
+      // A few statements whatever the size of the syllabus: new chapters first, because their topics need the ids.
+      const news = chapters
+        .map((c, i) => ({ schoolId: req.school.id, subjectId: subject.id, name: c.name, sortOrder: i, isNew: !c.id }))
+        .filter((c) => c.isNew);
+      const created = await m.Chapter.bulkCreate(news, { transaction });
+      const chapterIds = chapters.map((c) => c.id || created.shift().id);
+      const topics = chapters.flatMap((c, i) => c.topics.map((t, pos) => ({ id: t.id, chapterId: chapterIds[i], content: t.content, sortOrder: pos })));
+      const run = (sql, rows) => rows.length && m.sequelize.query(sql, { replacements: { rows: JSON.stringify(rows) }, transaction });
+      await run(
+        `UPDATE chapters c SET name = v.name, sort_order = v.pos, updated_at = now()
+         FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS v(id int, name text, pos int)
+         WHERE c.id = v.id AND (c.name, c.sort_order) IS DISTINCT FROM (v.name, v.pos)`,
+        chapters.map((c, pos) => ({ id: c.id, name: c.name, pos })).filter((c) => c.id),
+      );
+      await run(
+        `UPDATE topics t SET content = v.content, sort_order = v."sortOrder", chapter_id = v."chapterId", updated_at = now()
+         FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS v(id int, content text, "sortOrder" int, "chapterId" int)
+         WHERE t.id = v.id AND (t.content, t.sort_order, t.chapter_id) IS DISTINCT FROM (v.content, v."sortOrder", v."chapterId")`,
+        topics.filter((t) => t.id),
+      );
+      await m.Topic.bulkCreate(
+        topics.filter((t) => !t.id).map(({ id: _id, ...t }) => ({ ...t, schoolId: req.school.id })),
+        { transaction },
+      );
       if (removedTopics.length) await m.Topic.destroy({ where: { id: removedTopics.map((t) => t.id) }, transaction });
-      const removedChapters = existing.filter((c) => !keptChapterIds.has(c.id)).map((c) => c.id);
+      const removedChapters = [...known.chapters].filter((id) => !kept.chapters.has(id));
       if (removedChapters.length) await m.Chapter.destroy({ where: { id: removedChapters }, transaction });
     });
     await audit(req, 'syllabus.save', { entityType: 'subject', entityId: subject.id, summary: subject.name });

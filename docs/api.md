@@ -12,9 +12,10 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 | `X-Request-Id` | Optional, `[\w.-]{1,64}`; echoed back and logged |
 
 - Ids of another school always answer **404** (never 403), so existence does not leak.
-- Lists accept `page` and `pageSize` (max 100) where noted and return `meta.total`.
-- Dates are `YYYY-MM-DD` in the school's timezone (default Asia/Kolkata).
-- Rate limits: 600 requests/min per IP overall; login 20 / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
+- Lists marked *paged* accept `page` (from 1) and `pageSize` (default 50, max 100) and return `meta.total`. Ask for the
+  next page until you have `total` rows; a larger `pageSize` is cut to 100.
+- Dates are `YYYY-MM-DD` in the school's timezone (default Asia/Kolkata); a day that does not exist is `INVALID_DATE`.
+- Rate limits: 600 requests/min per IP overall; 20 *failed* logins / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
 - Responses over 1 KB are gzip-compressed when the client accepts it.
 - Some heavy reads (`/dashboard`, `/today`, `/sections`, `/syllabus/progress`, `/attendance/today`) are cached per
   school and carry `X-Cache: HIT|MISS`; any successful write in the school invalidates them before it responds.
@@ -27,16 +28,17 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 
 | Code | HTTP | When |
 |---|---|---|
-| `VALIDATION` | 400 | Body/query invalid; `fields` maps field → reason code (`REQUIRED`, `INVALID_FORMAT`, `TOO_BIG`, `MORE_THAN_MAX`, …) |
+| `VALIDATION` | 400 | Body/query invalid; `fields` maps field → reason code (`REQUIRED`, `INVALID_FORMAT`, `INVALID_DATE`, `TOO_BIG`, `MORE_THAN_MAX`, …) |
 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | 401 | No/invalid token; expired or revoked session |
 | `INVALID_CREDENTIALS` | 401 | Wrong login or password (same answer for unknown users) |
 | `ACCOUNT_INACTIVE` | 403 | Deactivated user |
 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 429 | Too many attempts |
 | `FORBIDDEN`, `NO_SCHOOL` | 403 | Role not allowed / not assigned to this class / no school |
 | `NOT_FOUND` | 404 | Missing or another school's record |
-| `DUPLICATE`, `GR_DUPLICATE`, `IN_USE`, `YEAR_OVERLAP`, `YEAR_HAS_DATA`, `TOPIC_HAS_COMPLETION`, `NO_ACTIVE_YEAR` | 409 | Conflicts |
+| `DUPLICATE`, `GR_DUPLICATE`, `IN_USE`, `YEAR_OVERLAP`, `YEAR_HAS_DATA`, `TOPIC_HAS_COMPLETION`, `NO_ACTIVE_YEAR`, `LAST_SCHOOL` | 409 | Conflicts |
 | `YEAR_CLOSED`, `ATTENDANCE_LOCKED` | 423 | Read-only year / date older than the edit window |
 | `DATE_IN_FUTURE`, `DATE_OUTSIDE_YEAR`, `ROLLOVER_INVALID`, `WRONG_PASSWORD`, `FILE_TYPE` | 400 | |
+| `TOO_MANY_ROWS` | 400 | Import file with more than 2,000 children |
 | `FILE_TOO_LARGE` | 413 | Photo > 8 MB, sheet > 5 MB |
 | `INTERNAL` | 500 | Logged with the request id |
 
@@ -53,8 +55,8 @@ assigned to them; owners and admins bypass assignment checks.
 ### Auth & profile
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | public | `{ identifier (mobile or email), password }` → tokens + profile |
-| POST | `/auth/refresh` | public | `{ refreshToken }` → new pair; old token revoked; replay after 60 s revokes all sessions |
+| POST | `/auth/login` | public | `{ identifier (mobile or email), password }` → tokens + profile. `+91 98765 43210`, `09876543210` and `9876543210` are the same number |
+| POST | `/auth/refresh` | public | `{ refreshToken }` → new pair; old token revoked. The same token may be sent again for 60 s (the answer got lost on a bad connection); after that a replay revokes all sessions. Tokens ended by logout or a password change never work again |
 | POST | `/auth/logout` | public | `{ refreshToken }` |
 | GET / PATCH | `/me` | any | name, `preferredLanguage` (`en`/`hi`/`mr`/`gu`) |
 | POST | `/me/password` | any | returns a fresh token pair; other sessions end |
@@ -65,8 +67,10 @@ assigned to them; owners and admins bypass assignment checks.
 | Method | Path | Who |
 |---|---|---|
 | GET | `/organization`, `/school`, `/schools` | any |
-| PATCH | `/organization`; GET `/organization/summary`; POST `/schools` | owner |
+| PATCH | `/organization`; GET `/organization/summary`; POST `/schools`; PATCH `/schools/:id` (`status: archived` closes it); POST `/schools/:id/restore` | owner |
 | PATCH | `/school`; POST `/school/logo` | owner, admin |
+
+The last active school cannot be archived (`409 LAST_SCHOOL`).
 
 `PATCH /school` accepts `theme`, the look of the web app for everyone in the school: `signal` (default), `chalkboard`,
 `notebook`, `marigold`, `classic` or `clear` (list in `src/modules/schools/themes.js`). `/me` returns each school's
@@ -75,13 +79,14 @@ assigned to them; owners and admins bypass assignment checks.
 ### Staff & assignments
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/users` | any | `role`, `status`, `q`. Teachers get names only |
+| GET | `/users` | any | `role`, `status`, `q` (name; for the office also mobile and email). Paged when `page` is sent, else everybody. Teachers get names only |
+| GET | `/users/:id` | any | one member of this school; teachers get the name only |
 | POST | `/users` | owner, admin | returns `tempPassword` once (null when an existing trust user is linked) |
-| PATCH | `/users/:id` | owner, admin | only owners grant or change owners |
-| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | |
-| GET | `/users/:id/activity` | owner, admin | paginated |
+| PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile and email cannot both be empty |
+| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner |
+| GET | `/users/:id/activity` | owner, admin | paged |
 | GET | `/assignments` | any | `userId`, `classSectionId` |
-| POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class |
+| POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; closed years are refused |
 
 ### Structure
 | Method | Path | Who |
@@ -102,32 +107,34 @@ assigned to them; owners and admins bypass assignment checks.
 ### Students
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/students` | any | `sectionId`, `q` (name, GR prefix or guardian phone), `status` (`active`, `left`, `graduated`, `all`), `allYears`, paging. Lean rows: `id, name, grNumber, status, gender, guardianPhone, thumbUrl, todayStatus, enrollment { id, academicYearId, classSectionId, sectionName, rollNumber, status }`, in register order (class level, class, roll number); with `allYears=true` each child once with their latest class, by name |
+| GET | `/students` | any | `sectionId`, `q` (name, GR prefix or guardian phone), `status` (`active`, `left`, `graduated`, `all`), `allYears`; paged. Lean rows: `id, name, grNumber, status, gender, guardianPhone, thumbUrl, todayStatus, enrollment { id, academicYearId, classSectionId, sectionName, rollNumber, status }`, in register order (class level, class, roll number); with `allYears=true` each child once with their latest class, by name |
 | POST | `/students` | teacher (own class), clerk (any class), admin, owner | GR auto if empty |
 | GET | `/students/possible-duplicates?name&guardianPhone` | teacher, clerk, admin, owner | ≤ 5 children of this school with a similar name (trigram) or the same guardian phone, incl. those who left; for "Is this the same child?" |
 | GET | `/students/:id`, `/students/:id/history` | any | |
 | GET | `/students/:id/attendance?month=YYYY-MM` | any | every day of the month: status, holiday/weekly off, totals and % |
 | PATCH | `/students/:id` | as POST | |
 | POST | `/students/:id/photo` | as POST | multipart `photo`; stores a 1024 px photo and a 160 px thumbnail |
-| POST | `/students/:id/leave` | clerk, admin, owner | `{ date, reason, note?, toSchool? }` |
+| POST | `/students/:id/leave` | clerk, admin, owner | `{ date (not in the future), reason, note?, toSchool? }`; ends the child's class in every open year |
 | POST | `/students/:id/readmit` | clerk, admin, owner | `{ classSectionId }` |
-| GET | `/students-import/template`; POST `/students-import/preview` (multipart `file`), `/students-import` | clerk, admin, owner | up to 2000 rows |
+| GET | `/students-import/template`; POST `/students-import/preview` (multipart `file`), `/students-import` | clerk, admin, owner | up to 2,000 rows. The preview reports every problem the import would refuse, with the row number of the sheet |
 | GET | `/students-export` | any (web app shows it to office roles) | Excel |
 
 ### Attendance & holidays
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/attendance/sections/:sectionId/:date` | any | sheet + `editable` / `lockReason` |
-| PUT | `/attendance/sections/:sectionId/:date` | teacher (own class), admin, owner | `{ rows: [{studentId, status P/A/L/LATE, remark?}], clientMarkedAt? }`; newest mark wins |
+| PUT | `/attendance/sections/:sectionId/:date` | teacher (own class), admin, owner | `{ rows: [{studentId, status P/A/L/LATE, remark?}], clientMarkedAt? }`; newest mark wins. Send `clientMarkedAt` only for a sheet that waited offline. Marks of children who left the class meanwhile are dropped, the rest is saved |
 | GET | `/attendance/today` | any | per-class status + absentees with guardian phone & language |
 | GET | `/attendance/register` | any | `sectionId`, `month=YYYY-MM`, `format=json|xlsx` |
-| GET | `/holidays?from&to`; POST, DELETE | any; owner, admin | |
+| GET | `/holidays?from&to` | any | `type`: `holiday` (no school) or `exam` / `event` (a normal school day that is shown in the calendar) |
+| POST | `/holidays` | owner, admin | `{ date, endDate?, name, type }`; a range of up to 120 days, days already in the calendar are skipped, `meta.created` says how many were added |
+| DELETE | `/holidays/:id`, `/holidays?ids=1,2,3` | owner, admin | |
 
 ### Diary, syllabus, marks, health, dashboard
 | Method | Path | Who |
 |---|---|---|
 | PUT | `/diary/students/:id/:date`, `/diary/sections/:id/:date` (multipart `note`, `subjectIds`, `photo?`, `removePhoto?`) | teacher (own class), admin, owner |
-| GET | `/diary/students/:id`, `/diary/sections/:id?from&to` | any |
+| GET | `/diary/students/:id` (paged), `/diary/sections/:id?from&to` | any |
 | DELETE | `/diary/entries/:kind/:id` | author, admin, owner |
 | GET | `/syllabus/subjects/:id`, `/syllabus/progress` | any |
 | PUT | `/syllabus/subjects/:id` (whole tree; ids keep ticks) | owner, admin |
@@ -136,10 +143,10 @@ assigned to them; owners and admins bypass assignment checks.
 | GET | `/report-cards/:studentId?term` | any |
 | GET / POST | `/students/:id/health` | any / teacher, clerk, admin, owner |
 | DELETE | `/health/:id` | author, admin, owner |
-| GET | `/health/follow-ups` | any |
+| GET | `/health/follow-ups` (paged; class, picture and guardian contact, longest waiting first) | any |
 | GET | `/dashboard` | any (web app: office roles) — counts, today, trend, at-risk (< 75%), `consecutiveAbsences` (latest 3+ marked days absent), syllabus, birthdays, `counts.healthFollowUps` |
 | GET | `/today` | any (teacher home) |
-| GET | `/audit?userId&areas&page&pageSize` | owner, admin — `areas` is a comma list of action prefixes (`attendance`, `student`, `syllabus`, `marks`, `diary`, `health`, `user`, `assignment`, `year`, `school`, `organization`, `section`, `subject`, `grade`, `holiday`) |
+| GET | `/audit?userId&areas&page&pageSize` | owner, admin — `areas` is a comma list of action prefixes (`attendance`, `student`, `syllabus`, `marks`, `diary`, `health`, `user`, `assignment`, `year`, `school`, `organization`, `section`, `subject`, `grade`, `activity`, `holiday`) |
 
 ### Files
 
