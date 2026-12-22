@@ -15,7 +15,7 @@ const isStaff = (req) => STAFF.includes(req.role);
 async function assertSectionWrite(req, classSectionId, subjectId) {
   if (isStaff(req)) return;
   if (req.role !== 'teacher') throw forbidden();
-  const rows = await TeacherAssignment.findAll({ where: { userId: req.user.id, classSectionId } });
+  const rows = await TeacherAssignment.findAll({ where: { userId: req.user.id, classSectionId }, attributes: ['role', 'subjectId'], raw: true });
   const ok = rows.some((r) => r.role === 'class_teacher' || subjectId === undefined || r.subjectId === subjectId);
   if (!ok) throw forbidden();
 }

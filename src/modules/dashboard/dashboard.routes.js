@@ -10,7 +10,7 @@ const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
 const { page } = require('../../utils/http');
 const { isStaff } = require('../../utils/scope');
-const { inClass, countedDay } = require('../../utils/enrollment');
+const { inClass, countedDays } = require('../../utils/enrollment');
 
 const AUDIT_AREAS = [
   'attendance',
@@ -38,7 +38,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
   const s = req.school.id;
   const y = req.year?.id ?? 0;
   const date = todayIn(req.school.timezone);
-  const [[counts], trend, atRisk, syllabus, birthdays, consecutiveAbsences] = await Promise.all([
+  const [[counts], trend, atRisk, syllabus, birthdays, consecutiveAbsences, today] = await Promise.all([
     q(
       `SELECT (SELECT count(*) FROM enrollments e WHERE e.academic_year_id = :y AND ${inClass('e')})::int AS students,
               (SELECT count(*) FROM user_schools us JOIN users u ON u.id = us.user_id AND u.status = 'active' WHERE us.school_id = :s AND us.role = 'teacher')::int AS teachers,
@@ -58,14 +58,14 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
       // Counted per child from the covering index first (no table reads), then joined to names.
       `WITH counts AS (
          SELECT student_id, class_section_id, count(*) FILTER (WHERE status IN ('P','LATE')) AS present, count(*) AS marked
-         FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date > :from AND ${countedDay('a')} GROUP BY 1, 2
+         FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date IN (${countedDays}) GROUP BY 1, 2
        )
        SELECT st.id, st.name, cs.name AS "sectionName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
               st.photo_key AS "photoKey", round(100.0 * c.present / c.marked)::int AS percent, c.marked::int AS marked
        FROM counts c JOIN students st ON st.id = c.student_id AND st.status <> 'left' JOIN class_sections cs ON cs.id = c.class_section_id
        WHERE c.marked >= 5 AND 100.0 * c.present / c.marked < 75
        ORDER BY percent ASC, st.name LIMIT 50`,
-      { s, y, from: addDays(date, -30) },
+      { s, y, from: addDays(date, -29), to: date },
     ),
     q(
       `SELECT cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done
@@ -105,6 +105,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
        ORDER BY k.days DESC, st.name LIMIT 50`,
       { s, y, date, from: addDays(date, -60), recent: addDays(date, -7), min: 3 },
     ),
+    req.year ? attendance.today(req, y) : null,
   ]);
   res.json({
     data: {
@@ -118,7 +119,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
         teachers: counts.teachers > 0,
         students: counts.students > 0,
       },
-      today: req.year ? await attendance.today(req, y) : null,
+      today,
       trend,
       atRisk: await storage.withThumbs(atRisk),
       syllabus: syllabus.map((r) => ({ ...r, percent: r.total ? Math.round((100 * r.done) / r.total) : 0 })),
@@ -133,7 +134,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   if (!req.year) return res.json({ data: { year: null, sections: [], subjects: [], holiday: null } });
   const date = todayIn(req.school.timezone);
   const mine = !isStaff(req);
-  const sections = await q(
+  const sectionsQuery = q(
     `SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher",
             s.present_count + s.late_count AS present, s.absent_count AS absent, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
@@ -144,7 +145,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
      GROUP BY cs.id, s.id, g.sort_order ORDER BY bool_or(ta.role = 'class_teacher') DESC NULLS LAST, g.sort_order, cs.sort_order, cs.name`,
     { u: req.user.id, date, y: req.year.id },
   );
-  const subjects = await q(
+  const subjectsQuery = q(
     `SELECT sb.id, sb.name, cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done
      FROM subjects sb JOIN class_sections cs ON cs.id = sb.class_section_id
      JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.user_id = :u AND (ta.subject_id = sb.id OR ta.role = 'class_teacher')
@@ -152,11 +153,12 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
      WHERE sb.academic_year_id = :y GROUP BY sb.id, cs.id ORDER BY cs.name, sb.sort_order, sb.name`,
     { u: req.user.id, y: req.year.id },
   );
+  const [holiday, sections, subjects] = await Promise.all([attendance.holidayOn(req.school, date), sectionsQuery, subjectsQuery]);
   res.json({
     data: {
       date,
       year: { id: req.year.id, name: req.year.name, status: req.year.status },
-      holiday: await attendance.holidayOn(req.school, date),
+      holiday,
       sections,
       subjects: subjects.map((r) => ({ ...r, percent: r.total ? Math.round((100 * r.done) / r.total) : 0 })),
     },

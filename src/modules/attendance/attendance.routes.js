@@ -35,12 +35,15 @@ router.put(
     await assertSectionWrite(req, section.id);
     const saved = await svc.saveSheet(req, section, req.v.params.date, req.v.body.rows, req.v.body.clientMarkedAt);
     const absent = saved.filter((r) => r.status === 'A').length;
-    await audit(req, 'attendance.save', {
-      entityType: 'section',
-      entityId: section.id,
-      summary: `${section.name} ${req.v.params.date}: ${saved.length - absent} present/late/leave, ${absent} absent`,
-    });
-    res.json({ data: await svc.getSheet(req, section, req.v.params.date) });
+    const [data] = await Promise.all([
+      svc.getSheet(req, section, req.v.params.date),
+      audit(req, 'attendance.save', {
+        entityType: 'section',
+        entityId: section.id,
+        summary: `${section.name} ${req.v.params.date}: ${saved.length - absent} present/late/leave, ${absent} absent`,
+      }),
+    ]);
+    res.json({ data });
   },
 );
 

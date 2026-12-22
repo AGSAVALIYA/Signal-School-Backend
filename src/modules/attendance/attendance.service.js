@@ -32,19 +32,26 @@ async function holidayOn(school, date) {
   return school.weeklyOffs.includes(weekday(date)) ? { name: null, type: 'weekly_off' } : null;
 }
 
+// The section's year, read once per request.
+const yearOf = async (section) => (section.AcademicYear ??= await section.getAcademicYear());
+
+// Plain rows (raw): building model objects for 50 children costs more than the queries themselves.
 async function getSheet(req, section, date) {
   const [year, enrollments, marks, session, holiday] = await Promise.all([
-    section.getAcademicYear(),
+    yearOf(section),
     m.Enrollment.findAll({
       where: activeOn(section.id, date),
-      include: [{ model: m.Student, attributes: ['id', 'name', 'grNumber', 'photoKey', 'gender'] }],
+      include: [{ model: m.Student, attributes: ['name', 'grNumber', 'photoKey'] }],
       order: [
         ['rollNumber', 'ASC NULLS LAST'],
         [m.Student, 'name', 'ASC'],
       ],
+      attributes: ['id', 'studentId', 'rollNumber'],
+      raw: true,
+      nest: true,
     }),
     m.Attendance.findAll({ where: { classSectionId: section.id, date }, attributes: ['studentId', 'status', 'remark'], raw: true }),
-    m.AttendanceSession.findOne({ where: { classSectionId: section.id, date } }),
+    m.AttendanceSession.findOne({ where: { classSectionId: section.id, date }, raw: true }),
     holidayOn(req.school, date),
   ]);
   const byStudent = Object.fromEntries(marks.map((a) => [a.studentId, a]));
@@ -74,12 +81,12 @@ async function getSheet(req, section, date) {
 
 // Saves the whole class in one transaction. Idempotent; a stale offline save never overwrites a newer one.
 async function saveSheet(req, section, date, input, clientMarkedAt) {
-  const year = await section.getAcademicYear();
+  const year = await yearOf(section);
   const reason = lockReason(req, year, date);
   if (reason) throw new AppError(reason === 'DATE_IN_FUTURE' || reason === 'DATE_OUTSIDE_YEAR' ? 400 : 423, reason);
   assertYearWritable(year);
 
-  const enrollments = await m.Enrollment.findAll({ where: activeOn(section.id, date), attributes: ['id', 'studentId'] });
+  const enrollments = await m.Enrollment.findAll({ where: activeOn(section.id, date), attributes: ['id', 'studentId'], raw: true });
   const byStudent = new Map(enrollments.map((e) => [e.studentId, e.id]));
   const marks = new Map(input.map((r) => [r.studentId, r])); // the last mark of a child listed twice wins
   // A sheet marked offline may arrive after a child left or moved to another class: that mark is dropped, the rest saved.
@@ -89,42 +96,37 @@ async function saveSheet(req, section, date, input, clientMarkedAt) {
   const rows = [...marks.values()].filter((r) => byStudent.has(r.studentId));
 
   const markedAt = clientMarkedAt && new Date(clientMarkedAt) < new Date() ? new Date(clientMarkedAt) : new Date();
+  const replacements = { school: req.school.id, year: year.id, section: section.id, date, user: req.user.id, markedAt };
   await m.sequelize.transaction(async (transaction) => {
-    if (rows.length) {
-      const values = rows.map((_, i) => `(:school, :year, :e${i}, :s${i}, :section, :date, :st${i}, :r${i}, :user, :markedAt, now(), now())`).join(',');
-      const replacements = { school: req.school.id, year: year.id, section: section.id, date, user: req.user.id, markedAt };
-      rows.forEach((r, i) =>
-        Object.assign(replacements, { [`e${i}`]: byStudent.get(r.studentId), [`s${i}`]: r.studentId, [`st${i}`]: r.status, [`r${i}`]: r.remark ?? null }),
-      );
+    if (rows.length)
       await m.sequelize.query(
+        // Always in the same order, so two phones saving one class wait for each other instead of deadlocking.
         `INSERT INTO attendance (school_id, academic_year_id, enrollment_id, student_id, class_section_id, date, status, remark, marked_by, marked_at, created_at, updated_at)
-         VALUES ${values}
+         SELECT :school, :year, x.enrollment, x.student, :section, :date, x.status, x.remark, :user, :markedAt, now(), now()
+         FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS x(enrollment int, student int, status text, remark text) ORDER BY x.student
          ON CONFLICT (student_id, date) DO UPDATE SET status = EXCLUDED.status, remark = EXCLUDED.remark, marked_by = EXCLUDED.marked_by,
            marked_at = EXCLUDED.marked_at, class_section_id = EXCLUDED.class_section_id, enrollment_id = EXCLUDED.enrollment_id, updated_at = now()
          WHERE attendance.marked_at <= EXCLUDED.marked_at`,
-        { replacements, transaction },
+        {
+          replacements: {
+            ...replacements,
+            rows: JSON.stringify(
+              rows.map((r) => ({ enrollment: byStudent.get(r.studentId), student: r.studentId, status: r.status, remark: r.remark ?? null })),
+            ),
+          },
+          transaction,
+        },
       );
-    }
-    const [counts] = await m.sequelize.query(
-      `SELECT count(*) FILTER (WHERE status = 'P')::int AS p, count(*) FILTER (WHERE status = 'A')::int AS a,
-              count(*) FILTER (WHERE status = 'L')::int AS l, count(*) FILTER (WHERE status = 'LATE')::int AS late
-       FROM attendance WHERE class_section_id = :section AND date = :date`,
-      { replacements: { section: section.id, date }, type: QueryTypes.SELECT, transaction },
-    );
-    await m.AttendanceSession.upsert(
-      {
-        schoolId: req.school.id,
-        academicYearId: year.id,
-        classSectionId: section.id,
-        date,
-        submittedBy: req.user.id,
-        submittedAt: new Date(),
-        presentCount: counts.p,
-        absentCount: counts.a,
-        leaveCount: counts.l,
-        lateCount: counts.late,
-      },
-      { transaction, conflictFields: ['class_section_id', 'date'] },
+    await m.sequelize.query(
+      `INSERT INTO attendance_sessions (school_id, academic_year_id, class_section_id, date, submitted_by, submitted_at,
+                                        present_count, absent_count, leave_count, late_count)
+       SELECT :school, :year, :section, :date, :user, now(), count(*) FILTER (WHERE status = 'P'), count(*) FILTER (WHERE status = 'A'),
+              count(*) FILTER (WHERE status = 'L'), count(*) FILTER (WHERE status = 'LATE')
+       FROM attendance WHERE class_section_id = :section AND date = :date
+       ON CONFLICT (class_section_id, date) DO UPDATE SET submitted_by = EXCLUDED.submitted_by, submitted_at = EXCLUDED.submitted_at,
+         present_count = EXCLUDED.present_count, absent_count = EXCLUDED.absent_count, leave_count = EXCLUDED.leave_count,
+         late_count = EXCLUDED.late_count, updated_at = now()`,
+      { replacements, transaction },
     );
   });
   return rows;
@@ -141,11 +143,14 @@ async function register(req, section, month) {
         classSectionId: section.id,
         [Op.and]: [{ [Op.or]: [{ enrolledOn: null }, { enrolledOn: { [Op.lte]: to } }] }, { [Op.or]: [{ exitedOn: null }, { exitedOn: { [Op.gte]: from } }] }],
       },
-      include: [{ model: m.Student, attributes: ['id', 'name', 'grNumber'] }],
+      include: [{ model: m.Student, attributes: ['name', 'grNumber'] }],
       order: [
         ['rollNumber', 'ASC NULLS LAST'],
         [m.Student, 'name', 'ASC'],
       ],
+      attributes: ['studentId', 'rollNumber'],
+      raw: true,
+      nest: true,
     }),
     m.Attendance.findAll({
       where: { classSectionId: section.id, date: { [Op.between]: [from, to] } },
@@ -189,7 +194,7 @@ async function register(req, section, month) {
 // Today's school-wide status for the dashboard: which sections are done/pending, plus absentees.
 async function today(req, yearId) {
   const date = todayIn(req.school.timezone);
-  const sections = await m.sequelize.query(
+  const sectionsQuery = m.sequelize.query(
     `SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
@@ -197,14 +202,15 @@ async function today(req, yearId) {
      WHERE cs.academic_year_id = :y ORDER BY g.sort_order, cs.sort_order, cs.name`,
     { replacements: { date, y: yearId }, type: QueryTypes.SELECT },
   );
-  const absentees = await m.sequelize.query(
+  const absenteesQuery = m.sequelize.query(
     `SELECT st.id, st.name, st.guardian_name AS "guardianName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
             cs.name AS "sectionName", st.photo_key AS "photoKey"
      FROM attendance a JOIN students st ON st.id = a.student_id JOIN class_sections cs ON cs.id = a.class_section_id
      WHERE a.school_id = :s AND a.academic_year_id = :y AND a.date = :date AND a.status = 'A' ORDER BY cs.name, st.name`,
     { replacements: { s: req.school.id, y: yearId, date }, type: QueryTypes.SELECT },
   );
-  return { date, holiday: await holidayOn(req.school, date), sections, absentees: await storage.withThumbs(absentees) };
+  const [holiday, sections, absentees] = await Promise.all([holidayOn(req.school, date), sectionsQuery, absenteesQuery]);
+  return { date, holiday, sections, absentees: await storage.withThumbs(absentees) };
 }
 
 module.exports = { getSheet, saveSheet, register, today, holidayOn, lockReason, PRESENT };

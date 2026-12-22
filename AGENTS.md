@@ -14,8 +14,9 @@ cp .env.example .env                  # DATABASE_URL + JWT_SECRET (16+ chars; 32
 npm run db:migrate                    # apply SQL migrations
 npm run db:seed                       # demo data — WIPES the target database; refuses NODE_ENV=production
 npm run dev                           # http://localhost:3000/health  (for web e2e runs: LOGIN_RATE_LIMIT=1000)
-npm test                              # Jest; needs Postgres at TEST_DATABASE_URL
-                                      # (default postgres://postgres:postgres@localhost:5432/signal_test; schema is dropped & recreated)
+npm test                              # Jest, 4 workers; needs Postgres at TEST_DATABASE_URL (default
+                                      # postgres://postgres:postgres@localhost:5432/signal_test). Drops and recreates that
+                                      # database's schema and those of signal_test_2 … _4 (created when missing)
 npm run lint && npm run format:check  # ESLint 10 flat config + Prettier
 npm audit --audit-level=moderate      # must stay at 0
 npm run stack                         # whole app in Docker (db, redis, api, web on :18080); `-- demo` loads demo data
@@ -39,7 +40,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store) |
+| `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `logger`, `passwords` |
 | `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, Redis, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
 | `docs/` | user stories, user guide, architecture, API, security, testing, deployment |
@@ -48,29 +49,39 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 1. **Tenant isolation.** Every query is filtered by `req.school.id`. Load records with `findInSchool(Model, id, req)` so
    other schools' ids return **404** (not 403). Raw SQL must include `school_id = :s` (or join through a scoped row).
 2. **Permissions.** Gate writes with `requirePerm('area.action')`; teachers also need `assertSectionWrite(req, sectionId, subjectId?)`.
-3. **Closed academic years are read-only**: call `assertYearWritable(year)` before writing year-scoped data.
+3. **Closed academic years are read-only**: call `assertYearWritable(year)` before writing year-scoped data, or
+   `assertYearIdWritable(yearId)` when the record only knows its year's id (subject, activity, assignment).
 4. **Errors are codes**, never prose: `throw badRequest('CODE')` / `new AppError(status, 'CODE')`. A new code needs an
    English message in `src/utils/errors.js` **and** translations in the web app's 4 locale files.
 5. **Validate input with zod** via `validate({ body, query, params })`; read parsed values from `req.v.*` (Express 5 `req.query` is read-only).
+   Dates and months use `zDate` / `zMonth` (a pattern alone lets 31 February through to Postgres), phone numbers go
+   through `normalizePhone`.
 6. **Never hard-delete children**; leaving/readmission change status. Never store full Aadhaar (last 4 digits only).
+   Ask who is in a class with `IN_CLASS` / `inClass(alias)`, not `status = 'active'`: the new-year wizard marks children
+   promoted while the old year still runs. Attendance totals use `countedDay(alias)`, so holidays don't count.
 7. **Dates** are `YYYY-MM-DD` in the school's timezone: use `todayIn(req.school.timezone)`, not `new Date()`.
 8. **Audit** meaningful changes: `await audit(req, 'area.verb', { entityType, entityId, summary })` (never throws).
 9. Files: `storage.saveImage()` (re-encodes, strips EXIF); return URLs with `storage.urlFor(key)` — never public paths.
+   Change a photo with `storage.replaceImage()`, which deletes the old file only after the new one is recorded.
    Photos shown as avatars are saved with `{ thumb: true }`; lists return `thumbUrl` (`storage.thumbUrlFor`), not `photoUrl`.
-10. Schema changes **add a new migration pair** (`0004-attendance-cover` is the latest).
+10. Schema changes **add a new migration pair** with the next number in `src/db/migrations/`; released ones are never edited.
 11. **Cached reads** (`cacheResponse(name)` after `yearScope`) are invalidated by any successful write request in the same
     school. A cached route whose data can change in another way (another school, a background job, a non-HTTP write)
     must not be cached, or needs `{ perUser: true }` when the answer depends on who asks.
-12. Lists that can grow (students, attendance) are plain SQL returning lean rows; don't load model trees per row.
+12. Lists that can grow (students, staff, notes, follow-ups) are paged with `page()` (`src/utils/http.js`) and return `meta.total`, so
+    nothing is cut off silently. They are plain SQL returning lean rows; don't load model trees per row.
     Rows that show a child's face add `st.photo_key AS "photoKey"` and go through `storage.withThumbs(rows)`.
 13. A school's `theme` must be one of `src/modules/schools/themes.js`; the web app's `src/theme/looks.js` holds the looks
     themselves and must list the same ids (a new look needs both, no migration).
+
+14. **Logs hold no personal data**: request lines and errors go through the serializers in `src/utils/logger.js`. Don't log
+    request bodies, headers, search words or rows.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).
 - [ ] `requirePerm`, zod `validate`, `findInSchool`, teacher/closed-year checks as needed.
 - [ ] Permission key added to both permission files if new.
-- [ ] Test in `tests/` using `makeSchool()`; if the route uses a new kind of id, add its prefix to `fill()` in `security.test.js`.
+- [ ] Test in `tests/` using `makeSchool()` (a bug fix: in `regressions.test.js`, and see it fail first); if the route uses a new kind of id, add its prefix to `fill()` in `security.test.js`.
 - [ ] Document it in `docs/api.md`; user-visible behaviour in `docs/user-stories.md` / `docs/user-guide.md`.
 - [ ] `npm run lint && npm run format:check && npm test` green; `CHANGELOG.md` entry.
 
@@ -81,7 +92,8 @@ why, and references the issue (`Fixes #n`).
 ## Gotchas
 - Sequelize `replacements` in raw SQL: in JS template literals write regex backslashes as `\\D`.
 - `pg_trgm` and `citext` extensions are created by the first migration (similarity search, case-insensitive email).
-- Jest runs in band against one database; tests in a file share state from `beforeAll` — keep them order-independent where possible.
+- Test files run in parallel, each worker in its own database (`tests/env.js`); tests in one file share state from
+  `beforeAll` — keep them order-independent where possible.
 - `trust proxy` is 1: rate limits assume exactly one reverse proxy in front (the web container's nginx in Docker).
 - The response cache is off in tests (`CACHE_TTL=0`) except `tests/cache.test.js`; check `X-Cache` headers when debugging stale data.
 - `npm run dev` uses `node --watch` (no nodemon).

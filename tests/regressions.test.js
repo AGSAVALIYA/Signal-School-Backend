@@ -374,3 +374,21 @@ describe('logs', () => {
     expect(line).toMatch(/23502/);
   });
 });
+
+describe('two phones save the same class at the same moment', () => {
+  it('both are saved, whatever order the children are sent in', async () => {
+    for (let i = 0; i < 40; i++)
+      await m.Enrollment.create({
+        schoolId: A.school.id,
+        academicYearId: A.year.id,
+        classSectionId: A.s2.id,
+        studentId: (await m.Student.create({ schoolId: A.school.id, name: `Rush ${i}`, grNumber: `RUSH-${i}` })).id,
+      });
+    const url = `/attendance/sections/${A.s2.id}/${today()}`;
+    const rows = (await as(A.admin).get(url)).body.data.rows.map((r) => ({ studentId: r.studentId, status: 'P' }));
+    const save = (list) => as(A.admin).put(url).send({ rows: list });
+    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => save(i % 2 ? rows : [...rows].reverse())));
+    expect(results.map((r) => r.status)).toEqual(Array(8).fill(200));
+    expect((await as(A.admin).get(url)).body.data.session.presentCount).toBe(rows.length);
+  });
+});
