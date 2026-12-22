@@ -42,10 +42,10 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-20 | As a clerk I **admit a child with only a name and class** | GR number auto-assigned (school prefix); everything else optional under "More details" | ✅ |
+| US-20 | As a clerk I **admit a child with only a name and class** | GR number auto-assigned (school prefix); everything else optional under "More details"; saved again after a lost connection, the child is still added once | ✅ |
 | US-20b | As a clerk I am **warned before admitting a child twice** | Similar name or same guardian phone → "Is this the same child?" with a link to the existing record (re-admit keeps history) | ✅ |
 | US-21 | As a clerk I admit a child **without a birth certificate** | "Date of birth unknown" + approximate age stored as estimated birth year | ✅ |
-| US-22 | As a clerk I **import a class list from Excel/CSV** | Template download; preview shows every row with its problems; only good rows imported; impossible dates (31/02) rejected | ✅ |
+| US-22 | As a clerk I **import a class list from Excel/CSV** | Template download; rows with problems first, with the reason; only good rows imported; impossible dates (31/02) rejected; after a lost connection the import goes on without adding anybody twice | ✅ |
 | US-23 | As anyone I **find a child** by name, GR number or guardian phone | Search as I type; filter by class/status; "show more" paging | ✅ |
 | US-24 | As a clerk I **mark a child as left** with reason and the school they joined | Never deleted; history kept; can be re-admitted later | ✅ |
 | US-25 | As a clerk I **print a school leaving certificate** | Printable A4 portrait in the selected language with last class, attendance, dates, destination school | ✅ |
@@ -71,7 +71,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students, each with a "Do this" link | ✅ |
 | US-41 | As a principal I see **today at a glance** | Classes done/pending (pending ones link to the sheet), absent count, meals to serve, 2-week trend, syllabus progress, birthdays | ✅ |
 | US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; deleting a class with children is refused | ✅ |
-| US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated | ✅ |
+| US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated; their login can then be changed only by an owner or the admin of all their schools | ✅ |
 | US-44 | As an admin I **assign teachers** to classes and subjects per year | One class teacher per class; teachers can only write to their own classes | ✅ |
 | US-45 | As an admin I mark **holidays and weekly offs** | Excluded from attendance %; shown on Today and attendance sheet | ✅ |
 | US-46 | As an admin I print the **monthly attendance register** and download Excel | Students × days, totals, % below 75 highlighted | ✅ |
@@ -82,7 +82,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-50 | As an admin I **start the new year with a wizard** | Suggests name/dates; copy classes, subjects, syllabus (without ticks) and teachers; promote / keep back / left / completed per child; one transaction; safe to click twice | ✅ |
+| US-50 | As an admin I **start the new year with a wizard** | Suggests name/dates; copy classes, subjects, syllabus (without ticks) and teachers; promote / keep back / left / completed per child; one transaction; safe to click twice; children who leave or finish stay in class until the old year ends | ✅ |
 | US-51 | As anyone I **look at a past year** read-only | Year switcher in the header; banner "Viewing 2025-26"; writes refused by the server | ✅ |
 | US-52 | As an admin I **unlock a closed year** briefly to fix a mistake | 5–240 minutes, reason required, logged | ✅ |
 | US-53 | As an admin I **promote late joiners** after the wizard ran | Per-child promotion endpoint | ✅ |

@@ -29,11 +29,12 @@ was locked), a red message on top tells you which class and date to take again.
 
 ### Show a parent their child's month
 Child's page → **Past years** tab → the calendar at the top shows each day of the month (green present, red absent);
-choose another month above it.
+the arrows above it go to the month before and after.
 
 ### Class diary and child notes
 - On **Today**, tap **Class diary** to write what you taught and add one photo for the whole class.
-- On a child's page → **Diary**, add a note for just that child (e.g. "Read a full story today!").
+- On a child's page → **Daily diary**, add a note for just that child (e.g. "Read a full story today!").
+- You have one note per day. Choosing a day that already has your note opens it, so you can add to it or change it.
 
 ### Syllabus
 - **Syllabus** → your subject → tap **Mark as taught** next to each topic you finished. Pick another date first if you
@@ -41,6 +42,7 @@ choose another month above it.
 
 ### Marks
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
+  On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
 
 ### Health camp
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
@@ -58,8 +60,9 @@ choose another month above it.
 
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
-→ upload. The app shows every row; rows with problems are red with the reason. Fix the file and upload again, or import
-the good rows now.
+→ upload. The app shows the rows with problems first, each with the reason. Import the good rows now, then correct the
+others in the file and upload only those. If the internet stops during the import, just press **Import** again: no child
+is added twice.
 
 ### Absent children — call the family
 **Attendance** lists today's absent children with **Call** and **WhatsApp** buttons. WhatsApp opens with a polite
@@ -68,8 +71,10 @@ message already written in the guardian's language — just press send. The **Da
 who often miss school (below 75% in the last 30 days).
 
 ### A child leaves
-Child's page → **Mark as left school** → date, reason, and the new school if known. Nothing is deleted. Then tap
-**Leaving certificate** → **Print** (A4). If the child comes back: **Re-admit**.
+Child's page → **Mark as left school** → date, reason, and the new school if known. The note is printed on the
+certificate. Nothing is deleted. Then tap
+**Leaving certificate** → **Print** (A4). If the child comes back: **Re-admit**. A place already
+given in next year's class comes back too.
 
 ### Reports to print
 - **Attendance → Monthly register**: print or download Excel.
@@ -93,7 +98,8 @@ two-week attendance trend, syllabus progress, children who need a doctor, and bi
 ### New academic year (once a year)
 **Academic years** → **Start new academic year** and follow the 5 steps: dates → classes → copy subjects/syllabus/
 teachers → move students (promote, keep in same class, left, completed school) → check and create. You can create it
-early and make it current on the first day. Old years stay readable from the year switcher at the top; they cannot be
+early and make it current on the first day: children who will leave or finish stay in their class lists until the last
+day of the old year. Old years stay readable from the year switcher at the top; they cannot be
 changed unless you **Unlock** them for a short time with a reason.
 
 ### The look of the app
@@ -107,6 +113,7 @@ time.
 
 ### Staff leaving
 **Teachers & staff** → the person → **Deactivate**. They are logged out on every phone immediately; their past work stays.
+If the person also works in another school of the trust, only the trust owner can change their login.
 
 ### Forgotten password
 **Teachers & staff** → the person → **Reset password** → **Copy message for WhatsApp** and send it on WhatsApp.
