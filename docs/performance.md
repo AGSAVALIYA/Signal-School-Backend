@@ -93,6 +93,37 @@ Measured on a 4-core machine that also runs Postgres and the load generator:
 With 2 processes the machine itself is the limit (≈ 90% CPU across API, Postgres and the load generator). A real
 school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
 
+### Second round
+
+Old and new code, one after the other in both orders on the same quiet 4-core machine, each on its own freshly seeded
+database (1,200 children, 554,400 marks). The ranges are the lowest and highest of 2 runs (5 runs for 100 users with one
+process). Not comparable with the table above, which was measured on another machine.
+
+| | Users | Before, 1 process | After, 1 process | Before, 2 processes + Redis | After, 2 processes + Redis |
+|---|---:|---:|---:|---:|---:|
+| Requests/s | 10 | 246–257 | **276–284** | 337–340 | 354–366 |
+| | 25 | 244–246 | **317–323** | 377–423 | 422–452 |
+| | 50 | 257–276 | **321–337** | 378–389 | 401–427 |
+| | 100 | 249–277 | **308–331** | 371–408 | 392–414 |
+| Save attendance p95 (ms) | 10 | 104–111 | **83–89** | 75–79 | 68–69 |
+| | 50 | 473–540 | **380–420** | 328–362 | 334–365 |
+| | 100 | 849–1,106 | 761–1,182 | 725–801 | 693–768 |
+| Dashboard p95 (ms) | 10 | 103–105 | **84–94** | 89–90 | 69–76 |
+| | 50 | 432–477 | **264–287** | 304–324 | **225–236** |
+| | 100 | 747–926 | **353–565** | 595–602 | **392–433** |
+
+No request failed in any run. 40 logins at the same moment take 1.2 s before and after: that is the password hashing, on
+purpose. Per endpoint with the cache off (10 clients, median): dashboard 124 → 83 ms, attendance sheet 41 → 31 ms, monthly
+register 57 → 47 ms, class list 43 → 38 ms, report card 22 → 19 ms; the student list, search and profile are unchanged.
+
+| Bottleneck | Fix |
+|---|---|
+| Saving attendance loaded models and ran a query per step; two saves of one class could deadlock | Plain rows, fewer queries, rows always locked in the same order |
+| The covering index of `0004` still read the table: Postgres vacuumed `attendance` only after 20% growth, so the newest days, the ones the dashboard needs, were never index-only | Vacuum after ~2,000 changed marks (migration `0006-attendance-vacuum`): 43 → 8 ms for that query on a database that had grown since its last vacuum. The fresh databases above do not show this gain |
+| Saving a syllabus wrote every chapter and topic on its own | A few statements whatever its size |
+
+### First round
+
 What the profile (`node --cpu-prof`) and `pg_stat_statements` showed, and the fixes:
 
 | Bottleneck | Fix |
@@ -131,18 +162,21 @@ Android phone, on the 1,200-child data:
 
 | What | Before | After |
 |---|---:|---:|
-| JavaScript before the first screen (gzip) | 313 KB | 244 KB |
-| Offline cache downloaded on first visit | 2.0 MB | 1.4 MB |
+| JavaScript before the first screen (gzip) | 313 KB | 268 KB |
+| Offline cache downloaded on first visit | 2.0 MB | 1.6 MB |
 | One tap on P / A / L (50-child class) | 141 ms (p90 263) | 16 ms (p90 33) |
 | One keystroke in the marks grid (50 children, phone) | 188 ms (p90 409) | 17 ms (p90 19) |
 | Changing one child's decision in the new-year wizard (1,200 children) | **5,500 ms** | 138 ms |
+| Ticking "Search all years" above a list of 50 children | 0.3 s | 0.2 s |
 
 - **Languages:** only English is in the main bundle; हिंदी / मराठी / ગુજરાતી are separate chunks loaded when chosen (or for a
   guardian's WhatsApp message) and precached for offline use. The app renders after the chosen language has loaded, so
   there is no English flash.
-- **Form libraries** (zod, react-hook-form) load with the screens that have forms, not for the login page.
+- **Form libraries** (zod, react-hook-form) load with the screens that have forms, not for the login page. The router's data
+  API (~18 KB) is in the first bundle on purpose: it lets a page ask before unsaved marks or attendance are left behind.
 - **Fonts:** only Latin, Devanagari and Gujarati subsets (no Cyrillic/Greek/Vietnamese, no duplicate Latin), cached on
-  first use instead of all being precached.
+  first use instead of all being precached. The language buttons on the login page use the phone's own letters (90 KB less
+  before the first login).
 - **Lists with one control per child** (attendance, marks, rollover) render each child as a memoised row with stable
   callbacks, so a change re-renders one row instead of the whole class or school.
 - **Student list and activity log** keep the current rows on screen while "show more", a search or the next page loads.
@@ -150,6 +184,6 @@ Android phone, on the 1,200-child data:
 ## Thumbnails
 
 The old app pointed list avatars at a second S3 bucket (`…-thumbnails`) filled by an AWS Lambda. v1 makes them in the
-API: `storage.saveImage(buffer, folder, { thumb: true })` stores `<key>.thumb.jpg` (160 × 160, cropped around the most detailed part of the picture) next to
-the photo, `storage.remove()` deletes both, and lists return `thumbUrl`. Photos uploaded earlier get thumbnails with
-`npm run thumbnails` (safe to repeat).
+API: `storage.saveImage(buffer, folder, { thumb: true })` stores `<key>.thumb.jpg` (160 × 160, cropped around the most detailed
+part of the picture) next to the photo, `storage.remove()` deletes both, and lists return `thumbUrl`. Photos uploaded
+earlier get thumbnails with `npm run thumbnails` (safe to repeat).
