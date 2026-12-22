@@ -40,6 +40,7 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 | `DATE_IN_FUTURE`, `DATE_OUTSIDE_YEAR`, `ROLLOVER_INVALID`, `WRONG_PASSWORD`, `FILE_TYPE` | 400 | |
 | `TOO_MANY_ROWS` | 400 | Import file with more than 2,000 children |
 | `FILE_TOO_LARGE` | 413 | Photo > 8 MB, sheet > 5 MB |
+| `UNAVAILABLE` | 503 | The database is restarting or unreachable; try again after `Retry-After` seconds |
 | `INTERNAL` | 500 | Logged with the request id |
 
 ## Roles

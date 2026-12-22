@@ -27,6 +27,7 @@ const MESSAGES = {
   FILE_TOO_LARGE: 'File is too large',
   TOPIC_HAS_COMPLETION: 'A topic that was already taught cannot be removed',
   RATE_LIMITED: 'Too many requests. Please wait a moment',
+  UNAVAILABLE: 'The server is busy or restarting. Please try again in a minute',
   INTERNAL: 'Something went wrong. Please try again',
 };
 

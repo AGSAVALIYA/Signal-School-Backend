@@ -375,6 +375,16 @@ describe('logs', () => {
   });
 });
 
+describe('database away', () => {
+  it('answers 503 so that phones keep the work and try again', async () => {
+    const { ConnectionRefusedError } = require('sequelize');
+    const spy = jest.spyOn(m.Holiday, 'findAll').mockRejectedValueOnce(new ConnectionRefusedError(new Error('refused')));
+    const res = await as(A.admin).get('/holidays?from=2026-01-01&to=2026-12-31');
+    spy.mockRestore();
+    expect([res.status, res.body.error.code, res.headers['retry-after']]).toEqual([503, 'UNAVAILABLE', '5']);
+  });
+});
+
 describe('two phones save the same class at the same moment', () => {
   it('both are saved, whatever order the children are sent in', async () => {
     for (let i = 0; i < 40; i++)
