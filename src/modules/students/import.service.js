@@ -1,6 +1,7 @@
 const ExcelJS = require('exceljs');
 const { Readable } = require('stream');
 const { badRequest } = require('../../utils/errors');
+const { cleanText } = require('../../utils/text');
 
 // Column keys accepted in uploaded sheets (header row, case/space-insensitive).
 const COLUMNS = [
@@ -34,7 +35,7 @@ function cellText(v) {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === 'object') return cellText(v.result ?? v.richText?.map((r) => r.text).join('') ?? v.text);
-  return String(v).trim();
+  return cleanText(String(v)).trim();
 }
 
 // Accepts DD/MM/YYYY, DD-MM-YYYY or YYYY-MM-DD; returns ISO or null.
@@ -72,7 +73,7 @@ async function readSheet(file) {
   const rows = [];
   let headers = null;
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    const values = row.values.slice(1).map(cellText);
+    const values = Array.from(row.values.slice(1), cellText); // Array.from: an empty column is a hole that map() skips
     if (!headers) {
       headers = values.map(norm);
       return;

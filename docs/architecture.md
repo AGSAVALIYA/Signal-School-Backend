@@ -78,7 +78,7 @@ organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     │       ├─< daily_logs (child diary)                   class_daily_logs (class diary)
                     │       ├─< report_entries (subject × term)            health_checks
                     ├─< holidays, activity_groups ─< activity_members
-                    └─< audit_logs, rollover_runs (idempotency)
+                    └─< audit_logs, rollover_runs, request_keys (idempotency)
 ```
 
 Key decisions:

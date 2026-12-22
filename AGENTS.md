@@ -40,7 +40,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `logger`, `passwords` |
+| `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `once` (saves sent twice), `text`, `logger`, `passwords` |
 | `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, Redis, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
 | `docs/` | user stories, user guide, architecture, API, security, testing, deployment |
@@ -57,8 +57,9 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
    Dates and months use `zDate` / `zMonth` (a pattern alone lets 31 February through to Postgres), phone numbers go
    through `normalizePhone`.
 6. **Never hard-delete children**; leaving/readmission change status. Never store full Aadhaar (last 4 digits only).
-   Ask who is in a class with `IN_CLASS` / `inClass(alias)`, not `status = 'active'`: the new-year wizard marks children
-   promoted while the old year still runs. Attendance totals use `countedDay(alias)`, so holidays don't count.
+   Ask who is in a class with `IN_CLASS` / `inClass(alias)`, and whether a child is still at school with `atSchool(alias)`,
+   not `status = 'active'`: the new-year wizard marks children promoted, left or graduated while the old year still runs.
+   Attendance totals use `countedDay(alias)`, so holidays don't count.
 7. **Dates** are `YYYY-MM-DD` in the school's timezone: use `todayIn(req.school.timezone)`, not `new Date()`.
 8. **Audit** meaningful changes: `await audit(req, 'area.verb', { entityType, entityId, summary })` (never throws).
 9. Files: `storage.saveImage()` (re-encodes, strips EXIF); return URLs with `storage.urlFor(key)` — never public paths.
@@ -76,12 +77,16 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 
 14. **Logs hold no personal data**: request lines and errors go through the serializers in `src/utils/logger.js`. Don't log
     request bodies, headers, search words or rows.
+15. **Accounts and sessions** change inside `auth.withUser(id, work)`, which holds the user's row: a login or refresh at the
+    same moment cannot outlive a password reset. Hash passwords before it, not inside.
+16. A create that nobody can undo (children are never deleted) runs through `once(req, work)`, so that a save repeated after a
+    lost answer happens once.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).
 - [ ] `requirePerm`, zod `validate`, `findInSchool`, teacher/closed-year checks as needed.
 - [ ] Permission key added to both permission files if new.
-- [ ] Test in `tests/` using `makeSchool()` (a bug fix: in `regressions.test.js`, and see it fail first); if the route uses a new kind of id, add its prefix to `fill()` in `security.test.js`.
+- [ ] Test in `tests/` using `makeSchool()` (a bug fix: in `regressions.test.js`, a race in `concurrency.test.js`, and see it fail first); if the route uses a new kind of id, add its prefix to `fill()` in `security.test.js`.
 - [ ] Document it in `docs/api.md`; user-visible behaviour in `docs/user-stories.md` / `docs/user-guide.md`.
 - [ ] `npm run lint && npm run format:check && npm test` green; `CHANGELOG.md` entry.
 

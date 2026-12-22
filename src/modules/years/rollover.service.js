@@ -1,6 +1,7 @@
 const { Op, QueryTypes, UniqueConstraintError } = require('sequelize');
 const m = require('../../db/models');
 const { conflict, badRequest, notFound } = require('../../utils/errors');
+const { inClass } = require('../../utils/enrollment');
 
 const suffixOf = (section, grade) => (section.name.startsWith(grade.name) ? section.name.slice(grade.name.length).trim() : section.name);
 
@@ -71,15 +72,17 @@ const chunks = (list) => Array.from({ length: Math.ceil(list.length / CHUNK) }, 
 // 1,000 children, instead of ~7 queries per child. Shared by the wizard and the later per-class promotion screen.
 // promote/detain: old enrollment closed, enrollment in targetSectionId (created or moved), child active again.
 // leave/graduate: old enrollment closed, child marked left/graduated on the source year's last day.
+// Returns how many children each action was applied to.
 async function applyPromotions(items, { targetYear, sourceYearId, transaction }) {
   const byId = new Map(items.map((i) => [i.enrollmentId, i])); // the last decision for a child wins
-  if (!byId.size) return;
+  const counts = { promote: 0, detain: 0, leave: 0, graduate: 0 };
+  if (!byId.size) return counts;
   const q = (sql, replacements, type) => m.sequelize.query(sql, { replacements, transaction, ...(type ? { type } : {}) });
   const olds = [];
   for (const ids of chunks([...byId.keys()])) {
     olds.push(
       ...(await q(
-        `SELECT e.id, e.school_id AS "schoolId", e.student_id AS "studentId", e.academic_year_id AS "yearId", y.end_date AS "endDate"
+        `SELECT e.id, e.school_id AS "schoolId", e.student_id AS "studentId", e.academic_year_id AS "yearId", y.end_date AS "endDate", ${inClass('e')} AS here
          FROM enrollments e JOIN academic_years y ON y.id = e.academic_year_id WHERE e.id IN (:ids) FOR UPDATE OF e`,
         { ids },
         QueryTypes.SELECT,
@@ -96,7 +99,9 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
       throw badRequest('ROLLOVER_INVALID', { params: { enrollmentId: o.id } });
   }
 
-  for (const part of chunks(olds)) {
+  // Children who left while the wizard was open have left; the plan does not bring them back.
+  const here = olds.filter((o) => o.here);
+  for (const part of chunks(here)) {
     // A leftover class choice on a child who leaves or graduates must not enrol them again.
     const rows = part.map((o) => {
       const item = byId.get(o.id);
@@ -114,7 +119,7 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
         `INSERT INTO enrollments (school_id, academic_year_id, student_id, class_section_id, status, enrolled_on, previous_enrollment_id, created_at, updated_at)
          SELECT :school, :year, v.student_id, v.section_id, 'active', :start, v.prev_id, now(), now()
          FROM unnest(ARRAY[:students]::int[], ARRAY[:sections]::int[], ARRAY[:prev]::int[]) AS v(student_id, section_id, prev_id)
-         ON CONFLICT (student_id, academic_year_id) DO UPDATE SET class_section_id = EXCLUDED.class_section_id, status = 'active', updated_at = now()`,
+         ON CONFLICT (student_id, academic_year_id) DO UPDATE SET class_section_id = EXCLUDED.class_section_id, status = 'active', exited_on = NULL, updated_at = now()`,
         {
           school: targetYear.schoolId,
           year: targetYear.id,
@@ -140,6 +145,8 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
       },
     );
   }
+  here.forEach((o) => (counts[byId.get(o.id).action] += 1));
+  return counts;
 }
 
 async function assertNoOverlap(schoolId, startDate, endDate, transaction, exceptId) {
@@ -259,11 +266,8 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
     }
 
     // Promotions
-    const counts = { promote: 0, detain: 0, leave: 0, graduate: 0 };
-    const promotions = plan.promotions || [];
-    promotions.forEach((p) => (counts[p.action] += 1));
-    await applyPromotions(
-      promotions.map((p) => ({ ...p, targetSectionId: p.targetKey ? keyToId[p.targetKey] : null })),
+    const counts = await applyPromotions(
+      (plan.promotions || []).map((p) => ({ ...p, targetSectionId: p.targetKey ? keyToId[p.targetKey] : null })),
       { targetYear: year, sourceYearId: source.id, transaction },
     );
 

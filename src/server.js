@@ -1,4 +1,5 @@
 const cluster = require('node:cluster');
+const net = require('node:net');
 const env = require('./config/env');
 const logger = require('./utils/logger');
 
@@ -53,11 +54,19 @@ if (cluster.isPrimary && processes > 1) {
 
   process.on('unhandledRejection', (err) => logger.error({ err }, 'unhandled rejection'));
 
+  // Stops without cutting anybody off: no new connections, and every answer from now on says "connection: close", so a
+  // proxy opens its next request elsewhere. server.close() of http would hang up on idle connections at once, just when
+  // the proxy may be sending on one; they get a second first.
+  let stopping = false;
   const shutdown = () => {
-    server.close(async () => {
+    if (stopping) return;
+    stopping = true;
+    server.prependListener('request', (_req, res) => res.setHeader('Connection', 'close'));
+    net.Server.prototype.close.call(server, async () => {
       await Promise.all([sequelize.close(), cache.close()]);
       process.exit(0);
     });
+    setTimeout(() => setInterval(() => server.closeIdleConnections(), 100).unref(), 1000).unref();
     setTimeout(() => process.exit(1), 10000).unref();
   };
   process.on('SIGTERM', shutdown);

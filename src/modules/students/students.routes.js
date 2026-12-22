@@ -14,6 +14,7 @@ const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = requir
 const { badRequest, conflict } = require('../../utils/errors');
 const { page, likeSafe, safeName, sheetName } = require('../../utils/http');
 const { inClass } = require('../../utils/enrollment');
+const once = require('../../utils/once');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
 
 const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
@@ -175,7 +176,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
   assertYearWritable(section.AcademicYear);
   await assertStudentWrite(req, section.id);
   assertBorn(req, fields.dob);
-  const student = await m.sequelize.transaction(async (transaction) => {
+  const { result, repeated } = await once(req, async (transaction) => {
     if (fields.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction);
     else [fields.grNumber] = await svc.allocateGr(req.school, 1, transaction);
     const s = await m.Student.create(
@@ -193,11 +194,11 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
       },
       { transaction },
     );
-    return s;
+    return { id: s.id };
   });
-  await audit(req, 'student.create', { entityType: 'student', entityId: student.id, summary: `${student.name} → ${section.name}` });
+  if (!repeated) await audit(req, 'student.create', { entityType: 'student', entityId: result.id, summary: `${fields.name} → ${section.name}` });
   req.year = section.AcademicYear;
-  const { enrollment } = await loadStudent(req, student.id);
+  const { student, enrollment } = await loadStudent(req, result.id);
   res.status(201).json({ data: await svc.studentDto(student, enrollment) });
 });
 
@@ -326,6 +327,13 @@ router.post('/students/:id/readmit', requirePerm('students.leave'), validate({ b
   const section = await findInSchool(m.ClassSection, req.v.body.classSectionId, req, { include: [m.AcademicYear] });
   assertYearWritable(section.AcademicYear);
   await m.sequelize.transaction(async (transaction) => {
+    // Leaving also ended the places the new-year wizard had given them in later years: those come back.
+    await m.sequelize.query(
+      `UPDATE enrollments e SET status = 'active', exited_on = NULL, updated_at = now() FROM academic_years y
+       WHERE y.id = e.academic_year_id AND e.student_id = :student AND e.status = 'left' AND e.exited_on = :leftOn
+         AND y.status <> 'closed' AND y.start_date > :start`,
+      { replacements: { student: student.id, leftOn: student.leftOn, start: section.AcademicYear.startDate }, transaction },
+    );
     await student.update({ status: 'active', leftOn: null, leftReason: null, leftNote: null, leftToSchool: null }, { transaction });
     const [enrollment, created] = await m.Enrollment.findOrCreate({
       where: { studentId: student.id, academicYearId: section.academicYearId },
@@ -382,12 +390,13 @@ router.post(
     const rows = req.v.body.rows;
     if (rows.some((r) => !sectionIds.has(r.classSectionId))) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
     // Two bulk inserts for the whole file (was two queries per child).
-    const created = await m.sequelize.transaction(async (transaction) => {
+    const { result, repeated } = await once(req, async (transaction) => {
       const manual = rows.map((r) => r.grNumber).filter(Boolean);
       const twice = manual.find((gr, i) => manual.indexOf(gr) !== i);
       if (twice)
         throw conflict('GR_DUPLICATE', { params: { gr: twice, name: rows.find((r) => r.grNumber === twice).name }, fields: { grNumber: 'DUPLICATE' } });
       if (manual.length) {
+        await svc.lockGr(req.school.id, transaction);
         const taken = await m.Student.findOne({ where: { schoolId: req.school.id, grNumber: manual }, attributes: ['grNumber', 'name'], transaction });
         if (taken) throw conflict('GR_DUPLICATE', { params: { gr: taken.grNumber, name: taken.name }, fields: { grNumber: 'DUPLICATE' } });
       }
@@ -413,10 +422,10 @@ router.post(
         })),
         { transaction, returning: false },
       );
-      return students.map((st) => st.id);
+      return { created: students.length };
     });
-    await audit(req, 'student.import', { entityType: 'student', summary: `${created.length} students` });
-    res.status(201).json({ data: { created: created.length } });
+    if (!repeated) await audit(req, 'student.import', { entityType: 'student', summary: `${result.created} students` });
+    res.status(201).json({ data: result });
   },
 );
 

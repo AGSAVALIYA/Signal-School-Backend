@@ -5,7 +5,7 @@ const validate = require('../../middlewares/validate');
 const { requirePerm } = require('../../middlewares/auth');
 const { AcademicYear, ClassSection, sequelize } = require('../../db/models');
 const audit = require('../../utils/audit');
-const { findInSchool } = require('../../utils/scope');
+const { findInSchool, assertYearWritable } = require('../../utils/scope');
 const { conflict, badRequest } = require('../../utils/errors');
 const { zDate: date } = require('../../utils/dates');
 const svc = require('./rollover.service');
@@ -162,12 +162,14 @@ router.post(
   }),
   async (req, res) => {
     const year = await findInSchool(AcademicYear, req.params.id, req);
+    assertYearWritable(year);
     const { items } = req.v.body;
     const wanted = [...new Set(items.map((i) => i.targetSectionId).filter(Boolean))];
     if (wanted.length && (await ClassSection.count({ where: { id: wanted, academicYearId: year.id } })) !== wanted.length) throw badRequest('ROLLOVER_INVALID');
-    await sequelize.transaction((transaction) => svc.applyPromotions(items, { targetYear: year, transaction }));
-    await audit(req, 'year.promotions', { entityType: 'year', entityId: year.id, summary: `${req.v.body.items.length} students` });
-    res.json({ data: { processed: req.v.body.items.length } });
+    const counts = await sequelize.transaction((transaction) => svc.applyPromotions(items, { targetYear: year, transaction }));
+    const processed = Object.values(counts).reduce((a, b) => a + b, 0);
+    await audit(req, 'year.promotions', { entityType: 'year', entityId: year.id, summary: `${processed} students` });
+    res.json({ data: { processed } });
   },
 );
 

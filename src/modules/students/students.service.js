@@ -5,12 +5,18 @@ const { conflict } = require('../../utils/errors');
 const { daysInMonth, weekday } = require('../../utils/dates');
 const { countedDay } = require('../../utils/enrollment');
 
+// Everybody who takes a register number, typed or automatic, holds the school's row first. Two admissions at the same
+// moment then never want the same number, and never wait for each other in a circle. NO KEY: children, marks and
+// attendance that only point to the school are not held up.
+const LOCK_GR = `SELECT next_gr_number AS first, gr_prefix AS prefix FROM schools WHERE id = :id FOR NO KEY UPDATE`;
+const lockGr = (schoolId, transaction) => m.sequelize.query(LOCK_GR, { replacements: { id: schoolId }, transaction, type: QueryTypes.SELECT });
+
 // Reserves the next `count` free GR numbers of a school. The school row is locked, so concurrent admissions wait for each
 // other; numbers the office already typed by hand (or uses in the same file: `reserved`) are skipped.
 async function allocateGr(school, count, transaction, reserved = []) {
   if (!count) return [];
   const q = (sql, replacements) => m.sequelize.query(sql, { replacements: { id: school.id, ...replacements }, transaction, type: QueryTypes.SELECT });
-  const [{ first, prefix }] = await q(`SELECT next_gr_number AS first, gr_prefix AS prefix FROM schools WHERE id = :id FOR UPDATE`);
+  const [{ first, prefix }] = await lockGr(school.id, transaction);
   const rows = await q(
     `SELECT n FROM generate_series(:first::int, :first::int + :count + :reservedCount + (SELECT count(*)::int FROM students WHERE school_id = :id)) n
      WHERE NOT EXISTS (SELECT 1 FROM students s WHERE s.school_id = :id AND s.gr_number = :prefix || n)
@@ -24,6 +30,7 @@ async function allocateGr(school, count, transaction, reserved = []) {
 }
 
 async function assertGrFree(schoolId, grNumber, transaction, exceptId) {
+  await lockGr(schoolId, transaction);
   const existing = await m.Student.findOne({ where: { schoolId, grNumber }, transaction });
   if (existing && existing.id !== exceptId)
     throw conflict('GR_DUPLICATE', { params: { gr: grNumber, name: existing.name }, fields: { grNumber: 'DUPLICATE' } });
@@ -108,4 +115,12 @@ async function monthAttendance(school, student, month) {
   };
 }
 
-module.exports = { allocateGr, assertGrFree, studentDto, history, ageOf, monthAttendance };
+module.exports = {
+  lockGr,
+  allocateGr,
+  assertGrFree,
+  studentDto,
+  history,
+  ageOf,
+  monthAttendance,
+};

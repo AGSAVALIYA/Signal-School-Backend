@@ -21,7 +21,7 @@ function createApp() {
   app.use(
     cors({
       origin: origins,
-      allowedHeaders: ['Authorization', 'Content-Type', 'X-School-Id', 'X-Academic-Year', 'Accept-Language'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'X-School-Id', 'X-Academic-Year', 'Accept-Language', 'Idempotency-Key'],
       exposedHeaders: ['Content-Disposition'],
     }),
   );
@@ -34,6 +34,7 @@ function createApp() {
   app.use(pinoHttp({ logger, serializers: logger.serializers, genReqId: (req) => req.id, autoLogging: env.NODE_ENV !== 'test' }));
   // JSON shrinks ~85% with gzip: the difference between seconds and instant on 2G/3G school phones.
   app.use(compression({ threshold: 1024 }));
+  app.use('/api/v1/students-import', express.json({ limit: '5mb' })); // 2,000 children in Devanagari or Gujarati: up to 3 bytes a letter
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/health', async (_req, res) => {

@@ -123,6 +123,12 @@ class RedisRateStore {
     this.windowMs = windowMs;
   }
 
+  async get(key) {
+    if (!redisReady()) throw new Error('redis not ready');
+    const hits = await client.get(this.prefix + key);
+    return hits ? { totalHits: Number(hits), resetTime: undefined } : undefined;
+  }
+
   async increment(key) {
     if (!redisReady()) throw new Error('redis not ready'); // commands would wait for the next reconnect attempt
     const k = this.prefix + key;

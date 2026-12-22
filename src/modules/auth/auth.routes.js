@@ -4,6 +4,7 @@ const { z } = require('zod');
 const validate = require('../../middlewares/validate');
 const { authenticate } = require('../../middlewares/auth');
 const upload = require('../../middlewares/upload');
+const loginGuard = require('../../middlewares/loginGuard');
 const { UserSchool, sequelize } = require('../../db/models');
 const storage = require('../../utils/storage');
 const cache = require('../../utils/cache');
@@ -14,9 +15,8 @@ const svc = require('./auth.service');
 const LANGS = ['en', 'hi', 'mr', 'gu'];
 const password = z.string().min(8).max(100);
 
-const limiter = (name, limit, options) =>
+const limiter = (name, limit) =>
   rateLimit({
-    ...options,
     windowMs: 15 * 60000,
     limit: env.NODE_ENV === 'test' ? 10000 : limit,
     store: cache.rateLimitStore(name),
@@ -25,13 +25,11 @@ const limiter = (name, limit, options) =>
     legacyHeaders: false,
     handler: (req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment', requestId: req.id } }),
   });
-// Counts wrong logins only: forty teachers logging in behind the school's one IP address are not an attack.
-const loginLimiter = limiter('login', env.LOGIN_RATE_LIMIT, { skipSuccessfulRequests: true });
 const refreshLimiter = limiter('refresh', 120);
 
 router.post(
   '/auth/login',
-  loginLimiter,
+  loginGuard({ limit: env.NODE_ENV === 'test' ? 10000 : env.LOGIN_RATE_LIMIT, windowMs: 15 * 60000, store: cache.rateLimitStore('login') }),
   validate({ body: z.object({ identifier: z.string().trim().min(3).max(200), password: z.string().min(1).max(100) }) }),
   async (req, res) => {
     res.json({ data: await svc.login(req.v.body.identifier, req.v.body.password) });
@@ -63,7 +61,7 @@ router.post(
   '/me/password',
   authenticate,
   validate({ body: z.object({ currentPassword: z.string().max(100).optional(), newPassword: password }) }),
-  async (req, res) => res.json({ data: await svc.changePassword(req.user.id, req.v.body.currentPassword, req.v.body.newPassword) }),
+  async (req, res) => res.json({ data: await svc.changePassword(req.user, req.v.body.currentPassword, req.v.body.newPassword) }),
 );
 
 router.post('/me/photo', authenticate, upload.image(), async (req, res) => {

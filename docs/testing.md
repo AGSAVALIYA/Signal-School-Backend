@@ -49,6 +49,7 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `syllabus.test.js` | Tree edits keep ticks, taught topics cannot be removed, teacher may untick only own, progress, marks → report card, dashboard, class diary |
 | `followup.test.js` | Possible duplicates (similar names, same phone, isolation), absence streaks (holidays don't break them), one child's month, activity-log filters |
+| `concurrency.test.js` | Things that happen at the same moment: password reset and refresh, many logins, double saves, two people in the office |
 | `regressions.test.js` | One test per bug found by end-to-end testing, each seen failing before its fix. Add one here when you fix a bug |
 | `health.test.js` | Health check-ups, follow-ups, leaving destination, marks above maximum, import date validation, dashboard counts |
 

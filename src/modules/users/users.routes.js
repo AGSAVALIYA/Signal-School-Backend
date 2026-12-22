@@ -9,7 +9,7 @@ const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
 const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
-const { badRequest, forbidden, notFound } = require('../../utils/errors');
+const { AppError, badRequest, conflict, forbidden, notFound } = require('../../utils/errors');
 const { page, likeSafe } = require('../../utils/http');
 const { phoneVariants } = require('../../utils/phone');
 
@@ -28,9 +28,21 @@ const assertCanGrant = (req, role) => {
   if (role === 'owner' && req.role !== 'owner') throw forbidden();
 };
 
-// An owner of any school of the trust can be changed only by an owner: a login or password change is a way into their account.
-const assertMayManage = async (req, user) => {
-  if (req.role !== 'owner' && (await UserSchool.count({ where: { userId: user.id, role: 'owner' } }))) throw forbidden();
+// Changing someone's login or password is a way into their account, in every school they work in. So an owner can be
+// changed only by an owner, and somebody who also works elsewhere only by an owner or the principal of all those schools.
+const assertMayManage = async (req, user, { account = true } = {}) => {
+  if (req.role === 'owner') return;
+  const theirs = await UserSchool.findAll({ where: { userId: user.id }, attributes: ['schoolId', 'role'], raw: true });
+  if (theirs.some((m) => m.role === 'owner')) throw forbidden();
+  const managed = req.user.memberships.filter((m) => can(m.role, 'users.manage')).map((m) => m.schoolId);
+  if (account && theirs.some((m) => !managed.includes(m.schoolId))) throw new AppError(403, 'SHARED_ACCOUNT');
+};
+
+// The same phone saved in an older spelling (+91…, 0…) is not a different phone.
+const assertLoginFree = async ({ email, phone }, exceptId) => {
+  const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
+  const other = or.length && (await User.findOne({ where: { [Op.or]: or, id: { [Op.ne]: exceptId } }, attributes: ['email'] }));
+  if (other) throw conflict('DUPLICATE', { fields: { [email && other.email?.toLowerCase() === email.toLowerCase() ? 'email' : 'phone']: 'DUPLICATE' } });
 };
 
 async function userDto(user, schoolId) {
@@ -134,14 +146,16 @@ router.patch(
     const user = await memberOrThrow(req, req.params.id);
     const { role, ...fields } = req.v.body;
     const membership = user.memberships[0];
-    await assertMayManage(req, user);
+    user.set(fields);
+    const account = ['email', 'phone'].some((key) => user.changed(key)); // role and name open no other school
+    await assertMayManage(req, user, { account });
     if (role && role !== membership.role) {
       assertCanGrant(req, role);
       // Nobody changes their own role, so a school can never lose its last owner by accident.
       if (user.id === req.user.id) throw forbidden();
     }
-    user.set(fields);
     if (!user.email && !user.phone) throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
+    await assertLoginFree(fields, user.id);
     await sequelize.transaction(async (transaction) => {
       if (role) await membership.update({ role }, { transaction });
       await user.save({ transaction });
@@ -155,8 +169,11 @@ router.post('/users/:id/reset-password', requirePerm('users.manage'), async (req
   const user = await memberOrThrow(req, req.params.id);
   await assertMayManage(req, user);
   const password = auth.tempPassword();
-  await user.update({ passwordHash: await auth.hashPassword(password), mustChangePassword: true, failedLoginCount: 0, lockedUntil: null });
-  await auth.revokeAll(user);
+  const passwordHash = await auth.hashPassword(password);
+  await auth.withUser(user.id, async (fresh, transaction) => {
+    await fresh.update({ passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null }, { transaction });
+    await auth.revokeAll(fresh, transaction);
+  });
   await audit(req, 'user.reset_password', { entityType: 'user', entityId: user.id });
   res.json({ data: { tempPassword: password } });
 });
@@ -169,8 +186,11 @@ for (const [action, status] of [
     const user = await memberOrThrow(req, req.params.id);
     if (user.id === req.user.id) throw forbidden();
     await assertMayManage(req, user);
-    await user.update({ status });
-    if (status === 'inactive') await auth.revokeAll(user);
+    await auth.withUser(user.id, async (fresh, transaction) => {
+      await fresh.update({ status }, { transaction });
+      if (status === 'inactive') await auth.revokeAll(fresh, transaction);
+    });
+    user.status = status;
     await audit(req, `user.${action}`, { entityType: 'user', entityId: user.id, summary: user.name });
     res.json({ data: await userDto(user, req.school.id) });
   });

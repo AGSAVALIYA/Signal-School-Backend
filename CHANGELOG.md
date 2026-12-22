@@ -18,10 +18,24 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - Login works however the mobile number is typed (`+91 …`, `0…`, spaces), and one number cannot get two accounts. Only
   failed logins count towards the login limit, so a school behind one address can log in together.
 - Attendance percentages no longer count days later declared a holiday; exam days and events are school days.
+- Leaving and coming back around the new-year wizard: a readmitted child gets the place in next year's class back and is
+  in its register; a child who left while the wizard was open stays left; children who will leave or finish at the end of
+  the year stay in every list and on the doctor follow-ups until then; nobody is promoted into a closed year.
+- Adding a child or a file of children again after a lost answer no longer adds them twice (`Idempotency-Key`,
+  migration `0007-request-keys`).
+- A full file of 2,000 children in an Indian script was accepted by the preview and refused by the import (413); an empty
+  column in the sheet was a server error.
+- One half emoji or invisible character in a remark refused the attendance of the whole class.
+- Two admissions at the same moment, one with a typed register number, could fail with a server error.
+- A password changed on one device was undone (logged out everywhere) when another logged-in device woke up later.
+- A burst of correct logins from one address got "too many requests"; they now wait their turn.
+- The overview of all schools counted holidays in the attendance percentage.
+- A topic ticked at the moment the syllabus was saved without it was lost silently.
 - Impossible dates (31 February), huge ids, broken URLs and other wrong input get a 400 with the field, not a 500.
 - Excel exports fail no more when a year or class is called `2026/27` or contains `[ ]`.
 - While the database restarts the API answers `503 UNAVAILABLE` instead of a 500, so phones keep attendance and retry.
 - Random 502s behind a tunnel or load balancer that reuses connections: the API keeps idle ones open longer than they do.
+  Stopping it finishes the requests that are running and cuts no connection.
 - `create-owner` normalises the mobile number and refuses an existing account, a wrong email or a short password.
 - `npm run stack` on a fresh machine: the private permissions used for `.env.stack` also applied to the web app it
   cloned, so nginx could not read its files and the web container kept restarting. Both images now make their code
@@ -37,8 +51,13 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 ### Security
 - A principal could reset the password of somebody who is an owner in another school of the trust, and so take over the
   trust. Only owners can now change, reset or deactivate them, and nobody changes their own role.
+- A principal could add a person of another school to their own, reset their password and so get into the other school.
+  An account that is also used elsewhere can now be changed only by an owner or the principal of all its schools
+  (`403 SHARED_ACCOUNT`).
+- A login or refresh that ran during a password reset could keep its session, a session already ended elsewhere could
+  still set a new password for 5 seconds, and guesses made at the same moment counted as one towards the account lock.
 - Logs no longer contain login tokens, search words (children's names, phone numbers), photo-link signatures or SQL values.
-- The last active school of a trust cannot be archived (it locked everybody out); `POST /schools/:id/restore` reopens one.
+- An owner cannot archive the last open school they can work in, also not two at the same moment (it locked them out); `POST /schools/:id/restore` reopens one.
 - `proxy-addr` 2.0.8 (critical: IP spoofing through IPv4-mapped IPv6 trust subnets, via Express).
 - Migrations run by a small built-in runner instead of umzug, removing its command-line dependency tree (`argparse`
   1 → `sprintf-js`, a moderate advisory with no fixed version); the `schema_migrations` table is unchanged. The same

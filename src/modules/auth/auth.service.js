@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const env = require('../../config/env');
-const { User, UserSchool, School, RefreshToken } = require('../../db/models');
+const { User, UserSchool, School, RefreshToken, sequelize } = require('../../db/models');
 const { AppError } = require('../../utils/errors');
 const storage = require('../../utils/storage');
 const { phoneVariants } = require('../../utils/phone');
@@ -25,16 +25,22 @@ function tempPassword(length = 10) {
   return Array.from(crypto.randomBytes(length), (b) => chars[b % chars.length]).join('');
 }
 
-async function issueTokens(user) {
+async function issueTokens(user, transaction) {
   const accessToken = jwt.sign({ sub: user.id, tv: user.tokenVersion }, JWT_KEY, { expiresIn: env.ACCESS_TOKEN_TTL, algorithm: 'HS256' });
   const refreshToken = crypto.randomBytes(48).toString('base64url');
-  await RefreshToken.create({
-    userId: user.id,
-    tokenHash: sha256(refreshToken),
-    expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_DAYS * 86400000),
-  });
+  await RefreshToken.create(
+    { userId: user.id, tokenHash: sha256(refreshToken), expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_DAYS * 86400000) },
+    { transaction },
+  );
   return { accessToken, refreshToken };
 }
+
+// Everything that hands out or ends sessions holds the user's row, so a login or refresh that runs at the same moment as
+// a password reset cannot leave a session behind.
+const withUser = (id, work) =>
+  sequelize.transaction(async (transaction) =>
+    work(await User.scope('withSecret').findByPk(id, { transaction, lock: transaction.LOCK.NO_KEY_UPDATE }), transaction),
+  );
 
 async function meDto(userId) {
   const user = await User.findByPk(userId, {
@@ -74,58 +80,74 @@ async function login(identifier, password) {
   }
   if (user.lockedUntil && user.lockedUntil > new Date()) throw new AppError(429, 'ACCOUNT_LOCKED');
   if (!(await verifyPassword(password, user.passwordHash))) {
-    const failed = user.failedLoginCount + 1;
-    await user.update({
-      failedLoginCount: failed >= MAX_FAILED ? 0 : failed,
-      lockedUntil: failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60000) : null,
-    });
+    // Counted in one statement: many guesses at the same moment are many failures, not one.
+    await sequelize.query(
+      `UPDATE users SET failed_login_count = CASE WHEN failed_login_count + 1 >= :max THEN 0 ELSE failed_login_count + 1 END,
+         locked_until = CASE WHEN failed_login_count + 1 >= :max THEN now() + make_interval(mins => :minutes) ELSE locked_until END WHERE id = :id`,
+      { replacements: { id: user.id, max: MAX_FAILED, minutes: LOCK_MINUTES } },
+    );
     throw new AppError(401, 'INVALID_CREDENTIALS');
   }
   if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_INACTIVE');
-  await user.update({
-    failedLoginCount: 0,
-    lockedUntil: null,
-    lastLoginAt: new Date(),
-    ...(needsRehash(user.passwordHash) && { passwordHash: await hashPassword(password) }),
+  const rehashed = needsRehash(user.passwordHash) && (await hashPassword(password));
+  const tokens = await withUser(user.id, async (fresh, transaction) => {
+    if (fresh.passwordHash !== user.passwordHash || fresh.status !== 'active') throw new AppError(401, 'INVALID_CREDENTIALS'); // changed meanwhile
+    if (fresh.lockedUntil && fresh.lockedUntil > new Date()) throw new AppError(429, 'ACCOUNT_LOCKED');
+    await fresh.update({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date(), ...(rehashed && { passwordHash: rehashed }) }, { transaction });
+    return issueTokens(fresh, transaction);
   });
-  return { ...(await issueTokens(user)), user: await meDto(user.id) };
+  return { ...tokens, user: await meDto(user.id) };
 }
 
 async function refresh(token) {
-  const row = await RefreshToken.findOne({ where: { tokenHash: sha256(token || ''), expiresAt: { [Op.gt]: new Date() } } });
-  if (!row) throw new AppError(401, 'SESSION_EXPIRED');
-  const user = await User.findByPk(row.userId);
-  if (row.revokedAt && Date.now() - new Date(row.revokedAt).getTime() > REUSE_GRACE_MS) {
-    if (user) await revokeAll(user);
-    throw new AppError(401, 'SESSION_EXPIRED');
-  }
-  // Ended by logout, password change or reset: no second chance.
-  if ((row.revokedAt && !row.rotatedAt) || !user || user.status !== 'active') throw new AppError(401, 'SESSION_EXPIRED');
-  const now = new Date();
-  await RefreshToken.update({ revokedAt: now, rotatedAt: now }, { where: { id: row.id, revokedAt: null } });
-  return issueTokens(user);
+  const where = { tokenHash: sha256(token || ''), expiresAt: { [Op.gt]: new Date() } };
+  const found = await RefreshToken.findOne({ where });
+  if (!found) throw new AppError(401, 'SESSION_EXPIRED');
+  const tokens = await withUser(found.userId, async (user, transaction) => {
+    const row = await RefreshToken.findOne({ where, transaction }); // as it is now that nobody else can change it
+    if (!row || !user || user.status !== 'active') return null;
+    // Ended by logout, password change or reset (never rotated): an old device waking up, not an attack.
+    if (row.revokedAt && !row.rotatedAt) return null;
+    if (row.revokedAt && Date.now() - new Date(row.revokedAt).getTime() > REUSE_GRACE_MS) {
+      await revokeAll(user, transaction);
+      return null;
+    }
+    const now = new Date();
+    if (!row.revokedAt) await row.update({ revokedAt: now, rotatedAt: now }, { transaction });
+    return issueTokens(user, transaction);
+  });
+  if (!tokens) throw new AppError(401, 'SESSION_EXPIRED');
+  return tokens;
 }
 
 const logout = (token) => RefreshToken.update({ revokedAt: new Date() }, { where: { tokenHash: sha256(token || ''), revokedAt: null } });
 
-// Invalidates every session of the user (password change, reset, deactivation).
+// Invalidates every session of the user (password change, reset, deactivation). Runs in the transaction of the change
+// that made it necessary.
 async function revokeAll(user, transaction) {
   await user.increment('tokenVersion', { transaction });
-  require('../../middlewares/auth').forgetUser(user.id); // increment() runs no model hooks
+  const forget = () => require('../../middlewares/auth').forgetUser(user.id); // increment() runs no model hooks
+  transaction.afterCommit(forget);
   await RefreshToken.update({ revokedAt: new Date() }, { where: { userId: user.id, revokedAt: null }, transaction });
   await RefreshToken.update({ rotatedAt: null }, { where: { userId: user.id, rotatedAt: { [Op.ne]: null } }, transaction });
 }
 
-async function changePassword(userId, current, next) {
-  const user = await User.scope('withSecret').findByPk(userId);
+// `session` is the user as the request was authenticated, possibly from the 5-second cache of this process.
+async function changePassword(session, current, next) {
+  const user = await User.scope('withSecret').findByPk(session.id);
+  if (user.tokenVersion !== session.tokenVersion) throw new AppError(401, 'SESSION_EXPIRED');
   // With a temporary password there is nothing to ask: this session was just opened with it.
   if (!user.mustChangePassword && !(await verifyPassword(current || '', user.passwordHash)))
     throw new AppError(400, 'WRONG_PASSWORD', { fields: { currentPassword: 'WRONG' } });
   if (await verifyPassword(next, user.passwordHash)) throw new AppError(400, 'VALIDATION', { fields: { newPassword: 'SAME_PASSWORD' } });
-  await user.update({ passwordHash: await hashPassword(next), mustChangePassword: false });
-  await revokeAll(user);
-  await user.reload();
-  return issueTokens(user);
+  const passwordHash = await hashPassword(next);
+  return withUser(user.id, async (fresh, transaction) => {
+    if (fresh.tokenVersion !== session.tokenVersion) throw new AppError(401, 'SESSION_EXPIRED');
+    await fresh.update({ passwordHash, mustChangePassword: false }, { transaction });
+    await revokeAll(fresh, transaction);
+    await fresh.reload({ transaction });
+    return issueTokens(fresh, transaction);
+  });
 }
 
-module.exports = { hashPassword, tempPassword, login, refresh, logout, revokeAll, changePassword, meDto, issueTokens };
+module.exports = { hashPassword, tempPassword, login, refresh, logout, withUser, revokeAll, changePassword, meDto, issueTokens };

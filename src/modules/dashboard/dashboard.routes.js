@@ -10,7 +10,7 @@ const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
 const { page } = require('../../utils/http');
 const { isStaff } = require('../../utils/scope');
-const { inClass, countedDays } = require('../../utils/enrollment');
+const { inClass, atSchool, countedDays } = require('../../utils/enrollment');
 
 const AUDIT_AREAS = [
   'attendance',
@@ -46,7 +46,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
               (SELECT count(*) FROM subjects WHERE academic_year_id = :y)::int AS subjects,
               (SELECT count(*) FROM grades WHERE school_id = :s)::int AS grades,
               (SELECT count(*) FROM (SELECT DISTINCT ON (h.student_id) h.needs_follow_up FROM health_checks h JOIN students st ON st.id = h.student_id
-                 WHERE h.school_id = :s AND st.status = 'active' ORDER BY h.student_id, h.checked_on DESC, h.id DESC) x WHERE x.needs_follow_up)::int AS "healthFollowUps"`,
+                 WHERE h.school_id = :s AND ${atSchool('st')} ORDER BY h.student_id, h.checked_on DESC, h.id DESC) x WHERE x.needs_follow_up)::int AS "healthFollowUps"`,
       { s, y },
     ),
     q(

@@ -184,12 +184,20 @@ describe('after the new-year wizard', () => {
     expect(await m.Enrollment.count({ where: { academicYearId: year, studentId: S.students[0].student.id } })).toBe(0);
   });
 
-  test('the running year still lists its children everywhere', async () => {
+  test('the running year still lists its children everywhere, also those who will leave at its end', async () => {
     const c = as(S.admin);
-    expect((await c.get('/students')).body.meta.total).toBe(4);
-    expect((await c.get('/dashboard')).body.data.counts.students).toBe(4);
-    expect((await c.get('/attendance/today')).body.data.sections.map((x) => x.strength)).toEqual([2, 2]);
-    expect((await c.get(`/marks?subjectId=${S.maths.id}&term=S1`)).body.data.rows).toHaveLength(2);
+    expect((await c.get('/students')).body.meta.total).toBe(5);
+    expect((await c.get('/dashboard')).body.data.counts.students).toBe(5);
+    expect((await c.get('/attendance/today')).body.data.sections.map((x) => x.strength)).toEqual([3, 2]);
+    expect((await c.get(`/attendance/sections/${S.s1.id}/${today()}`)).body.data.rows).toHaveLength(3);
+    expect((await c.get(`/marks?subjectId=${S.maths.id}&term=S1`)).body.data.rows).toHaveLength(3);
+  });
+
+  test('a child of the last class who waits for a doctor stays on the follow-up list', async () => {
+    const c = as(S.admin);
+    await c.post(`/students/${S.students[3].student.id}/health`).send({ checkedOn: today(), weightKg: 20, needsFollowUp: true }).expect(201);
+    expect((await c.get('/health/follow-ups')).body.meta.total).toBe(1);
+    expect((await c.get('/dashboard')).body.data.counts.healthFollowUps).toBe(1);
   });
 
   test('an unknown leaving reason is refused, not a crash', async () => {
@@ -413,5 +421,177 @@ describe('two phones save the same class at the same moment', () => {
     const results = await Promise.all(Array.from({ length: 8 }, (_, i) => save(i % 2 ? rows : [...rows].reverse())));
     expect(results.map((r) => r.status)).toEqual(Array(8).fill(200));
     expect((await as(A.admin).get(url)).body.data.session.presentCount).toBe(rows.length);
+  });
+});
+
+describe('one account, several schools and devices', () => {
+  const login = (identifier, password = 'password123') => api().post('/api/v1/auth/login').send({ identifier, password });
+  const refresh = (refreshToken) => api().post('/api/v1/auth/refresh').send({ refreshToken });
+
+  test('a principal cannot take over the account of someone who also works in another school', async () => {
+    const S = await makeSchool('Take');
+    const other = await m.School.create({ organizationId: S.org.id, name: 'Other', grPrefix: 'O-' });
+    const { user } = await makeUser(S.org, other, 'admin', 'Other Head');
+    const c = as(S.admin);
+    await c.post('/users').send({ name: 'x', email: user.email, role: 'teacher' }).expect(201);
+    for (const attempt of [
+      c.post(`/users/${user.id}/reset-password`),
+      c.patch(`/users/${user.id}`).send({ email: 'mine@t.test' }),
+      c.post(`/users/${user.id}/deactivate`),
+    ])
+      expect((await attempt).body.error.code).toBe('SHARED_ACCOUNT');
+    // What belongs to their own school stays theirs, and the trust owner may do everything.
+    await c.patch(`/users/${user.id}`).send({ role: 'clerk', email: user.email }).expect(200);
+    await as(S.owner).post(`/users/${user.id}/reset-password`).expect(200);
+    // The principal of both schools may too.
+    await m.UserSchool.create({ userId: S.admin.user.id, schoolId: other.id, role: 'admin' });
+    await c.post(`/users/${user.id}/reset-password`).expect(200);
+  });
+
+  test('changing the password on the phone is not undone when the office computer wakes up', async () => {
+    await makeSchool('Wake');
+    const [phone, computer] = [(await login('teacher.wake@t.test')).body.data, (await login('teacher.wake@t.test')).body.data];
+    const body = { currentPassword: 'password123', newPassword: 'password456' };
+    const fresh = (await api().post('/api/v1/me/password').set('Authorization', `Bearer ${phone.accessToken}`).send(body).expect(200)).body.data;
+    await m.sequelize.query(`UPDATE refresh_tokens SET revoked_at = revoked_at - interval '1 hour' WHERE revoked_at IS NOT NULL`);
+    expect((await refresh(computer.refreshToken)).status).toBe(401);
+    expect((await refresh(fresh.refreshToken)).status).toBe(200);
+  });
+
+  test('a session ended by another API process cannot choose the new password', async () => {
+    const S = await makeSchool('Proc');
+    await as(S.teacher).get('/me').expect(200); // now remembered by this process for 5 s
+    await m.sequelize.query(`UPDATE users SET token_version = token_version + 1, must_change_password = true WHERE id = ${S.teacher.user.id}`);
+    expect((await as(S.teacher).post('/me/password').send({ newPassword: 'not-the-owner' })).status).toBe(401);
+  });
+
+  test('a phone number saved in the old spelling cannot be given to a second person', async () => {
+    const S = await makeSchool('Spell');
+    await m.sequelize.query(`UPDATE users SET phone = '+919800000001' WHERE id = ${S.teacher.user.id}`);
+    const res = await as(S.admin).patch(`/users/${S.teacher2.user.id}`).send({ phone: '98000 00001' });
+    expect([res.status, res.body.error.fields]).toEqual([409, { phone: 'DUPLICATE' }]);
+    expect((await login('9800000001')).body.data.user.id).toBe(S.teacher.user.id);
+  });
+
+  test('an owner cannot archive the only school they can work in', async () => {
+    const S = await makeSchool('Only');
+    const other = await m.School.create({ organizationId: S.org.id, name: 'Not theirs', grPrefix: 'N-' });
+    await makeUser(S.org, other, 'owner', 'Owner Two');
+    expect((await as(S.owner).patch('/school').send({ status: 'archived' })).body.error.code).toBe('LAST_SCHOOL');
+  });
+});
+
+describe('children who leave and come back around the new-year wizard', () => {
+  // Runs the wizard as the web app does; `meanwhile` happens while its last page is open.
+  const wizard = async (S, meanwhile = () => {}) => {
+    const [startDate, endDate] = [addDays(S.year.endDate, 1), addDays(S.year.endDate, 360)];
+    const plan = (await as(S.admin).post('/academic-years/rollover/preview').send({ sourceYearId: S.year.id, name: 'Next', startDate, endDate })).body.data;
+    await meanwhile(plan);
+    const done = await as(S.admin)
+      .post('/academic-years/rollover')
+      .send({ idempotencyKey: `wizard-${S.school.id}`, plan });
+    expect(done.status).toBe(201);
+    return { id: done.body.data.academicYearId, startDate, counts: done.body.data };
+  };
+  const leave = (S, id) => as(S.admin).post(`/students/${id}/leave`).send({ date: today(), reason: 'migrated' }).expect(200);
+  const readmit = (S, id) => as(S.admin).post(`/students/${id}/readmit`).send({ classSectionId: S.s1.id }).expect(200);
+
+  test('a readmitted child gets the place in next year back and is in its register', async () => {
+    const S = await makeSchool('Back');
+    const next = await wizard(S);
+    const [first, second] = S.students;
+    const target = await m.ClassSection.findOne({ where: { academicYearId: next.id, name: 'Std 2 A' } });
+    await leave(S, first.student.id);
+    await readmit(S, first.student.id);
+    // Left, and promoted again by hand while still marked as left there.
+    await leave(S, second.student.id);
+    await readmit(S, second.student.id);
+    await m.Enrollment.update({ status: 'left', exitedOn: today() }, { where: { academicYearId: next.id, studentId: second.student.id } });
+    const items = [{ enrollmentId: second.enrollment.id, action: 'promote', targetSectionId: target.id }];
+    await as(S.admin).post(`/academic-years/${next.id}/promotions`).send({ items }).expect(200);
+    const c = as({ ...S.admin, yearId: next.id });
+    const sheet = (await c.get(`/attendance/sections/${target.id}/${next.startDate}`)).body.data.rows.map((r) => r.name);
+    const register = (await c.get(`/attendance/register?sectionId=${target.id}&month=${next.startDate.slice(0, 7)}`)).body.data.students.map((r) => r.name);
+    expect(sheet).toEqual(expect.arrayContaining([first.student.name, second.student.name]));
+    expect(register).toEqual(sheet);
+  });
+
+  test('a child who left while the wizard was open stays left', async () => {
+    const S = await makeSchool('Gone');
+    const id = S.students[0].student.id;
+    await wizard(S, () => leave(S, id));
+    expect((await m.Student.findByPk(id)).status).toBe('left');
+    expect(await m.Enrollment.findAll({ where: { studentId: id }, attributes: ['status', 'exitedOn'], raw: true })).toEqual([
+      { status: 'left', exitedOn: today() },
+    ]);
+  });
+
+  test('nobody is promoted into a closed year', async () => {
+    const S = await makeSchool('Shut');
+    const next = await wizard(S);
+    const target = await m.ClassSection.findOne({ where: { academicYearId: next.id, name: 'Std 2 A' } });
+    await m.AcademicYear.update({ status: 'closed' }, { where: { id: next.id } });
+    const items = [{ enrollmentId: S.students[0].enrollment.id, action: 'promote', targetSectionId: target.id }];
+    expect((await as(S.admin).post(`/academic-years/${next.id}/promotions`).send({ items })).status).toBe(423);
+  });
+});
+
+describe('text and files as phones and offices really send them', () => {
+  test('half an emoji or an invisible character does not stop the class from being saved', async () => {
+    const S = await makeSchool('Emo');
+    const [a, b] = S.students.map((s) => s.student.id);
+    const rows = [
+      { studentId: a, status: 'A', remark: 'fever 😀'.slice(0, -1) },
+      { studentId: b, status: 'A', remark: 'home\u0000 today 😀' },
+    ];
+    const res = await as(S.teacher).put(`/attendance/sections/${S.s1.id}/${today()}`).send({ rows });
+    expect(res.status).toBe(200);
+    expect(res.body.data.rows.slice(0, 2).map((r) => r.remark)).toEqual(['fever \ufffd', 'home today 😀']);
+    await as(S.admin).get('/students?q=a%00b').expect(200);
+  });
+
+  test('a full file of 2,000 children in Hindi that passed the preview can be imported', async () => {
+    const S = await makeSchool('Hindi');
+    const line = 'Std 1 A,F,15/06/2018,सुनीता वाघमारे,9876543210,रमेश वाघमारे,सुनीता वाघमारे,"शिवाजी नगर झोपडपट्टी, ठाणे पश्चिम, महाराष्ट्र"';
+    const csv = ['name,class,gender,date_of_birth,guardian_name,guardian_phone,father_name,mother_name,address'];
+    for (let i = 0; i < 2000; i += 1) csv.push(`प्रियंका वाघमारे ${i},${line}`);
+    const preview = (
+      await as(S.admin)
+        .post('/students-import/preview')
+        .attach('file', Buffer.from(csv.join('\n')), 'c.csv')
+    ).body.data;
+    expect(preview.valid).toBe(2000);
+    const res = await as(S.admin)
+      .post('/students-import')
+      .send({ rows: preview.rows.map((r) => r.data) });
+    expect([res.status, res.body.data]).toEqual([201, { created: 2000 }]);
+  });
+
+  test('an Excel sheet with an empty column between the others is read', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('S');
+    ws.addRow(['name', null, 'class']);
+    ws.addRow(['Asha', null, 'Std 1 A']);
+    const res = await as(A.admin)
+      .post('/students-import/preview')
+      .attach('file', Buffer.from(await wb.xlsx.writeBuffer()), 'c.xlsx');
+    expect([res.status, res.body.data?.valid]).toEqual([200, 1]);
+  });
+
+  test('the overview of all schools leaves out holidays, like the register', async () => {
+    const S = await makeSchool('Over');
+    await S.school.update({ weeklyOffs: [] });
+    const [d1, d2] = [addDays(today(), -3), addDays(today(), -2)];
+    const rows = (status) => S.students.slice(0, 3).map((s) => ({ studentId: s.student.id, status }));
+    for (const [d, status] of [
+      [d1, 'P'],
+      [d2, 'A'],
+    ])
+      await as(S.admin)
+        .put(`/attendance/sections/${S.s1.id}/${d}`)
+        .send({ rows: rows(status) })
+        .expect(200);
+    await as(S.admin).post('/holidays').send({ date: d2, name: 'Rain' }).expect(201);
+    expect((await as(S.owner).get('/organization/summary')).body.data[0].attendance_rate_30d).toBe(100);
   });
 });

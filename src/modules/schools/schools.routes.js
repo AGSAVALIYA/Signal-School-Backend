@@ -8,7 +8,7 @@ const { Organization, School, UserSchool, sequelize } = require('../../db/models
 const storage = require('../../utils/storage');
 const audit = require('../../utils/audit');
 const { notFound, conflict } = require('../../utils/errors');
-const { inClass } = require('../../utils/enrollment');
+const { inClass, countedDay } = require('../../utils/enrollment');
 const { todayIn } = require('../../utils/dates');
 const THEMES = require('./themes');
 
@@ -53,7 +53,7 @@ router.get('/organization/summary', requirePerm('org.manage'), async (req, res) 
        (SELECT count(*) FROM user_schools us JOIN users u ON u.id = us.user_id AND u.status = 'active'
           WHERE us.school_id = s.id AND us.role = 'teacher')::int AS teachers,
        (SELECT round(100.0 * sum(present_count + late_count) / nullif(sum(present_count + late_count + absent_count + leave_count), 0))
-          FROM attendance_sessions a WHERE a.school_id = s.id AND a.date > current_date - 30)::int AS attendance_rate_30d,
+          FROM attendance_sessions a WHERE a.school_id = s.id AND a.date > current_date - 30 AND ${countedDay('a', 's.id')})::int AS attendance_rate_30d,
        (SELECT round(100.0 * count(tc.id) / nullif(count(t.id), 0))
           FROM topics t JOIN chapters c ON c.id = t.chapter_id JOIN subjects sb ON sb.id = c.subject_id
           JOIN academic_years y ON y.id = sb.academic_year_id AND y.status = 'active'
@@ -93,11 +93,23 @@ router.patch(
   validate({ body: schoolFields.extend({ status: z.enum(['active', 'archived']).optional() }) }),
   async (req, res) => {
     if (req.v.body.status && req.role !== 'owner') delete req.v.body.status;
-    // Nobody can work in (or restore) an archived school, so one always stays open.
-    if (req.v.body.status === 'archived' && (await School.count({ where: { organizationId: req.school.organizationId, status: 'active' } })) < 2)
-      throw conflict('LAST_SCHOOL');
     const before = req.school.toJSON();
-    await req.school.update(req.v.body);
+    await sequelize.transaction(async (transaction) => {
+      if (req.v.body.status === 'archived') {
+        // Nobody can work in an archived school, and only from another one can it be opened again. So the owner keeps an
+        // open school of their own. All rows are held: two schools archived at the same moment see each other.
+        const open = await School.findAll({
+          where: { organizationId: req.school.organizationId, status: 'active' },
+          attributes: ['id'],
+          order: [['id', 'ASC']],
+          lock: transaction.LOCK.NO_KEY_UPDATE,
+          transaction,
+        });
+        const theirs = new Set(req.user.memberships.filter((m) => m.role === 'owner').map((m) => m.schoolId));
+        if (!open.some((s) => s.id !== req.school.id && theirs.has(s.id))) throw conflict('LAST_SCHOOL');
+      }
+      await req.school.update(req.v.body, { transaction });
+    });
     await audit(req, 'school.update', { entityType: 'school', entityId: req.school.id, before, after: req.v.body });
     res.json({ data: await schoolDto(req.school) });
   },

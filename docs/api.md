@@ -16,6 +16,8 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
   next page until you have `total` rows; a larger `pageSize` is cut to 100.
 - Dates are `YYYY-MM-DD` in the school's timezone (default Asia/Kolkata); a day that does not exist is `INVALID_DATE`.
 - Rate limits: 600 requests/min per IP overall; 20 *failed* logins / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
+- `Idempotency-Key: <8–80 letters, digits, - or _>` (optional) on `POST /students` and `POST /students-import`: sent again with
+  the same key by the same user within a week, the request returns the first result instead of adding the children twice.
 - Responses over 1 KB are gzip-compressed when the client accepts it.
 - Some heavy reads (`/dashboard`, `/today`, `/sections`, `/syllabus/progress`, `/attendance/today`) are cached per
   school and carry `X-Cache: HIT|MISS`; any successful write in the school invalidates them before it responds.
@@ -32,6 +34,7 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | 401 | No/invalid token; expired or revoked session |
 | `INVALID_CREDENTIALS` | 401 | Wrong login or password (same answer for unknown users) |
 | `ACCOUNT_INACTIVE` | 403 | Deactivated user |
+| `SHARED_ACCOUNT` | 403 | The person also works in a school you do not manage |
 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 429 | Too many attempts |
 | `FORBIDDEN`, `NO_SCHOOL` | 403 | Role not allowed / not assigned to this class / no school |
 | `NOT_FOUND` | 404 | Missing or another school's record |
@@ -71,7 +74,7 @@ assigned to them; owners and admins bypass assignment checks.
 | PATCH | `/organization`; GET `/organization/summary`; POST `/schools`; PATCH `/schools/:id` (`status: archived` closes it); POST `/schools/:id/restore` | owner |
 | PATCH | `/school`; POST `/school/logo` | owner, admin |
 
-The last active school cannot be archived (`409 LAST_SCHOOL`).
+An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 
 `PATCH /school` accepts `theme`, the look of the web app for everyone in the school: `signal` (default), `chalkboard`,
 `notebook`, `marigold`, `classic` or `clear` (list in `src/modules/schools/themes.js`). `/me` returns each school's
@@ -84,7 +87,7 @@ The last active school cannot be archived (`409 LAST_SCHOOL`).
 | GET | `/users/:id` | any | one member of this school; teachers get the name only |
 | POST | `/users` | owner, admin | returns `tempPassword` once (null when an existing trust user is linked) |
 | PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile and email cannot both be empty |
-| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner |
+| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner; someone who also works in another school: only by an owner or an admin of all their schools (`403 SHARED_ACCOUNT`). The same rule protects email and phone in `PATCH` |
 | GET | `/users/:id/activity` | owner, admin | paged |
 | GET | `/assignments` | any | `userId`, `classSectionId` |
 | POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; closed years are refused |
@@ -103,7 +106,7 @@ The last active school cannot be archived (`409 LAST_SCHOOL`).
 | POST | `/academic-years/:id/activate`, `/close`, `/unlock` | owner, admin | unlock `{ minutes 5–240, reason }` |
 | POST | `/academic-years/rollover/preview` | owner, admin | plan only, no writes |
 | POST | `/academic-years/rollover` | owner, admin | `{ idempotencyKey, plan }`, single transaction |
-| POST | `/academic-years/:id/promotions` | owner, admin | late promotions |
+| POST | `/academic-years/:id/promotions` | owner, admin | late promotions; children who left are skipped, `processed` counts the others |
 
 ### Students
 | Method | Path | Who | Notes |
@@ -116,7 +119,7 @@ The last active school cannot be archived (`409 LAST_SCHOOL`).
 | PATCH | `/students/:id` | as POST | |
 | POST | `/students/:id/photo` | as POST | multipart `photo`; stores a 1024 px photo and a 160 px thumbnail |
 | POST | `/students/:id/leave` | clerk, admin, owner | `{ date (not in the future), reason, note?, toSchool? }`; ends the child's class in every open year |
-| POST | `/students/:id/readmit` | clerk, admin, owner | `{ classSectionId }` |
+| POST | `/students/:id/readmit` | clerk, admin, owner | `{ classSectionId }`; a place in a later year that leaving had ended comes back |
 | GET | `/students-import/template`; POST `/students-import/preview` (multipart `file`), `/students-import` | clerk, admin, owner | up to 2,000 rows. The preview reports every problem the import would refuse, with the row number of the sheet |
 | GET | `/students-export` | any (web app shows it to office roles) | Excel |
 

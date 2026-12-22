@@ -7,6 +7,7 @@ const m = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, isStaff } = require('../../utils/scope');
 const { badRequest, forbidden } = require('../../utils/errors');
+const { atSchool } = require('../../utils/enrollment');
 const { page } = require('../../utils/http');
 const storage = require('../../utils/storage');
 const { zDate, todayIn } = require('../../utils/dates');
@@ -71,7 +72,7 @@ router.get('/health/follow-ups', yearScope({ required: false }), async (req, res
             count(*) OVER()::int AS total
      FROM (SELECT DISTINCT ON (h.student_id) h.student_id AS "studentId", h.checked_on AS "checkedOn", h.notes, h.needs_follow_up
            FROM health_checks h WHERE h.school_id = :s ORDER BY h.student_id, h.checked_on DESC, h.id DESC) latest
-     JOIN students st ON st.id = latest."studentId" AND st.status = 'active'
+     JOIN students st ON st.id = latest."studentId" AND ${atSchool('st')}
      LEFT JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y
      LEFT JOIN class_sections cs ON cs.id = e.class_section_id
      WHERE latest.needs_follow_up ORDER BY latest."checkedOn", st.name, st.id LIMIT :limit OFFSET :offset`,

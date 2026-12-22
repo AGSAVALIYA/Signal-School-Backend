@@ -7,7 +7,7 @@ const { cacheResponse } = require('../../utils/cache');
 const m = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
-const { conflict, forbidden, badRequest } = require('../../utils/errors');
+const { conflict, forbidden, badRequest, notFound } = require('../../utils/errors');
 const { zDate, todayIn } = require('../../utils/dates');
 
 async function loadTree(subjectId) {
@@ -130,7 +130,15 @@ router.post(
       if (!member) throw badRequest('VALIDATION', { fields: { teacherId: 'INVALID' } });
       completedBy = member.userId;
     }
-    await m.TopicCompletion.upsert({ schoolId: req.school.id, topicId: topic.id, completedBy, completedOn: date }, { conflictFields: ['topic_id'] });
+    await m.sequelize.transaction(async (transaction) => {
+      // Waits for somebody saving the syllabus, who may just have removed this topic; otherwise the tick would go with it.
+      await m.Subject.findByPk(subject.id, { attributes: ['id'], lock: transaction.LOCK.SHARE, transaction });
+      if (!(await m.Topic.count({ where: { id: topic.id }, transaction }))) throw notFound();
+      await m.TopicCompletion.upsert(
+        { schoolId: req.school.id, topicId: topic.id, completedBy, completedOn: date },
+        { conflictFields: ['topic_id'], transaction },
+      );
+    });
     await audit(req, 'syllabus.complete', { entityType: 'topic', entityId: topic.id, summary: topic.content });
     res.json({
       data: await m.TopicCompletion.findOne({ where: { topicId: topic.id }, include: [{ model: m.User, as: 'teacher', attributes: ['id', 'name'] }] }),
