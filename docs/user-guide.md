@@ -61,7 +61,7 @@ the arrows above it go to the month before and after.
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
 → upload. The app shows the rows with problems first, each with the reason. Import the good rows now, then correct the
-others in the file and upload only those. If the internet stops during the import, just press **Import** again: no child
+others in the file and upload it again: children who are already in the class are left out. If the internet stops during the import, just press **Import** again: no child
 is added twice.
 
 ### Absent children — call the family

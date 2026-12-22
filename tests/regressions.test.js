@@ -567,6 +567,26 @@ describe('text and files as phones and offices really send them', () => {
     expect([res.status, res.body.data]).toEqual([201, { created: 2000 }]);
   });
 
+  test('a corrected file can be uploaded whole again: children already in the class are left out', async () => {
+    const S = await makeSchool('Again');
+    const preview = async (rows) => {
+      const csv = ['name,class,date_of_birth,guardian_phone,gr_number', ...rows].join('\n');
+      return (await as(S.admin).post('/students-import/preview').attach('file', Buffer.from(csv), 'c.csv')).body.data;
+    };
+    const good = ['Asha Pawar,Std 1 A,15/06/2018,+91 98765 43210,', 'Ravi Pawar,Std 1 A,,,G-77'];
+    const first = await preview([...good, 'Meena More,Std 9 Z,,,']);
+    const rows = first.rows.filter((r) => !Object.keys(r.errors).length).map((r) => r.data);
+    await as(S.admin).post('/students-import').send({ rows }).expect(201);
+    const second = await preview([...good, 'Meena More,Std 1 A,,,', 'Asha Pawar,Std 2 A,15/06/2018,9876543210,']);
+    expect(second.valid).toBe(2);
+    expect(second.rows.map((r) => [Boolean(r.already), r.errors])).toEqual([
+      [true, { name: 'ALREADY_THERE' }],
+      [true, { name: 'ALREADY_THERE' }],
+      [false, {}],
+      [false, {}],
+    ]);
+  });
+
   test('an Excel sheet with an empty column between the others is read', async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('S');

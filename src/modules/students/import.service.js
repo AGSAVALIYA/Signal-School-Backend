@@ -1,6 +1,7 @@
 const ExcelJS = require('exceljs');
 const { Readable } = require('stream');
 const { badRequest } = require('../../utils/errors');
+const { normalizePhone } = require('../../utils/phone');
 const { cleanText } = require('../../utils/text');
 
 // Column keys accepted in uploaded sheets (header row, case/space-insensitive).
@@ -134,6 +135,9 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
   });
 }
 
+// Same name, class, date of birth and phone: the same child, seen from a sheet row or from a saved student.
+const identity = (s) => JSON.stringify([s.name?.trim().toLowerCase(), s.classSectionId, s.dob || null, normalizePhone(s.guardianPhone) || null]);
+
 async function template(sectionNames, labels = {}) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Students');
@@ -154,4 +158,4 @@ async function template(sectionNames, labels = {}) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { readSheet, validateRows, template, COLUMNS, MAX_ROWS, parseDate };
+module.exports = { identity, readSheet, validateRows, template, COLUMNS, MAX_ROWS, parseDate };

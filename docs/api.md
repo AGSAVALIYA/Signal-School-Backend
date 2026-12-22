@@ -120,7 +120,7 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | POST | `/students/:id/photo` | as POST | multipart `photo`; stores a 1024 px photo and a 160 px thumbnail |
 | POST | `/students/:id/leave` | clerk, admin, owner | `{ date (not in the future), reason, note?, toSchool? }`; ends the child's class in every open year |
 | POST | `/students/:id/readmit` | clerk, admin, owner | `{ classSectionId }`; a place in a later year that leaving had ended comes back |
-| GET | `/students-import/template`; POST `/students-import/preview` (multipart `file`), `/students-import` | clerk, admin, owner | up to 2,000 rows. The preview reports every problem the import would refuse, with the row number of the sheet |
+| GET | `/students-import/template`; POST `/students-import/preview` (multipart `file`), `/students-import` | clerk, admin, owner | up to 2,000 rows. The preview marks children already in the class (`already: true`, `errors.name: ALREADY_THERE`), so a corrected file can be sent whole again. It reports every problem the import would refuse, with the row number of the sheet |
 | GET | `/students-export` | any (web app shows it to office roles) | Excel |
 
 ### Attendance & holidays

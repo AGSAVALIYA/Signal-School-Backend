@@ -361,11 +361,21 @@ router.get('/students-import/template', requirePerm('students.import'), yearScop
 
 router.post('/students-import/preview', requirePerm('students.import'), yearScope(), upload.sheet(), async (req, res) => {
   const rows = imp.validateRows(await imp.readSheet(req.file), await sectionsOf(req), todayIn(req.school.timezone));
-  const grs = rows.map((r) => r.data.grNumber).filter(Boolean);
+  // A corrected file is uploaded whole again: children it already brought into the class are marked, not added twice.
+  const here = await m.sequelize.query(
+    `SELECT s.name, s.dob, s.guardian_phone AS "guardianPhone", e.class_section_id AS "classSectionId"
+     FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.academic_year_id = :y AND ${inClass('e')}`,
+    { replacements: { y: req.year.id }, type: QueryTypes.SELECT },
+  );
+  const inList = new Set(here.map(imp.identity));
+  rows.forEach((r) => {
+    if (inList.has(imp.identity(r.data))) Object.assign(r, { already: true, errors: { name: 'ALREADY_THERE' } });
+  });
+  const grs = rows.map((r) => !r.already && r.data.grNumber).filter(Boolean);
   if (grs.length) {
     const taken = new Set((await m.Student.findAll({ where: { schoolId: req.school.id, grNumber: grs }, attributes: ['grNumber'] })).map((s) => s.grNumber));
     rows.forEach((r) => {
-      if (taken.has(r.data.grNumber)) r.errors.gr_number = 'DUPLICATE';
+      if (!r.already && taken.has(r.data.grNumber)) r.errors.gr_number = 'DUPLICATE';
     });
   }
   res.json({ data: { rows, valid: rows.filter((r) => !Object.keys(r.errors).length).length, total: rows.length } });
