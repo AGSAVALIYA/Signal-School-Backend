@@ -19,7 +19,7 @@ const schema = z.object({
   S3_ENDPOINT: z.string().url().optional().or(z.literal('')),
   UPLOAD_DIR: z.string().default('uploads'),
   LOG_LEVEL: z.string().default('info'),
-  // Logins per IP per 15 minutes. Raise only for local end-to-end test runs (many logins from one machine).
+  // Failed logins per IP per 15 minutes. Raise only for local end-to-end test runs (many logins from one machine).
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   // Requests per IP per minute across the API (raise for load tests only).
   API_RATE_LIMIT: z.coerce.number().int().positive().default(600),

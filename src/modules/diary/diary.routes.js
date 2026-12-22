@@ -9,7 +9,8 @@ const storage = require('../../utils/storage');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest, forbidden } = require('../../utils/errors');
-const { ISO, todayIn } = require('../../utils/dates');
+const { page } = require('../../utils/http');
+const { zDate, todayIn } = require('../../utils/dates');
 
 // Multipart forms send fields as strings; subjectIds arrives as JSON or comma list.
 const body = z.object({
@@ -30,7 +31,7 @@ const body = z.object({
     ),
   removePhoto: z.enum(['true', 'false']).optional(),
 });
-const params = z.object({ id: z.coerce.number().int(), date: z.string().regex(ISO) });
+const params = z.object({ id: z.coerce.number().int(), date: zDate });
 
 function assertDate(req, year, date) {
   if (date > todayIn(req.school.timezone)) throw badRequest('DATE_IN_FUTURE');
@@ -40,16 +41,14 @@ function assertDate(req, year, date) {
 
 async function upsertEntry(Model, where, fields, req) {
   const existing = await Model.findOne({ where });
-  let photoKey = existing?.photoKey ?? null;
-  if (req.file) {
-    await storage.remove(photoKey);
-    photoKey = await storage.saveImage(req.file.buffer, `diary/${req.school.id}`);
-  } else if (req.v.body.removePhoto === 'true') {
-    await storage.remove(photoKey);
-    photoKey = null;
-  }
-  const values = { ...where, ...fields, photoKey };
-  return existing ? existing.update(values) : Model.create(values);
+  const save = (photoKey) => {
+    if (!fields.note && !photoKey && !fields.subjectIds.length) throw badRequest('VALIDATION', { fields: { note: 'REQUIRED' } });
+    const values = { ...where, ...fields, photoKey };
+    return existing ? existing.update(values) : Model.create(values);
+  };
+  const oldKey = existing?.photoKey ?? null;
+  if (!req.file && req.v.body.removePhoto !== 'true') return save(oldKey);
+  return storage.replaceImage({ buffer: req.file?.buffer, oldKey, folder: `diary/${req.school.id}` }, save);
 }
 
 // Personal note for one student on one day (one per author per day).
@@ -115,26 +114,31 @@ const entryDto = async (r) => ({ ...r, photoUrl: await storage.urlFor(r.photoKey
 // Merged diary for a student in a year: own notes + class notes on days not marked absent.
 router.get('/diary/students/:id', yearScope(), async (req, res) => {
   const student = await findInSchool(m.Student, req.params.id, req);
+  const { limit, offset } = page(req.query);
   const rows = await m.sequelize.query(
-    `SELECT 'student' AS kind, d.id, d.date, d.note, d.photo_key AS "photoKey", d.subject_ids AS "subjectIds", u.name AS author, d.created_by AS "createdBy", a.status AS attendance
+    `SELECT *, count(*) OVER()::int AS total FROM (
+     SELECT 'student' AS kind, d.id, d.date, d.note, d.photo_key AS "photoKey", d.subject_ids AS "subjectIds", u.name AS author, d.created_by AS "createdBy", a.status AS attendance
        FROM daily_logs d LEFT JOIN users u ON u.id = d.created_by LEFT JOIN attendance a ON a.student_id = d.student_id AND a.date = d.date
        WHERE d.student_id = :st AND d.academic_year_id = :y
      UNION ALL
      SELECT 'class', c.id, c.date, c.note, c.photo_key, c.subject_ids, u.name, c.created_by, a.status
        FROM class_daily_logs c JOIN enrollments e ON e.class_section_id = c.class_section_id AND e.student_id = :st AND e.academic_year_id = :y
        LEFT JOIN users u ON u.id = c.created_by LEFT JOIN attendance a ON a.student_id = :st AND a.date = c.date
-       WHERE c.academic_year_id = :y AND coalesce(a.status, '') <> 'A'
-     ORDER BY date DESC LIMIT 200`,
-    { replacements: { st: student.id, y: req.year.id }, type: QueryTypes.SELECT },
+       WHERE c.academic_year_id = :y AND coalesce(a.status, '') <> 'A') entries
+     ORDER BY date DESC, kind, id DESC LIMIT :limit OFFSET :offset`,
+    { replacements: { st: student.id, y: req.year.id, limit, offset }, type: QueryTypes.SELECT },
   );
   const subjects = await m.Subject.findAll({ where: { academicYearId: req.year.id, schoolId: req.school.id }, attributes: ['id', 'name'] });
   const subjectName = Object.fromEntries(subjects.map((s) => [s.id, s.name]));
   res.json({
-    data: await Promise.all(rows.map(async (r) => ({ ...(await entryDto(r)), subjects: (r.subjectIds || []).map((i) => subjectName[i]).filter(Boolean) }))),
+    data: await Promise.all(
+      rows.map(async ({ total: _total, ...r }) => ({ ...(await entryDto(r)), subjects: (r.subjectIds || []).map((i) => subjectName[i]).filter(Boolean) })),
+    ),
+    meta: { total: rows[0]?.total ?? 0 },
   });
 });
 
-router.get('/diary/sections/:id', validate({ query: z.object({ from: z.string().regex(ISO), to: z.string().regex(ISO) }) }), async (req, res) => {
+router.get('/diary/sections/:id', validate({ query: z.object({ from: zDate, to: zDate }) }), async (req, res) => {
   const section = await findInSchool(m.ClassSection, req.params.id, req);
   const rows = await m.ClassDailyLog.findAll({
     where: { classSectionId: section.id, date: { [Op.between]: [req.v.query.from, req.v.query.to] } },

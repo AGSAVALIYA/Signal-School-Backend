@@ -2,15 +2,17 @@ const router = require('express').Router();
 const { z } = require('zod');
 const { QueryTypes } = require('sequelize');
 const validate = require('../../middlewares/validate');
-const { requirePerm } = require('../../middlewares/auth');
+const { requirePerm, yearScope } = require('../../middlewares/auth');
 const m = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, isStaff } = require('../../utils/scope');
 const { badRequest, forbidden } = require('../../utils/errors');
-const { ISO, todayIn } = require('../../utils/dates');
+const { page } = require('../../utils/http');
+const storage = require('../../utils/storage');
+const { zDate, todayIn } = require('../../utils/dates');
 
 const body = z.object({
-  checkedOn: z.string().regex(ISO),
+  checkedOn: zDate,
   heightCm: z.number().min(30).max(250).nullish(),
   weightKg: z.number().min(2).max(200).nullish(),
   needsFollowUp: z.boolean().default(false),
@@ -60,18 +62,22 @@ router.delete('/health/:id', requirePerm('health.write'), async (req, res) => {
   res.status(204).end();
 });
 
-// Students whose last check-up asked for a follow-up (for the office to arrange a doctor visit).
-router.get('/health/follow-ups', async (req, res) => {
+// Children whose last check-up asked for a follow-up, longest waiting first: which class they are in and whom to call.
+router.get('/health/follow-ups', yearScope({ required: false }), async (req, res) => {
+  const { limit, offset } = page(req.query);
   const rows = await m.sequelize.query(
-    `SELECT * FROM (
-       SELECT DISTINCT ON (h.student_id) h.student_id AS "studentId", st.name, h.checked_on AS "checkedOn", h.notes, h.needs_follow_up AS flag
-       FROM health_checks h JOIN students st ON st.id = h.student_id
-       WHERE h.school_id = :s AND st.status = 'active'
-       ORDER BY h.student_id, h.checked_on DESC, h.id DESC) latest
-     WHERE flag ORDER BY "checkedOn" DESC`,
-    { replacements: { s: req.school.id }, type: QueryTypes.SELECT },
+    `SELECT latest."studentId", st.name, st.photo_key AS "photoKey", latest."checkedOn", latest.notes, cs.name AS "sectionName",
+            st.guardian_name AS "guardianName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
+            count(*) OVER()::int AS total
+     FROM (SELECT DISTINCT ON (h.student_id) h.student_id AS "studentId", h.checked_on AS "checkedOn", h.notes, h.needs_follow_up
+           FROM health_checks h WHERE h.school_id = :s ORDER BY h.student_id, h.checked_on DESC, h.id DESC) latest
+     JOIN students st ON st.id = latest."studentId" AND st.status = 'active'
+     LEFT JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y
+     LEFT JOIN class_sections cs ON cs.id = e.class_section_id
+     WHERE latest.needs_follow_up ORDER BY latest."checkedOn", st.name, st.id LIMIT :limit OFFSET :offset`,
+    { replacements: { s: req.school.id, y: req.year?.id ?? 0, limit, offset }, type: QueryTypes.SELECT },
   );
-  res.json({ data: rows.map(({ flag: _f, ...r }) => r) });
+  res.json({ data: (await storage.withThumbs(rows)).map(({ total: _total, ...r }) => r), meta: { total: rows[0]?.total ?? 0 } });
 });
 
 module.exports = router;

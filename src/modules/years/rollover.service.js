@@ -97,7 +97,11 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
   }
 
   for (const part of chunks(olds)) {
-    const rows = part.map((o) => ({ ...o, ...byId.get(o.id) }));
+    // A leftover class choice on a child who leaves or graduates must not enrol them again.
+    const rows = part.map((o) => {
+      const item = byId.get(o.id);
+      return { ...o, ...item, targetSectionId: STUDENT_STATUS[item.action] === 'active' ? item.targetSectionId : null };
+    });
     await q(
       `UPDATE enrollments e SET status = v.status, exited_on = v.exited_on, updated_at = now()
        FROM unnest(ARRAY[:ids]::int[], ARRAY[:statuses]::text[], ARRAY[:dates]::date[]) AS v(id, status, exited_on) WHERE e.id = v.id`,
@@ -188,49 +192,47 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
     const keyToId = {};
     const sourceToNew = {};
     const included = plan.sections.filter((s) => s.include);
-    for (const [i, s] of included.entries()) {
-      if (!gradeIds.has(s.gradeId)) throw badRequest('ROLLOVER_INVALID');
-      const row = await m.ClassSection.create(
-        { schoolId, academicYearId: year.id, gradeId: s.gradeId, name: s.name, sortOrder: i, copiedFromId: s.sourceId || null },
-        { transaction },
-      );
-      keyToId[s.key] = row.id;
-      if (s.sourceId) sourceToNew[s.sourceId] = row.id;
-    }
+    if (included.some((s) => !gradeIds.has(s.gradeId))) throw badRequest('ROLLOVER_INVALID');
+    const sections = await m.ClassSection.bulkCreate(
+      included.map((s, i) => ({ schoolId, academicYearId: year.id, gradeId: s.gradeId, name: s.name, sortOrder: i, copiedFromId: s.sourceId || null })),
+      { transaction },
+    );
+    included.forEach((s, i) => {
+      keyToId[s.key] = sections[i].id;
+      if (s.sourceId) sourceToNew[s.sourceId] = sections[i].id;
+    });
 
     // Subjects + syllabus (completions are never copied)
     const subjectMap = {};
     let topicCount = 0;
     if (plan.copy.subjects) {
-      const subjects = await m.Subject.findAll({ where: { classSectionId: Object.keys(sourceToNew).map(Number) }, transaction });
-      for (const sub of subjects) {
-        const copy = await m.Subject.create(
-          {
-            schoolId,
-            academicYearId: year.id,
-            classSectionId: sourceToNew[sub.classSectionId],
-            name: sub.name,
-            nameTranslations: sub.nameTranslations,
-            sortOrder: sub.sortOrder,
-            copiedFromId: sub.id,
-          },
-          { transaction },
-        );
-        subjectMap[sub.id] = copy.id;
-      }
+      const subjects = await m.Subject.findAll({ where: { classSectionId: Object.keys(sourceToNew).map(Number), schoolId }, transaction });
+      const copies = await m.Subject.bulkCreate(
+        subjects.map((sub) => ({
+          schoolId,
+          academicYearId: year.id,
+          classSectionId: sourceToNew[sub.classSectionId],
+          name: sub.name,
+          nameTranslations: sub.nameTranslations,
+          sortOrder: sub.sortOrder,
+          copiedFromId: sub.id,
+        })),
+        { transaction },
+      );
+      subjects.forEach((sub, i) => {
+        subjectMap[sub.id] = copies[i].id;
+      });
       if (plan.copy.syllabus && subjects.length) {
         const chapters = await m.Chapter.findAll({ where: { subjectId: subjects.map((s) => s.id) }, include: [m.Topic], transaction });
-        for (const ch of chapters) {
-          const c = await m.Chapter.create(
-            { schoolId, subjectId: subjectMap[ch.subjectId], name: ch.name, sortOrder: ch.sortOrder, copiedFromId: ch.id },
-            { transaction },
-          );
-          await m.Topic.bulkCreate(
-            ch.Topics.map((t) => ({ schoolId, chapterId: c.id, content: t.content, sortOrder: t.sortOrder, copiedFromId: t.id })),
-            { transaction },
-          );
-          topicCount += ch.Topics.length;
-        }
+        const newChapters = await m.Chapter.bulkCreate(
+          chapters.map((ch) => ({ schoolId, subjectId: subjectMap[ch.subjectId], name: ch.name, sortOrder: ch.sortOrder, copiedFromId: ch.id })),
+          { transaction },
+        );
+        const topics = chapters.flatMap((ch, i) =>
+          ch.Topics.map((t) => ({ schoolId, chapterId: newChapters[i].id, content: t.content, sortOrder: t.sortOrder, copiedFromId: t.id })),
+        );
+        await m.Topic.bulkCreate(topics, { transaction, returning: false });
+        topicCount = topics.length;
       }
     }
 
@@ -238,7 +240,7 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
     let assignmentCount = 0;
     if (plan.copy.assignments) {
       const rows = await m.TeacherAssignment.findAll({
-        where: { academicYearId: source.id, classSectionId: Object.keys(sourceToNew).map(Number) },
+        where: { academicYearId: source.id, schoolId, classSectionId: Object.keys(sourceToNew).map(Number) },
         include: [{ model: m.User, where: { status: 'active' }, attributes: [] }],
         transaction,
       });

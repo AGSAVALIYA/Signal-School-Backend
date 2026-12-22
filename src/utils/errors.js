@@ -15,6 +15,8 @@ const MESSAGES = {
   YEAR_OVERLAP: 'Dates overlap another academic year',
   DUPLICATE: 'This already exists',
   IN_USE: 'This is in use and cannot be deleted',
+  LAST_SCHOOL: 'The only active school cannot be archived',
+  TOO_MANY_ROWS: 'The file has more than 2,000 rows. Split it into smaller files',
   GR_DUPLICATE: 'This register (GR) number is already used',
   DATE_IN_FUTURE: 'Date cannot be in the future',
   DATE_OUTSIDE_YEAR: 'Date is outside the academic year',

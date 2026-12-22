@@ -1,10 +1,21 @@
 // Small helpers shared by controllers.
+const between = (value, min, max, fallback) => Math.min(max, Math.max(min, Math.trunc(Number(value)) || fallback));
 const page = (query) => {
-  const pageNo = Math.max(1, Number(query.page) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 50));
+  const pageNo = between(query.page, 1, 100000, 1);
+  const pageSize = between(query.pageSize, 1, 100, 50);
   return { limit: pageSize, offset: (pageNo - 1) * pageSize, pageNo, pageSize };
 };
 
+// A search word used with LIKE/ILIKE: % and _ typed by the user are ordinary characters.
+const likeSafe = (q) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+// Characters that Excel refuses in sheet names and that file names cannot hold (a year may be called "2026/27").
+const safeName = (name) => String(name).replace(/[\\/?*[\]:<>|"]/g, '-');
+const sheetName = (name) =>
+  safeName(name)
+    .replace(/^'+|'+$/g, '')
+    .slice(0, 31) || 'Sheet1';
+
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
-module.exports = { page, pick };
+module.exports = { page, pick, likeSafe, safeName, sheetName };

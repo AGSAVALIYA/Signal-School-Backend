@@ -3,14 +3,24 @@ const m = require('../../db/models');
 const storage = require('../../utils/storage');
 const { conflict } = require('../../utils/errors');
 const { daysInMonth, weekday } = require('../../utils/dates');
+const { countedDay } = require('../../utils/enrollment');
 
-// Atomically reserves `count` GR numbers for a school (no race between concurrent admissions).
-async function allocateGr(school, count, transaction) {
-  const [[row]] = await m.sequelize.query(
-    `UPDATE schools SET next_gr_number = next_gr_number + :count WHERE id = :id RETURNING next_gr_number - :count AS first, gr_prefix AS prefix`,
-    { replacements: { id: school.id, count }, transaction },
+// Reserves the next `count` free GR numbers of a school. The school row is locked, so concurrent admissions wait for each
+// other; numbers the office already typed by hand (or uses in the same file: `reserved`) are skipped.
+async function allocateGr(school, count, transaction, reserved = []) {
+  if (!count) return [];
+  const q = (sql, replacements) => m.sequelize.query(sql, { replacements: { id: school.id, ...replacements }, transaction, type: QueryTypes.SELECT });
+  const [{ first, prefix }] = await q(`SELECT next_gr_number AS first, gr_prefix AS prefix FROM schools WHERE id = :id FOR UPDATE`);
+  const rows = await q(
+    `SELECT n FROM generate_series(:first::int, :first::int + :count + :reservedCount + (SELECT count(*)::int FROM students WHERE school_id = :id)) n
+     WHERE NOT EXISTS (SELECT 1 FROM students s WHERE s.school_id = :id AND s.gr_number = :prefix || n)
+       AND :prefix || n <> ALL (ARRAY[:reserved]::text[])
+     ORDER BY n LIMIT :count`,
+    { first, prefix, count, reserved: reserved.length ? reserved : [''], reservedCount: reserved.length },
   );
-  return Array.from({ length: count }, (_, i) => `${row.prefix}${row.first + i}`);
+  const numbers = rows.map((r) => r.n);
+  await m.School.update({ nextGrNumber: numbers.at(-1) + 1 }, { where: { id: school.id }, transaction });
+  return numbers.map((n) => `${prefix}${n}`);
 }
 
 async function assertGrFree(schoolId, grNumber, transaction, exceptId) {
@@ -51,7 +61,7 @@ async function studentDto(student, enrollment) {
 }
 
 // Per-year summary for the student history tab.
-function history(studentId) {
+function history(schoolId, studentId) {
   return m.sequelize.query(
     `SELECT e.id AS "enrollmentId", e.status, e.roll_number AS "rollNumber", e.enrolled_on AS "enrolledOn", e.exited_on AS "exitedOn",
        y.id AS "academicYearId", y.name AS "yearName", y.status AS "yearStatus", s.id AS "sectionId", s.name AS "sectionName",
@@ -64,10 +74,10 @@ function history(studentId) {
      LEFT JOIN LATERAL (
        SELECT count(*) FILTER (WHERE status IN ('P','LATE'))::int AS present, count(*) FILTER (WHERE status = 'A')::int AS absent,
               count(*) FILTER (WHERE status = 'L')::int AS leave
-       FROM attendance WHERE enrollment_id = e.id) a ON true
+       FROM attendance d WHERE d.enrollment_id = e.id AND ${countedDay('d')}) a ON true
      WHERE e.student_id = :studentId
      ORDER BY y.start_date DESC`,
-    { replacements: { studentId }, type: QueryTypes.SELECT },
+    { replacements: { studentId, s: schoolId }, type: QueryTypes.SELECT },
   );
 }
 
@@ -77,15 +87,15 @@ async function monthAttendance(school, student, month) {
   const [from, to] = [days[0], days[days.length - 1]];
   const [marks, holidays] = await Promise.all([
     m.Attendance.findAll({ where: { studentId: student.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'status'] }),
-    m.Holiday.findAll({ where: { schoolId: school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name'] }),
+    m.Holiday.findAll({ where: { schoolId: school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name', 'type'] }),
   ]);
   const status = Object.fromEntries(marks.map((a) => [a.date, a.status]));
-  const holiday = Object.fromEntries(holidays.map((h) => [h.date, h.name]));
+  const holiday = Object.fromEntries(holidays.map((h) => [h.date, h]));
   const list = days.map((date) => ({
     date,
     status: status[date] ?? null,
-    holiday: holiday[date] ?? null,
-    off: holiday[date] !== undefined || school.weeklyOffs.includes(weekday(date)),
+    holiday: holiday[date]?.name ?? null,
+    off: holiday[date]?.type === 'holiday' || school.weeklyOffs.includes(weekday(date)),
   }));
   const counted = list.filter((d) => !d.off && d.status);
   const present = counted.filter((d) => ['P', 'LATE'].includes(d.status)).length;

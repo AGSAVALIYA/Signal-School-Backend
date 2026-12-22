@@ -6,6 +6,7 @@ const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = re
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const env = require('../config/env');
 const { AppError } = require('./errors');
+const logger = require('./logger');
 
 // Local file links carry an HMAC signature with an expiry, so a leaked or guessed path is useless.
 const fileKey = crypto.createHmac('sha256', env.JWT_SECRET).update('local-files').digest();
@@ -87,19 +88,40 @@ async function ensureThumb(key) {
   await put(thumbKey(key), await makeThumb(await get(key)));
 }
 
+// Called after the database no longer points at the file, so a failure only leaves an unused file behind: log, don't throw.
 async function remove(key) {
   if (!key) return;
   const keys = key.endsWith('.thumb.jpg') ? [key] : [key, thumbKey(key)];
-  if (s3) await Promise.all(keys.map((k) => s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: k }))));
-  else await Promise.all(keys.map((k) => fs.rm(path.join(localDir, k), { force: true })));
+  try {
+    if (s3) await Promise.all(keys.map((k) => s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: k }))));
+    else await Promise.all(keys.map((k) => fs.rm(path.join(localDir, k), { force: true })));
+  } catch (err) {
+    logger.warn({ err: err.message, key }, 'could not delete a stored file');
+  }
 }
 
-// Private files: signed URL on S3, local /files route in development.
+// Swaps a photo: store the new one (if any), let `save(newKey)` record it, and only then delete the old file. Whatever
+// fails on the way, the old photo is still there. Returns what `save` returns.
+async function replaceImage({ buffer, oldKey, folder, thumb = false }, save) {
+  const key = buffer ? await saveImage(buffer, folder, { thumb }) : null;
+  let result;
+  try {
+    result = await save(key);
+  } catch (err) {
+    await remove(key);
+    throw err;
+  }
+  await remove(oldKey);
+  return result;
+}
+
+// Private files: signed URL on S3, local /files route in development. Signed as of the last full hour and valid for 3,
+// so the same image keeps the same URL (and stays in the browser cache) for an hour.
 async function urlFor(key) {
   if (!key) return null;
-  if (s3) return getSignedUrl(s3, new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }), { expiresIn: 2 * HOUR });
-  // Expiry rounded to the hour so the same image keeps the same URL (browser cache) for a while.
-  const exp = (Math.floor(Date.now() / 1000 / HOUR) + 3) * HOUR;
+  const hour = Math.floor(Date.now() / 1000 / HOUR) * HOUR;
+  if (s3) return getSignedUrl(s3, new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }), { expiresIn: 3 * HOUR, signingDate: new Date(hour * 1000) });
+  const exp = hour + 3 * HOUR;
   return `${env.PUBLIC_API_URL || ''}/files/${key}?e=${exp}&s=${sign(key, exp)}`;
 }
 
@@ -108,4 +130,4 @@ const thumbUrlFor = (key) => urlFor(key && thumbKey(key));
 // Replaces `photoKey` on query rows with a thumbnail link (lists of children with their faces).
 const withThumbs = (rows) => Promise.all(rows.map(async ({ photoKey, ...row }) => ({ ...row, thumbUrl: await thumbUrlFor(photoKey) })));
 
-module.exports = { saveImage, ensureThumb, remove, urlFor, thumbUrlFor, thumbKey, verifySigned, localDir, withThumbs };
+module.exports = { saveImage, replaceImage, ensureThumb, remove, urlFor, thumbUrlFor, thumbKey, verifySigned, localDir, withThumbs };

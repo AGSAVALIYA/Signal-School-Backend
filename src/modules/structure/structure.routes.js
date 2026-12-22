@@ -17,7 +17,7 @@ const {
   SECTION_ORDER,
 } = require('../../db/models');
 const audit = require('../../utils/audit');
-const { findInSchool, assertYearWritable } = require('../../utils/scope');
+const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
 const { conflict, badRequest } = require('../../utils/errors');
 
 const name = z.string().trim().min(1).max(100);
@@ -56,6 +56,7 @@ router.patch('/grades/:id', manage, validate({ body: gradeBody.partial() }), asy
   const grade = await findInSchool(Grade, req.params.id, req);
   if (req.v.body.nextGradeId) await findInSchool(Grade, req.v.body.nextGradeId, req);
   await grade.update(req.v.body);
+  await audit(req, 'grade.update', { entityType: 'grade', entityId: grade.id, summary: grade.name, after: req.v.body });
   res.json({ data: grade });
 });
 
@@ -70,6 +71,7 @@ router.put('/grades/order', manage, validate({ body: z.array(z.object({ id: z.nu
 router.delete('/grades/:id', manage, async (req, res) => {
   const grade = await findInSchool(Grade, req.params.id, req);
   await grade.destroy();
+  await audit(req, 'grade.delete', { entityType: 'grade', entityId: grade.id, summary: grade.name });
   res.status(204).end();
 });
 
@@ -113,6 +115,7 @@ router.patch('/sections/:id', manage, validate({ body: sectionBody.partial() }),
   assertYearWritable(await section.getAcademicYear());
   if (req.v.body.gradeId) await findInSchool(Grade, req.v.body.gradeId, req);
   await section.update(req.v.body);
+  await audit(req, 'section.update', { entityType: 'section', entityId: section.id, summary: section.name, after: req.v.body });
   res.json({ data: section });
 });
 
@@ -132,17 +135,21 @@ router.post('/subjects', manage, validate({ body: subjectBody }), async (req, re
   const section = await findInSchool(ClassSection, req.v.body.classSectionId, req);
   assertYearWritable(await section.getAcademicYear());
   const subject = await Subject.create({ ...req.v.body, schoolId: req.school.id, academicYearId: section.academicYearId });
+  await audit(req, 'subject.create', { entityType: 'subject', entityId: subject.id, summary: `${subject.name} (${section.name})` });
   res.status(201).json({ data: subject });
 });
 
 router.patch('/subjects/:id', manage, validate({ body: subjectBody.omit({ classSectionId: true }).partial() }), async (req, res) => {
   const subject = await findInSchool(Subject, req.params.id, req);
+  await assertYearIdWritable(subject.academicYearId);
   await subject.update(req.v.body);
+  await audit(req, 'subject.update', { entityType: 'subject', entityId: subject.id, summary: subject.name, after: req.v.body });
   res.json({ data: subject });
 });
 
 router.delete('/subjects/:id', manage, async (req, res) => {
   const subject = await findInSchool(Subject, req.params.id, req);
+  await assertYearIdWritable(subject.academicYearId);
   const [{ used }] = await sequelize.query(
     `SELECT (EXISTS (SELECT 1 FROM report_entries WHERE subject_id = :id)
           OR EXISTS (SELECT 1 FROM topic_completions tc JOIN topics t ON t.id = tc.topic_id JOIN chapters c ON c.id = t.chapter_id WHERE c.subject_id = :id)) AS used`,
@@ -167,23 +174,31 @@ router.get('/activities', yearScope(), async (req, res) => {
 
 router.post('/activities', manage, yearScope(), validate({ body: z.object({ name, nameTranslations: translations }) }), async (req, res) => {
   assertYearWritable(req.year);
-  res.status(201).json({ data: await ActivityGroup.create({ ...req.v.body, schoolId: req.school.id, academicYearId: req.year.id }) });
+  const group = await ActivityGroup.create({ ...req.v.body, schoolId: req.school.id, academicYearId: req.year.id });
+  await audit(req, 'activity.create', { entityType: 'activity', entityId: group.id, summary: group.name });
+  res.status(201).json({ data: group });
 });
 
 router.patch('/activities/:id', manage, validate({ body: z.object({ name: name.optional(), nameTranslations: translations }) }), async (req, res) => {
   const group = await findInSchool(ActivityGroup, req.params.id, req);
+  await assertYearIdWritable(group.academicYearId);
   await group.update(req.v.body);
+  await audit(req, 'activity.update', { entityType: 'activity', entityId: group.id, summary: group.name });
   res.json({ data: group });
 });
 
 router.delete('/activities/:id', manage, async (req, res) => {
-  await (await findInSchool(ActivityGroup, req.params.id, req)).destroy();
+  const group = await findInSchool(ActivityGroup, req.params.id, req);
+  await assertYearIdWritable(group.academicYearId);
+  await group.destroy();
+  await audit(req, 'activity.delete', { entityType: 'activity', entityId: group.id, summary: group.name });
   res.status(204).end();
 });
 
 // Replace the member list of an activity in one call.
 router.put('/activities/:id/members', manage, validate({ body: z.object({ enrollmentIds: z.array(z.number().int()).max(5000) }) }), async (req, res) => {
   const group = await findInSchool(ActivityGroup, req.params.id, req);
+  await assertYearIdWritable(group.academicYearId);
   const ids = [...new Set(req.v.body.enrollmentIds)];
   const valid = await Enrollment.count({ where: { id: ids, academicYearId: group.academicYearId, schoolId: req.school.id } });
   if (valid !== ids.length) throw badRequest('VALIDATION', { fields: { enrollmentIds: 'INVALID' } });
@@ -194,6 +209,7 @@ router.put('/activities/:id/members', manage, validate({ body: z.object({ enroll
       { transaction },
     );
   });
+  await audit(req, 'activity.members', { entityType: 'activity', entityId: group.id, summary: `${group.name}: ${ids.length}` });
   res.json({ data: { memberCount: ids.length } });
 });
 

@@ -4,7 +4,7 @@ const { z } = require('zod');
 const validate = require('../../middlewares/validate');
 const { authenticate } = require('../../middlewares/auth');
 const upload = require('../../middlewares/upload');
-const { UserSchool } = require('../../db/models');
+const { UserSchool, sequelize } = require('../../db/models');
 const storage = require('../../utils/storage');
 const cache = require('../../utils/cache');
 const { forbidden } = require('../../utils/errors');
@@ -14,8 +14,9 @@ const svc = require('./auth.service');
 const LANGS = ['en', 'hi', 'mr', 'gu'];
 const password = z.string().min(8).max(100);
 
-const limiter = (name, limit) =>
+const limiter = (name, limit, options) =>
   rateLimit({
+    ...options,
     windowMs: 15 * 60000,
     limit: env.NODE_ENV === 'test' ? 10000 : limit,
     store: cache.rateLimitStore(name),
@@ -24,7 +25,8 @@ const limiter = (name, limit) =>
     legacyHeaders: false,
     handler: (req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment', requestId: req.id } }),
   });
-const loginLimiter = limiter('login', env.LOGIN_RATE_LIMIT);
+// Counts wrong logins only: forty teachers logging in behind the school's one IP address are not an attack.
+const loginLimiter = limiter('login', env.LOGIN_RATE_LIMIT, { skipSuccessfulRequests: true });
 const refreshLimiter = limiter('refresh', 120);
 
 router.post(
@@ -50,7 +52,7 @@ router.get('/me', authenticate, async (req, res) => res.json({ data: await svc.m
 router.patch(
   '/me',
   authenticate,
-  validate({ body: z.object({ name: z.string().min(1).max(100).optional(), preferredLanguage: z.enum(LANGS).optional() }) }),
+  validate({ body: z.object({ name: z.string().trim().min(1).max(100).optional(), preferredLanguage: z.enum(LANGS).optional() }) }),
   async (req, res) => {
     await req.user.update(req.v.body);
     res.json({ data: await svc.meDto(req.user.id) });
@@ -62,17 +64,17 @@ router.post('/me/password', authenticate, validate({ body: z.object({ currentPas
 );
 
 router.post('/me/photo', authenticate, upload.image(), async (req, res) => {
-  const key = await storage.saveImage(req.file.buffer, 'users', { thumb: true });
-  await storage.remove(req.user.photoKey);
-  await req.user.update({ photoKey: key });
+  await storage.replaceImage({ buffer: req.file.buffer, oldKey: req.user.photoKey, folder: 'users', thumb: true }, (photoKey) => req.user.update({ photoKey }));
   res.json({ data: await svc.meDto(req.user.id) });
 });
 
 router.put('/me/default-school', authenticate, validate({ body: z.object({ schoolId: z.number().int() }) }), async (req, res) => {
   const { schoolId } = req.v.body;
   if (!req.user.memberships.some((m) => m.schoolId === schoolId)) throw forbidden();
-  await UserSchool.update({ isDefault: false }, { where: { userId: req.user.id } });
-  await UserSchool.update({ isDefault: true }, { where: { userId: req.user.id, schoolId } });
+  await sequelize.transaction(async (transaction) => {
+    await UserSchool.update({ isDefault: false }, { where: { userId: req.user.id }, transaction });
+    await UserSchool.update({ isDefault: true }, { where: { userId: req.user.id, schoolId }, transaction });
+  });
   res.json({ data: await svc.meDto(req.user.id) });
 });
 

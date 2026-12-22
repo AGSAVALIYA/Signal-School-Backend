@@ -18,6 +18,9 @@ const COLUMNS = [
   'admission_date',
 ];
 const REQUIRED = ['name', 'class'];
+const MAX_ROWS = 2000;
+// Longest text per column: the same limits as when a child is added by hand.
+const MAX = { name: 150, guardian_name: 200, father_name: 200, mother_name: 200, address: 500, gr_number: 30 };
 const GENDER = { f: 'F', female: 'F', girl: 'F', m: 'M', male: 'M', boy: 'M', o: 'O', other: 'O' };
 
 const norm = (h) =>
@@ -30,7 +33,7 @@ const norm = (h) =>
 function cellText(v) {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if (typeof v === 'object') return String(v.text ?? v.result ?? v.richText?.map((r) => r.text).join('') ?? '');
+  if (typeof v === 'object') return cellText(v.result ?? v.richText?.map((r) => r.text).join('') ?? v.text);
   return String(v).trim();
 }
 
@@ -56,49 +59,59 @@ async function readSheet(file) {
   const isCsv = /csv|text\/plain/.test(file.mimetype) || /\.csv$/i.test(file.originalname);
   let ws;
   try {
-    ws = isCsv ? await wb.csv.read(Readable.from(file.buffer.toString('utf8').replace(/^\uFEFF/, ''))) : (await wb.xlsx.load(file.buffer), wb.worksheets[0]);
+    // `map` keeps every CSV cell as typed: by default ExcelJS guesses, turning 05-06-2018 into 6 May and register number 0012 into 12.
+    if (isCsv) ws = await wb.csv.read(Readable.from(file.buffer.toString('utf8').replace(/^\uFEFF/, '')), { map: (v) => v });
+    else {
+      await wb.xlsx.load(file.buffer);
+      [ws] = wb.worksheets;
+    }
   } catch {
     throw badRequest('FILE_TYPE'); // not really a spreadsheet (renamed file, damaged download)
   }
   if (!ws) throw badRequest('FILE_TYPE');
   const rows = [];
   let headers = null;
-  ws.eachRow({ includeEmpty: false }, (row) => {
+  ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const values = row.values.slice(1).map(cellText);
     if (!headers) {
       headers = values.map(norm);
       return;
     }
     if (values.every((v) => !v)) return;
-    rows.push(Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ''])));
+    rows.push({ ...Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ''])), rowNumber });
   });
+  if (rows.length > MAX_ROWS) throw badRequest('TOO_MANY_ROWS');
   return rows;
 }
 
-// Turns raw sheet rows into validated student payloads with per-row error codes.
-function validateRows(rawRows, sections, currentYear = new Date().getUTCFullYear()) {
+// Turns raw sheet rows into validated student payloads with per-row error codes. Everything the import itself would refuse
+// must be reported here: one bad row there stops the whole file.
+function validateRows(rawRows, sections, today = new Date().toISOString().slice(0, 10)) {
+  const currentYear = Number(today.slice(0, 4));
   const byName = new Map(sections.map((s) => [s.name.trim().toLowerCase(), s]));
   const seenGr = new Set();
   return rawRows.map((r, index) => {
     const errors = {};
     for (const key of REQUIRED) if (!r[key]) errors[key] = 'REQUIRED';
+    for (const [key, max] of Object.entries(MAX)) if ((r[key] || '').length > max) errors[key] = 'TOO_BIG';
     const section = r.class ? byName.get(r.class.trim().toLowerCase()) : null;
     if (r.class && !section) errors.class = 'UNKNOWN_CLASS';
     const gender = r.gender ? GENDER[r.gender.trim().toLowerCase()] : null;
     if (r.gender && !gender) errors.gender = 'INVALID';
     const dob = parseDate(r.date_of_birth);
     if (dob === undefined) errors.date_of_birth = 'INVALID_DATE';
+    else if (dob > today) errors.date_of_birth = 'DATE_IN_FUTURE';
     const admissionDate = parseDate(r.admission_date);
     if (admissionDate === undefined) errors.admission_date = 'INVALID_DATE';
     const age = r.approx_age ? Number(r.approx_age) : null;
-    if (r.approx_age && !(age > 0 && age < 30)) errors.approx_age = 'INVALID';
+    if (r.approx_age && !(Number.isInteger(age) && age > 0 && age < 30)) errors.approx_age = 'INVALID';
     const phone = r.guardian_phone ? r.guardian_phone.replace(/[^\d+]/g, '') : null;
     if (phone && !/^\+?\d{8,15}$/.test(phone)) errors.guardian_phone = 'INVALID';
     const gr = r.gr_number || null;
     if (gr && seenGr.has(gr)) errors.gr_number = 'DUPLICATE';
     if (gr) seenGr.add(gr);
     return {
-      row: index + 2,
+      row: r.rowNumber ?? index + 2,
       errors,
       data: {
         name: r.name,
@@ -140,4 +153,4 @@ async function template(sectionNames, labels = {}) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { readSheet, validateRows, template, COLUMNS, parseDate };
+module.exports = { readSheet, validateRows, template, COLUMNS, MAX_ROWS, parseDate };

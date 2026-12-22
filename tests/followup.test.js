@@ -31,6 +31,9 @@ describe('possible duplicates (#3)', () => {
 
 describe('absence streaks (#4)', () => {
   const t = today();
+  // Marks on a weekly off do not count, so without this the result would depend on the weekday the tests run.
+  beforeAll(() => A.school.update({ weeklyOffs: [] }));
+  afterAll(() => A.school.update({ weeklyOffs: [0] }));
   const mark = (student, date, status) =>
     m.Attendance.create({
       schoolId: A.school.id,

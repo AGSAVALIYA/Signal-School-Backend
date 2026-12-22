@@ -7,11 +7,12 @@ const { AcademicYear, ClassSection, sequelize } = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool } = require('../../utils/scope');
 const { conflict, badRequest } = require('../../utils/errors');
-const { ISO } = require('../../utils/dates');
+const { zDate: date } = require('../../utils/dates');
 const svc = require('./rollover.service');
 
 const manage = requirePerm('years.manage');
-const date = z.string().regex(ISO);
+// Why a child leaves when the year changes (the same list as everywhere else; the column accepts nothing else).
+const reason = z.enum(['migrated', 'dropped_out', 'transferred', 'tc_issued', 'other']).nullish();
 const yearBody = z
   .object({ name: z.string().trim().min(1).max(30), startDate: date, endDate: date })
   .refine((b) => b.startDate < b.endDate, { path: ['endDate'], message: 'END_BEFORE_START' });
@@ -125,7 +126,7 @@ const planSchema = z.object({
           enrollmentId: z.number().int(),
           action: z.enum(['promote', 'detain', 'leave', 'graduate']),
           targetKey: z.string().nullish(),
-          reason: z.string().nullish(),
+          reason,
         }),
       )
       .max(20000),
@@ -152,7 +153,7 @@ router.post(
             enrollmentId: z.number().int(),
             action: z.enum(['promote', 'detain', 'leave', 'graduate']),
             targetSectionId: z.number().int().nullish(),
-            reason: z.string().nullish(),
+            reason,
           }),
         )
         .min(1)

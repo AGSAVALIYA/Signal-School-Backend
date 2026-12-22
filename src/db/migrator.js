@@ -15,21 +15,21 @@ const read = (name, kind) => fs.readFileSync(path.join(dir, `${name}.${kind}.sql
 const quiet = process.env.NODE_ENV === 'test';
 const log = (event, name) => quiet || console.log({ event, name });
 
-async function applied() {
-  await sequelize.query('CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(255) PRIMARY KEY)');
-  const [rows] = await sequelize.query('SELECT name FROM schema_migrations ORDER BY name');
+async function applied(db = sequelize) {
+  await db.query('CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(255) PRIMARY KEY)');
+  const [rows] = await db.query('SELECT name FROM schema_migrations ORDER BY name');
   return rows.map((r) => r.name);
 }
 
 // Applies every migration not applied yet. Returns their names.
-async function up() {
-  const done = new Set(await applied());
+async function up(db = sequelize) {
+  const done = new Set(await applied(db));
   const pending = names().filter((n) => !done.has(n));
   for (const name of pending) {
     log('migrating', name);
-    await sequelize.transaction(async (transaction) => {
-      await sequelize.query(read(name, 'up'), { transaction });
-      await sequelize.query('INSERT INTO schema_migrations (name) VALUES (:name)', { replacements: { name }, transaction });
+    await db.transaction(async (transaction) => {
+      await db.query(read(name, 'up'), { transaction });
+      await db.query('INSERT INTO schema_migrations (name) VALUES (:name)', { replacements: { name }, transaction });
     });
     log('migrated', name);
   }

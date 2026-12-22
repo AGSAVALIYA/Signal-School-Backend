@@ -1,3 +1,5 @@
+const { normalizePhone } = require('../../utils/phone');
+
 module.exports = (sequelize, DT) => {
   const Organization = sequelize.define(
     'Organization',
@@ -46,7 +48,7 @@ module.exports = (sequelize, DT) => {
       phone: {
         type: DT.TEXT,
         set(v) {
-          this.setDataValue('phone', v ? String(v).replace(/[^\d+]/g, '') : null);
+          this.setDataValue('phone', normalizePhone(v));
         },
       },
       passwordHash: { type: DT.TEXT, allowNull: false },
@@ -84,6 +86,7 @@ module.exports = (sequelize, DT) => {
       tokenHash: { type: DT.TEXT, allowNull: false },
       expiresAt: { type: DT.DATE, allowNull: false },
       revokedAt: DT.DATE,
+      rotatedAt: DT.DATE,
     },
     { tableName: 'refresh_tokens' },
   );

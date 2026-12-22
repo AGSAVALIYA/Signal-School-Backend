@@ -8,7 +8,7 @@ const m = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { conflict, forbidden, badRequest } = require('../../utils/errors');
-const { ISO, todayIn } = require('../../utils/dates');
+const { zDate, todayIn } = require('../../utils/dates');
 
 async function loadTree(subjectId) {
   return m.Chapter.findAll({
@@ -102,7 +102,7 @@ async function topicContext(req, id) {
 router.post(
   '/syllabus/topics/:id/complete',
   requirePerm('syllabus.complete'),
-  validate({ body: z.object({ date: z.string().regex(ISO).optional(), teacherId: z.number().int().optional() }) }),
+  validate({ body: z.object({ date: zDate.optional(), teacherId: z.number().int().optional() }) }),
   async (req, res) => {
     const { topic, subject } = await topicContext(req, req.params.id);
     assertYearWritable(await m.AcademicYear.findByPk(subject.academicYearId));

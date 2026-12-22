@@ -9,14 +9,18 @@ const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable } = require('../../utils/scope');
 const { badRequest } = require('../../utils/errors');
 const { PRESENT } = require('../attendance/attendance.service');
+const { IN_CLASS, countedDay } = require('../../utils/enrollment');
+
+// Postgres returns NUMERIC as text ("42.50"); screens and calculations need a number.
+const num = (v) => (v === null || v === undefined ? null : Number(v));
 
 const TERM = z.enum(['S1', 'S2', 'ANNUAL']);
 
-// Grid of all active students of a subject's class for one term.
+// Grid of all children of a subject's class for one term.
 router.get('/marks', validate({ query: z.object({ subjectId: z.coerce.number().int(), term: TERM }).passthrough() }), async (req, res) => {
   const subject = await findInSchool(m.Subject, req.v.query.subjectId, req);
   const enrollments = await m.Enrollment.findAll({
-    where: { classSectionId: subject.classSectionId, status: 'active' },
+    where: { classSectionId: subject.classSectionId, ...IN_CLASS },
     include: [{ model: m.Student, attributes: ['id', 'name', 'grNumber'] }],
     order: [
       ['rollNumber', 'ASC NULLS LAST'],
@@ -37,8 +41,8 @@ router.get('/marks', validate({ query: z.object({ subjectId: z.coerce.number().i
           name: e.Student.name,
           rollNumber: e.rollNumber,
           grade: r?.grade ?? '',
-          marks: r?.marks ?? null,
-          maxMarks: r?.maxMarks ?? null,
+          marks: num(r?.marks),
+          maxMarks: num(r?.maxMarks),
           remarks: r?.remarks ?? '',
         };
       }),
@@ -73,17 +77,27 @@ router.put(
     const subject = await findInSchool(m.Subject, subjectId, req);
     assertYearWritable(await m.AcademicYear.findByPk(subject.academicYearId));
     await assertSectionWrite(req, subject.classSectionId, subject.id);
-    const ids = entries.map((e) => e.enrollmentId);
-    if ((await m.Enrollment.count({ where: { id: ids, classSectionId: subject.classSectionId } })) !== new Set(ids).size) throw badRequest('VALIDATION');
-    await m.sequelize.transaction((transaction) =>
-      Promise.all(
-        entries.map((e) =>
-          m.ReportEntry.upsert(
-            { ...e, subjectId, term, schoolId: req.school.id, academicYearId: subject.academicYearId, enteredBy: req.user.id },
-            { transaction, conflictFields: ['enrollment_id', 'subject_id', 'term'] },
-          ),
-        ),
-      ),
+    const byChild = new Map(entries.map((e) => [e.enrollmentId, e])); // one row per child; the last one wins
+    if ((await m.Enrollment.count({ where: { id: [...byChild.keys()], classSectionId: subject.classSectionId } })) !== byChild.size)
+      throw badRequest('VALIDATION');
+    // One statement for the whole class. A field that was not sent keeps its saved value.
+    const saved = await m.ReportEntry.findAll({ where: { subjectId, term, enrollmentId: [...byChild.keys()] }, raw: true });
+    const before = new Map(saved.map(({ enrollmentId, grade, marks, maxMarks, remarks }) => [enrollmentId, { grade, marks, maxMarks, remarks }]));
+    await m.ReportEntry.bulkCreate(
+      [...byChild.values()].map((e) => ({
+        ...(before.get(e.enrollmentId) ?? { grade: null, marks: null, maxMarks: null, remarks: null }),
+        ...e,
+        subjectId,
+        term,
+        schoolId: req.school.id,
+        academicYearId: subject.academicYearId,
+        enteredBy: req.user.id,
+      })),
+      {
+        updateOnDuplicate: ['grade', 'marks', 'maxMarks', 'remarks', 'enteredBy', 'updatedAt'],
+        conflictAttributes: ['enrollmentId', 'subjectId', 'term'],
+        returning: false,
+      },
     );
     await audit(req, 'marks.save', { entityType: 'subject', entityId: subject.id, summary: `${subject.name} ${term}: ${entries.length}` });
     res.json({ data: { saved: entries.length } });
@@ -96,15 +110,16 @@ router.get('/report-cards/:studentId', yearScope(), validate({ query: z.object({
   const enrollment = await m.Enrollment.findOne({ where: { studentId: student.id, academicYearId: req.year.id }, include: [m.ClassSection] });
   if (!enrollment) throw badRequest('VALIDATION');
   const subjects = await m.sequelize.query(
-    `SELECT sb.name AS subject, r.grade, r.marks, r.max_marks AS "maxMarks", r.remarks
+    `SELECT sb.name AS subject, r.grade, r.marks::float AS marks, r.max_marks::float AS "maxMarks", r.remarks
      FROM subjects sb LEFT JOIN report_entries r ON r.subject_id = sb.id AND r.enrollment_id = :e AND r.term = :t
      WHERE sb.class_section_id = :c ORDER BY sb.sort_order, sb.name`,
     { replacements: { e: enrollment.id, t: req.v.query.term, c: enrollment.classSectionId }, type: QueryTypes.SELECT },
   );
   // Counted in SQL (index on enrollment_id) instead of loading a year of rows.
   const [att] = await m.sequelize.query(
-    `SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN (:present))::int AS present FROM attendance WHERE enrollment_id = :e`,
-    { replacements: { e: enrollment.id, present: PRESENT }, type: QueryTypes.SELECT },
+    `SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN (:present))::int AS present FROM attendance a
+     WHERE a.enrollment_id = :e AND ${countedDay('a')}`,
+    { replacements: { e: enrollment.id, present: PRESENT, s: req.school.id }, type: QueryTypes.SELECT },
   );
   const { present } = att;
   res.json({

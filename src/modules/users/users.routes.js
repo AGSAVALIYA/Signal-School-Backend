@@ -8,9 +8,10 @@ const { User, UserSchool, TeacherAssignment, ClassSection, Subject, AuditLog, se
 const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
-const { findInSchool, assertYearWritable } = require('../../utils/scope');
+const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
 const { badRequest, forbidden, notFound } = require('../../utils/errors');
-const { page } = require('../../utils/http');
+const { page, likeSafe } = require('../../utils/http');
+const { phoneVariants } = require('../../utils/phone');
 
 const ROLE = z.enum(['owner', 'admin', 'clerk', 'teacher']);
 const contact = {
@@ -25,6 +26,11 @@ const contact = {
 // Admins may manage clerks/teachers/admins; only owners may grant owner.
 const assertCanGrant = (req, role) => {
   if (role === 'owner' && req.role !== 'owner') throw forbidden();
+};
+
+// An owner of any school of the trust can be changed only by an owner: a login or password change is a way into their account.
+const assertMayManage = async (req, user) => {
+  if (req.role !== 'owner' && (await UserSchool.count({ where: { userId: user.id, role: 'owner' } }))) throw forbidden();
 };
 
 async function userDto(user, schoolId) {
@@ -54,20 +60,41 @@ async function memberOrThrow(req, id) {
 
 router.get(
   '/users',
-  validate({ query: z.object({ role: ROLE.optional(), status: z.enum(['active', 'inactive']).optional(), q: z.string().trim().max(100).optional() }) }),
+  validate({
+    query: z.object({
+      role: ROLE.optional(),
+      status: z.enum(['active', 'inactive']).optional(),
+      q: z.string().trim().max(100).optional(),
+      page: z.coerce.number().optional(),
+      pageSize: z.coerce.number().optional(),
+    }),
+  }),
   async (req, res) => {
     const { role, status, q } = req.v.query;
-    const users = await User.findAll({
-      where: { ...(status ? { status } : {}), ...(q ? { name: { [Op.iLike]: `%${q}%` } } : {}) },
+    // The office searches by phone or email too; teachers do not see those, so they cannot search them either.
+    const fields = can(req.role, 'users.manage') ? ['name', 'email', 'phone'] : ['name'];
+    const paged = req.v.query.page || req.v.query.pageSize ? page(req.v.query) : null; // pickers need everybody
+    const { rows: users, count } = await User.findAndCountAll({
+      where: { ...(status ? { status } : {}), ...(q ? { [Op.or]: fields.map((f) => ({ [f]: { [Op.iLike]: `%${likeSafe(q)}%` } })) } : {}) },
       include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id, ...(role ? { role } : {}) } }],
-      order: [['name', 'ASC']],
+      order: [
+        ['name', 'ASC'],
+        ['id', 'ASC'],
+      ],
+      distinct: true,
+      ...(paged && { limit: paged.limit, offset: paged.offset }),
     });
+    const meta = { total: count };
     // Teachers only need colleagues' names; contact details and login data stay with the office.
     if (!can(req.role, 'users.manage'))
-      return res.json({ data: users.map((u) => ({ id: u.id, name: u.name, role: u.memberships[0]?.role, status: u.status })) });
-    res.json({ data: await Promise.all(users.map((u) => userDto(u, req.school.id))) });
+      return res.json({ data: users.map((u) => ({ id: u.id, name: u.name, role: u.memberships[0]?.role, status: u.status })), meta });
+    res.json({ data: await Promise.all(users.map((u) => userDto(u, req.school.id))), meta });
   },
 );
+
+router.get('/users/:id', requirePerm('users.manage'), async (req, res) => {
+  res.json({ data: await userDto(await memberOrThrow(req, req.params.id), req.school.id) });
+});
 
 // Creates a user, or links an existing user of the same organization (e.g. a teacher working in two schools).
 router.post(
@@ -78,7 +105,7 @@ router.post(
     const { name, role, email, phone } = req.v.body;
     assertCanGrant(req, role);
     const result = await sequelize.transaction(async (transaction) => {
-      const or = [email && { email: email.toLowerCase() }, phone && { phone: phone.replace(/[^\d+]/g, '') }].filter(Boolean);
+      const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
       let user = await User.findOne({ where: { [Op.or]: or }, transaction });
       let password = null;
       if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', { fields: { email: 'DUPLICATE' } });
@@ -106,12 +133,19 @@ router.patch(
   async (req, res) => {
     const user = await memberOrThrow(req, req.params.id);
     const { role, ...fields } = req.v.body;
-    if (role) {
+    const membership = user.memberships[0];
+    await assertMayManage(req, user);
+    if (role && role !== membership.role) {
       assertCanGrant(req, role);
-      if (user.memberships[0].role === 'owner' && req.role !== 'owner') throw forbidden();
-      await user.memberships[0].update({ role });
+      // Nobody changes their own role, so a school can never lose its last owner by accident.
+      if (user.id === req.user.id) throw forbidden();
     }
-    await user.update(fields);
+    user.set(fields);
+    if (!user.email && !user.phone) throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
+    await sequelize.transaction(async (transaction) => {
+      if (role) await membership.update({ role }, { transaction });
+      await user.save({ transaction });
+    });
     await audit(req, 'user.update', { entityType: 'user', entityId: user.id, after: req.v.body });
     res.json({ data: await userDto(await memberOrThrow(req, user.id), req.school.id) });
   },
@@ -119,7 +153,7 @@ router.patch(
 
 router.post('/users/:id/reset-password', requirePerm('users.manage'), async (req, res) => {
   const user = await memberOrThrow(req, req.params.id);
-  if (user.memberships[0].role === 'owner' && req.role !== 'owner') throw forbidden();
+  await assertMayManage(req, user);
   const password = auth.tempPassword();
   await user.update({ passwordHash: await auth.hashPassword(password), mustChangePassword: true, failedLoginCount: 0, lockedUntil: null });
   await auth.revokeAll(user);
@@ -133,7 +167,8 @@ for (const [action, status] of [
 ]) {
   router.post(`/users/:id/${action}`, requirePerm('users.manage'), async (req, res) => {
     const user = await memberOrThrow(req, req.params.id);
-    if (user.id === req.user.id || (user.memberships[0].role === 'owner' && req.role !== 'owner')) throw forbidden();
+    if (user.id === req.user.id) throw forbidden();
+    await assertMayManage(req, user);
     await user.update({ status });
     if (status === 'inactive') await auth.revokeAll(user);
     await audit(req, `user.${action}`, { entityType: 'user', entityId: user.id, summary: user.name });
@@ -146,7 +181,10 @@ router.get('/users/:id/activity', requirePerm('audit.view'), async (req, res) =>
   const { limit, offset } = page(req.query);
   const { rows, count } = await AuditLog.findAndCountAll({
     where: { userId: req.params.id, schoolId: req.school.id },
-    order: [['createdAt', 'DESC']],
+    order: [
+      ['createdAt', 'DESC'],
+      ['id', 'DESC'],
+    ],
     limit,
     offset,
   });
@@ -190,18 +228,18 @@ router.post(
     const year = await section.getAcademicYear();
     assertYearWritable(year);
     await memberOrThrow(req, userId);
+    if (role === 'subject_teacher' && !subjectId) throw badRequest('VALIDATION', { fields: { subjectId: 'REQUIRED' } });
     if (subjectId) {
       const subject = await findInSchool(Subject, subjectId, req);
       if (subject.classSectionId !== section.id) throw badRequest('VALIDATION', { fields: { subjectId: 'INVALID' } });
     }
-    if (role === 'class_teacher') await TeacherAssignment.destroy({ where: { classSectionId, role: 'class_teacher' } });
-    const row = await TeacherAssignment.create({
-      schoolId: req.school.id,
-      academicYearId: year.id,
-      userId,
-      classSectionId,
-      subjectId: role === 'class_teacher' ? null : subjectId,
-      role,
+    // One class teacher per class: the new one replaces the old one, or nothing changes.
+    const row = await sequelize.transaction(async (transaction) => {
+      if (role === 'class_teacher') await TeacherAssignment.destroy({ where: { classSectionId, role }, transaction });
+      return TeacherAssignment.create(
+        { schoolId: req.school.id, academicYearId: year.id, userId, classSectionId, subjectId: role === 'class_teacher' ? null : subjectId, role },
+        { transaction },
+      );
     });
     await audit(req, 'assignment.create', { entityType: 'assignment', entityId: row.id, after: req.v.body });
     res.status(201).json({ data: row });
@@ -210,6 +248,7 @@ router.post(
 
 router.delete('/assignments/:id', requirePerm('users.manage'), async (req, res) => {
   const row = await findInSchool(TeacherAssignment, req.params.id, req);
+  await assertYearIdWritable(row.academicYearId);
   await row.destroy();
   await audit(req, 'assignment.delete', { entityType: 'assignment', entityId: row.id, before: row.toJSON() });
   res.status(204).end();

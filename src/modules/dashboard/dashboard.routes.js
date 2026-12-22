@@ -10,6 +10,7 @@ const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
 const { page } = require('../../utils/http');
 const { isStaff } = require('../../utils/scope');
+const { inClass, countedDay } = require('../../utils/enrollment');
 
 const AUDIT_AREAS = [
   'attendance',
@@ -25,6 +26,7 @@ const AUDIT_AREAS = [
   'organization',
   'section',
   'subject',
+  'activity',
   'grade',
   'holiday',
 ];
@@ -38,7 +40,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
   const date = todayIn(req.school.timezone);
   const [[counts], trend, atRisk, syllabus, birthdays, consecutiveAbsences] = await Promise.all([
     q(
-      `SELECT (SELECT count(*) FROM enrollments WHERE academic_year_id = :y AND status = 'active')::int AS students,
+      `SELECT (SELECT count(*) FROM enrollments e WHERE e.academic_year_id = :y AND ${inClass('e')})::int AS students,
               (SELECT count(*) FROM user_schools us JOIN users u ON u.id = us.user_id AND u.status = 'active' WHERE us.school_id = :s AND us.role = 'teacher')::int AS teachers,
               (SELECT count(*) FROM class_sections WHERE academic_year_id = :y)::int AS sections,
               (SELECT count(*) FROM subjects WHERE academic_year_id = :y)::int AS subjects,
@@ -56,11 +58,11 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
       // Counted per child from the covering index first (no table reads), then joined to names.
       `WITH counts AS (
          SELECT student_id, class_section_id, count(*) FILTER (WHERE status IN ('P','LATE')) AS present, count(*) AS marked
-         FROM attendance WHERE school_id = :s AND academic_year_id = :y AND date > :from GROUP BY 1, 2
+         FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date > :from AND ${countedDay('a')} GROUP BY 1, 2
        )
        SELECT st.id, st.name, cs.name AS "sectionName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
               st.photo_key AS "photoKey", round(100.0 * c.present / c.marked)::int AS percent, c.marked::int AS marked
-       FROM counts c JOIN students st ON st.id = c.student_id AND st.status = 'active' JOIN class_sections cs ON cs.id = c.class_section_id
+       FROM counts c JOIN students st ON st.id = c.student_id AND st.status <> 'left' JOIN class_sections cs ON cs.id = c.class_section_id
        WHERE c.marked >= 5 AND 100.0 * c.present / c.marked < 75
        ORDER BY percent ASC, st.name LIMIT 50`,
       { s, y, from: addDays(date, -30) },
@@ -74,7 +76,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
     ),
     q(
       `SELECT st.id, st.name, cs.name AS "sectionName" FROM students st
-       JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND e.status = 'active' JOIN class_sections cs ON cs.id = e.class_section_id
+       JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND ${inClass('e')} JOIN class_sections cs ON cs.id = e.class_section_id
        WHERE st.school_id = :s AND st.dob IS NOT NULL AND to_char(st.dob, 'MM-DD') = :md ORDER BY st.name`,
       { s, y, md: date.slice(5) },
     ),
@@ -97,8 +99,8 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
        )
        SELECT st.id, st.name, cs.name AS "sectionName", k.days, k.since, st.photo_key AS "photoKey",
               st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage"
-       FROM streaks k JOIN students st ON st.id = k.student_id AND st.status = 'active'
-       JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND e.status = 'active'
+       FROM streaks k JOIN students st ON st.id = k.student_id
+       JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND ${inClass('e')}
        JOIN class_sections cs ON cs.id = e.class_section_id
        ORDER BY k.days DESC, st.name LIMIT 50`,
       { s, y, date, from: addDays(date, -60), recent: addDays(date, -7), min: 3 },
@@ -134,7 +136,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   const sections = await q(
     `SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher",
             s.present_count + s.late_count AS present, s.absent_count AS absent, s.submitted_at AS "submittedAt",
-            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND e.status = 'active')::int AS strength
+            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.user_id = :u
      LEFT JOIN attendance_sessions s ON s.class_section_id = cs.id AND s.date = :date
@@ -186,7 +188,10 @@ router.get(
     const { rows, count } = await m.AuditLog.findAndCountAll({
       where,
       include: [{ model: m.User, attributes: ['id', 'name'] }],
-      order: [['createdAt', 'DESC']],
+      order: [
+        ['createdAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
       limit,
       offset,
     });

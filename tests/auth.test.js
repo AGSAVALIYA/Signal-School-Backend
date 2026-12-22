@@ -22,10 +22,12 @@ test('wrong password is 401 and account locks after 10 failures', async () => {
   expect((await login('teacher.a@t.test')).status).toBe(429);
 });
 
-test('refresh token rotates and cannot be reused', async () => {
+test('refresh token rotates and cannot be reused later', async () => {
   const { refreshToken } = (await login('teacher.a@t.test')).body.data;
   const first = await api().post('/api/v1/auth/refresh').send({ refreshToken });
   expect(first.status).toBe(200);
+  expect(first.body.data.refreshToken).not.toBe(refreshToken);
+  await m.RefreshToken.update({ revokedAt: new Date(Date.now() - 61000) }, { where: { rotatedAt: { [require('sequelize').Op.ne]: null } } });
   expect((await api().post('/api/v1/auth/refresh').send({ refreshToken })).status).toBe(401);
 });
 

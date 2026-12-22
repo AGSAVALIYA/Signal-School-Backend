@@ -25,11 +25,29 @@ test('a reused refresh token (after the grace period) ends every session of that
   expect((await api().get('/api/v1/me').set('Authorization', `Bearer ${next.accessToken}`)).status).toBe(401);
 });
 
-test('a second refresh inside the grace period fails without logging the user out', async () => {
+test('a repeated refresh inside the grace period (lost answer, two tabs) works, and both sessions stay valid', async () => {
   const { refreshToken } = (await login('teacher.a@t.test')).body.data;
-  const next = (await api().post('/api/v1/auth/refresh').send({ refreshToken })).body.data;
-  expect((await api().post('/api/v1/auth/refresh').send({ refreshToken })).status).toBe(401);
-  expect((await api().post('/api/v1/auth/refresh').send({ refreshToken: next.refreshToken })).status).toBe(200);
+  const refresh = (token) => api().post('/api/v1/auth/refresh').send({ refreshToken: token });
+  const [one, two] = await Promise.all([refresh(refreshToken), refresh(refreshToken)]);
+  const three = await refresh(refreshToken);
+  for (const r of [one, two, three]) expect(r.status).toBe(200);
+  for (const r of [one, two, three]) expect((await refresh(r.body.data.refreshToken)).status).toBe(200);
+});
+
+test('after a logout or password change the old tokens get no second chance', async () => {
+  const refresh = (token) => api().post('/api/v1/auth/refresh').send({ refreshToken: token });
+  const first = (await login('teacher.a@t.test')).body.data.refreshToken;
+  await api().post('/api/v1/auth/logout').send({ refreshToken: first }).expect(204);
+  expect((await refresh(first)).status).toBe(401);
+
+  const old = (await login('teacher.a@t.test')).body.data.refreshToken;
+  const session = (await refresh(old)).body.data;
+  await api()
+    .post('/api/v1/me/password')
+    .set('Authorization', `Bearer ${session.accessToken}`)
+    .send({ currentPassword: 'password123', newPassword: 'password456' })
+    .expect(200);
+  for (const token of [old, session.refreshToken]) expect((await refresh(token)).status).toBe(401);
 });
 
 test('tokens signed with another algorithm or secret are rejected', async () => {

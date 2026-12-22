@@ -15,7 +15,7 @@
     "db:seed:qa": "node scripts/seed.js --qa",
     "create-owner": "node scripts/create-owner.js",
     "migrate-legacy": "node scripts/migrate-legacy.js",
-    "test": "jest --runInBand",
+    "test": "jest",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.js\" \"scripts/**/*.js\" \"tests/*.js\" eslint.config.js",
     "format:check": "prettier --check \"src/**/*.js\" \"scripts/**/*.js\" \"tests/*.js\" eslint.config.js",
@@ -30,7 +30,7 @@
     "setupFiles": [
       "./tests/env.js"
     ],
-    "maxWorkers": 1,
+    "maxWorkers": 4,
     "roots": [
       "<rootDir>/tests"
     ]
@@ -71,6 +71,28 @@
     "uuid": "^11.1.1",
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "^4.1.1"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5"
+    },
+    "eslint": {
+      "minimatch": "^11.0.21"
+    },
+    "@jest/reporters": {
+      "glob": "^15.0.9",
+      "minimatch": "^11.0.21"
+    },
+    "jest-config": {
+      "glob": "^15.0.9",
+      "minimatch": "^11.0.21"
+    },
+    "jest-runtime": {
+      "glob": "^15.0.9",
+      "minimatch": "^11.0.21"
+    },
+    "test-exclude": {
+      "glob": "^15.0.9",
+      "minimatch": "^11.0.21"
     }
   }
 }

@@ -5,13 +5,14 @@ const { todayIn, addDays, daysInMonth, weekday } = require('../../utils/dates');
 const { isStaff, assertYearWritable } = require('../../utils/scope');
 const { can } = require('../../config/permissions');
 const storage = require('../../utils/storage');
+const { IN_CLASS, inClass } = require('../../utils/enrollment');
 
 const PRESENT = ['P', 'LATE'];
 
-// Students who belong to the section on a given date (joined on/before, not exited before).
+// Children who belong to the class on a given date (joined on/before it, not left before it).
 const activeOn = (classSectionId, date) => ({
   classSectionId,
-  [Op.and]: [{ [Op.or]: [{ enrolledOn: null }, { enrolledOn: { [Op.lte]: date } }] }, { [Op.or]: [{ status: 'active' }, { exitedOn: { [Op.gt]: date } }] }],
+  [Op.and]: [{ [Op.or]: [{ enrolledOn: null }, { enrolledOn: { [Op.lte]: date } }] }, { [Op.or]: [IN_CLASS, { exitedOn: { [Op.gt]: date } }] }],
 });
 
 // Why a date cannot be edited by this user, or null if it can.
@@ -72,7 +73,7 @@ async function getSheet(req, section, date) {
 }
 
 // Saves the whole class in one transaction. Idempotent; a stale offline save never overwrites a newer one.
-async function saveSheet(req, section, date, rows, clientMarkedAt) {
+async function saveSheet(req, section, date, input, clientMarkedAt) {
   const year = await section.getAcademicYear();
   const reason = lockReason(req, year, date);
   if (reason) throw new AppError(reason === 'DATE_IN_FUTURE' || reason === 'DATE_OUTSIDE_YEAR' ? 400 : 423, reason);
@@ -80,7 +81,12 @@ async function saveSheet(req, section, date, rows, clientMarkedAt) {
 
   const enrollments = await m.Enrollment.findAll({ where: activeOn(section.id, date), attributes: ['id', 'studentId'] });
   const byStudent = new Map(enrollments.map((e) => [e.studentId, e.id]));
-  if (rows.some((r) => !byStudent.has(r.studentId))) throw badRequest('VALIDATION', { fields: { rows: 'UNKNOWN_STUDENT' } });
+  const marks = new Map(input.map((r) => [r.studentId, r])); // the last mark of a child listed twice wins
+  // A sheet marked offline may arrive after a child left or moved to another class: that mark is dropped, the rest saved.
+  const gone = [...marks.keys()].filter((id) => !byStudent.has(id));
+  if (gone.length && (await m.Student.count({ where: { id: gone, schoolId: req.school.id } })) !== gone.length)
+    throw badRequest('VALIDATION', { fields: { rows: 'UNKNOWN_STUDENT' } });
+  const rows = [...marks.values()].filter((r) => byStudent.has(r.studentId));
 
   const markedAt = clientMarkedAt && new Date(clientMarkedAt) < new Date() ? new Date(clientMarkedAt) : new Date();
   await m.sequelize.transaction(async (transaction) => {
@@ -121,6 +127,7 @@ async function saveSheet(req, section, date, rows, clientMarkedAt) {
       { transaction, conflictFields: ['class_section_id', 'date'] },
     );
   });
+  return rows;
 }
 
 // Monthly register: students × days with totals; holidays and weekly offs are excluded from percentages.
@@ -145,10 +152,10 @@ async function register(req, section, month) {
       attributes: ['studentId', 'date', 'status'],
       raw: true,
     }),
-    m.Holiday.findAll({ where: { schoolId: req.school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name'], raw: true }),
+    m.Holiday.findAll({ where: { schoolId: req.school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name', 'type'], raw: true }),
   ]);
-  const holidayMap = Object.fromEntries(holidays.map((h) => [h.date, h.name]));
-  const off = (d) => holidayMap[d] !== undefined || req.school.weeklyOffs.includes(weekday(d));
+  const holidayMap = Object.fromEntries(holidays.map((h) => [h.date, h]));
+  const off = (d) => holidayMap[d]?.type === 'holiday' || req.school.weeklyOffs.includes(weekday(d));
   const cell = {};
   marks.forEach((a) => {
     cell[`${a.studentId}|${a.date}`] = a.status;
@@ -156,7 +163,7 @@ async function register(req, section, month) {
 
   const students = enrollments.map((e) => {
     const statuses = Object.fromEntries(days.map((d) => [d, cell[`${e.studentId}|${d}`] ?? null]));
-    const vals = Object.values(statuses).filter(Boolean);
+    const vals = days.filter((d) => !off(d) && statuses[d]).map((d) => statuses[d]);
     const present = vals.filter((s) => PRESENT.includes(s)).length;
     const absent = vals.filter((s) => s === 'A').length;
     const leave = vals.filter((s) => s === 'L').length;
@@ -173,7 +180,7 @@ async function register(req, section, month) {
   return {
     section: { id: section.id, name: section.name },
     month,
-    days: days.map((d) => ({ date: d, off: off(d), holiday: holidayMap[d] ?? null })),
+    days: days.map((d) => ({ date: d, off: off(d), holiday: holidayMap[d]?.name ?? null })),
     students,
     dayTotals,
   };
@@ -184,7 +191,7 @@ async function today(req, yearId) {
   const date = todayIn(req.school.timezone);
   const sections = await m.sequelize.query(
     `SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
-            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND e.status = 'active')::int AS strength
+            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN attendance_sessions s ON s.class_section_id = cs.id AND s.date = :date
      WHERE cs.academic_year_id = :y ORDER BY g.sort_order, cs.sort_order, cs.name`,

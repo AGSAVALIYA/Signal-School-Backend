@@ -38,6 +38,7 @@ afterAll(close);
 // Fill route params with school A's ids.
 function fill(path) {
   const byPrefix = [
+    ['/schools', A.school.id],
     ['/academic-years', A.year.id],
     ['/students', A.students[0].student.id],
     ['/report-cards', A.students[0].student.id],

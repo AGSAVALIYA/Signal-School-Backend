@@ -1,4 +1,4 @@
-const { TeacherAssignment } = require('../db/models');
+const { TeacherAssignment, AcademicYear } = require('../db/models');
 const { STAFF } = require('../config/permissions');
 const { notFound, forbidden, AppError } = require('./errors');
 
@@ -26,4 +26,7 @@ function assertYearWritable(year) {
   if (year.status === 'closed' && !unlocked) throw new AppError(423, 'YEAR_CLOSED');
 }
 
-module.exports = { findInSchool, isStaff, assertSectionWrite, assertYearWritable };
+// Same check for a record that only knows its year's id (subject, activity, assignment, …).
+const assertYearIdWritable = async (yearId) => assertYearWritable(await AcademicYear.findByPk(yearId));
+
+module.exports = { findInSchool, isStaff, assertSectionWrite, assertYearWritable, assertYearIdWritable };

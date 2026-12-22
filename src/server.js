@@ -11,7 +11,13 @@ if (cluster.isPrimary && processes > 1) {
   let stopping = false;
   let quickExits = 0;
   const started = new Map();
-  const fork = () => started.set(cluster.fork().id, Date.now());
+  // Housekeeping runs in one process; when that one is replaced, its successor takes it over.
+  let housekeeper = null;
+  const fork = () => {
+    const worker = cluster.fork({ HOUSEKEEPING: housekeeper === null ? '1' : '' });
+    housekeeper ??= worker.id;
+    started.set(worker.id, Date.now());
+  };
   logger.info(`starting ${processes} API processes`);
   for (let i = 0; i < processes; i += 1) fork();
   cluster.on('exit', (worker, code, signal) => {
@@ -22,6 +28,8 @@ if (cluster.isPrimary && processes > 1) {
       process.exit(1);
     }
     logger.error({ code, signal }, 'API process exited; starting another');
+    started.delete(worker.id);
+    if (worker.id === housekeeper) housekeeper = null;
     fork();
   });
   const stop = () => {
@@ -37,8 +45,7 @@ if (cluster.isPrimary && processes > 1) {
   const { startJobs } = require('./jobs');
 
   const server = createApp().listen(env.PORT, () => logger.info(`API listening on ${env.PORT}`));
-  // Housekeeping runs in one process only.
-  if (!cluster.worker || cluster.worker.id === 1) startJobs();
+  if (!cluster.worker || process.env.HOUSEKEEPING) startJobs();
 
   process.on('unhandledRejection', (err) => logger.error({ err }, 'unhandled rejection'));
 

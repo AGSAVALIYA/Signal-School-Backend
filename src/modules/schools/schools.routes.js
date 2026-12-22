@@ -7,7 +7,8 @@ const upload = require('../../middlewares/upload');
 const { Organization, School, UserSchool, sequelize } = require('../../db/models');
 const storage = require('../../utils/storage');
 const audit = require('../../utils/audit');
-const { notFound } = require('../../utils/errors');
+const { notFound, conflict } = require('../../utils/errors');
+const { inClass } = require('../../utils/enrollment');
 const { todayIn } = require('../../utils/dates');
 const THEMES = require('./themes');
 
@@ -48,7 +49,7 @@ router.get('/organization/summary', requirePerm('org.manage'), async (req, res) 
   const rows = await sequelize.query(
     `SELECT s.id, s.name, s.status,
        (SELECT count(*) FROM enrollments e JOIN academic_years y ON y.id = e.academic_year_id AND y.status = 'active'
-          WHERE e.school_id = s.id AND e.status = 'active')::int AS students,
+          WHERE e.school_id = s.id AND ${inClass('e')})::int AS students,
        (SELECT count(*) FROM user_schools us JOIN users u ON u.id = us.user_id AND u.status = 'active'
           WHERE us.school_id = s.id AND us.role = 'teacher')::int AS teachers,
        (SELECT round(100.0 * sum(present_count + late_count) / nullif(sum(present_count + late_count + absent_count + leave_count), 0))
@@ -92,6 +93,9 @@ router.patch(
   validate({ body: schoolFields.extend({ status: z.enum(['active', 'archived']).optional() }) }),
   async (req, res) => {
     if (req.v.body.status && req.role !== 'owner') delete req.v.body.status;
+    // Nobody can work in (or restore) an archived school, so one always stays open.
+    if (req.v.body.status === 'archived' && (await School.count({ where: { organizationId: req.school.organizationId, status: 'active' } })) < 2)
+      throw conflict('LAST_SCHOOL');
     const before = req.school.toJSON();
     await req.school.update(req.v.body);
     await audit(req, 'school.update', { entityType: 'school', entityId: req.school.id, before, after: req.v.body });
@@ -100,10 +104,20 @@ router.patch(
 );
 
 router.post('/school/logo', requirePerm('school.manage'), upload.image('logo'), async (req, res) => {
-  const key = await storage.saveImage(req.file.buffer, `schools/${req.school.id}`);
-  await storage.remove(req.school.logoKey);
-  await req.school.update({ logoKey: key });
+  await storage.replaceImage({ buffer: req.file.buffer, oldKey: req.school.logoKey, folder: `schools/${req.school.id}` }, (logoKey) =>
+    req.school.update({ logoKey }),
+  );
+  await audit(req, 'school.update', { entityType: 'school', entityId: req.school.id, summary: 'logo' });
   res.json({ data: await schoolDto(req.school) });
+});
+
+// Opens an archived school again (from any other school of the trust).
+router.post('/schools/:id/restore', requirePerm('org.manage'), async (req, res) => {
+  const school = await School.findOne({ where: { id: req.params.id, organizationId: req.school.organizationId } });
+  if (!school) throw notFound();
+  await school.update({ status: 'active' });
+  await audit(req, 'school.restore', { entityType: 'school', entityId: school.id, summary: school.name });
+  res.json({ data: await schoolDto(school) });
 });
 
 router.get('/schools', async (req, res) => {

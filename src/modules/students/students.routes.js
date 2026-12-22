@@ -12,12 +12,13 @@ const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest, conflict } = require('../../utils/errors');
-const { page } = require('../../utils/http');
-const { ISO, todayIn } = require('../../utils/dates');
+const { page, likeSafe, safeName, sheetName } = require('../../utils/http');
+const { inClass } = require('../../utils/enrollment');
+const { zDate, zMonth, todayIn } = require('../../utils/dates');
 
 const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
 const str = (max = 200) => opt(z.string().trim().max(max));
-const date = opt(z.string().regex(ISO));
+const date = opt(zDate);
 
 const profile = {
   name: z.string().trim().min(1).max(150),
@@ -66,6 +67,10 @@ const enrollmentInclude = (yearId) => ({
   include: [{ model: m.ClassSection, attributes: ['id', 'name'] }],
 });
 
+const assertBorn = (req, dob) => {
+  if (dob && dob > todayIn(req.school.timezone)) throw badRequest('VALIDATION', { fields: { dob: 'DATE_IN_FUTURE' } });
+};
+
 // The office (clerk) keeps every child's record; teachers only those in their own classes.
 const assertStudentWrite = (req, sectionId) => (req.role === 'clerk' ? undefined : assertSectionWrite(req, sectionId));
 
@@ -77,7 +82,6 @@ async function loadStudent(req, id) {
 // ---- List ----
 // Lean rows for list screens: raw SQL (no model building) and a thumbnail instead of the full photo.
 const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.guardian_phone AS "guardianPhone", s.photo_key AS "photoKey"`;
-const likeSafe = (q) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 const listDto = async ({
   photoKey,
   enrollmentId,
@@ -124,7 +128,7 @@ router.get(
       Object.assign(r, { y: req.year.id, today: req.year.status === 'active' ? todayIn(req.school.timezone) : null });
       where.push('e.academic_year_id = :y');
       if (sectionId) where.push('e.class_section_id = :sec');
-      if (status === 'active') where.push("e.status = 'active'");
+      if (status === 'active') where.push(inClass('e'));
       else if (status !== 'all') where.push('s.status = :status');
       sql = `SELECT ${LIST_COLUMNS}, e.id AS "enrollmentId", e.academic_year_id AS "academicYearId", e.class_section_id AS "classSectionId",
                 cs.name AS "sectionName", e.roll_number AS "rollNumber", e.status AS "enrollmentStatus", a.status AS "todayStatus",
@@ -170,6 +174,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
   const section = await findInSchool(m.ClassSection, classSectionId, req, { include: [m.AcademicYear] });
   assertYearWritable(section.AcademicYear);
   await assertStudentWrite(req, section.id);
+  assertBorn(req, fields.dob);
   const student = await m.sequelize.transaction(async (transaction) => {
     if (fields.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction);
     else [fields.grNumber] = await svc.allocateGr(req.school, 1, transaction);
@@ -232,11 +237,11 @@ router.get('/students/:id', yearScope({ required: false }), async (req, res) => 
 
 router.get('/students/:id/history', async (req, res) => {
   const student = await findInSchool(m.Student, req.params.id, req);
-  res.json({ data: await svc.history(student.id) });
+  res.json({ data: await svc.history(req.school.id, student.id) });
 });
 
 // One child's attendance for a month (calendar for parent meetings).
-router.get('/students/:id/attendance', validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }) }), async (req, res) => {
+router.get('/students/:id/attendance', validate({ query: z.object({ month: zMonth }) }), async (req, res) => {
   const student = await findInSchool(m.Student, req.params.id, req);
   res.json({ data: await svc.monthAttendance(req.school, student, req.v.query.month) });
 });
@@ -247,19 +252,22 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   const { classSectionId, rollNumber, activityIds, ...fields } = req.v.body;
   if (enrollment) await assertStudentWrite(req, enrollment.classSectionId);
   else if (!isStaff(req) && req.role !== 'clerk') throw badRequest('VALIDATION');
+  assertBorn(req, fields.dob);
+  // Everything that may refuse the change comes before the transaction (which should hold its connection only briefly).
+  const place = {};
+  if (enrollment && classSectionId && classSectionId !== enrollment.classSectionId) {
+    const target = await findInSchool(m.ClassSection, classSectionId, req);
+    if (target.academicYearId !== enrollment.academicYearId) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
+    await assertStudentWrite(req, target.id);
+    place.classSectionId = classSectionId;
+  }
+  if (enrollment && rollNumber !== undefined && rollNumber !== enrollment.rollNumber) place.rollNumber = rollNumber;
+  if (Object.keys(place).length || (enrollment && activityIds)) assertYearWritable(req.year);
   const before = student.toJSON();
   await m.sequelize.transaction(async (transaction) => {
     if (fields.grNumber && fields.grNumber !== student.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction, student.id);
     await student.update(fields, { transaction });
-    if (enrollment && (classSectionId || rollNumber !== undefined)) {
-      assertYearWritable(req.year);
-      if (classSectionId) {
-        const target = await findInSchool(m.ClassSection, classSectionId, req);
-        if (target.academicYearId !== enrollment.academicYearId) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
-        await assertStudentWrite(req, target.id);
-      }
-      await enrollment.update({ ...(classSectionId ? { classSectionId } : {}), ...(rollNumber !== undefined ? { rollNumber } : {}) }, { transaction });
-    }
+    if (Object.keys(place).length) await enrollment.update(place, { transaction });
     if (enrollment && activityIds) {
       const groups = await m.ActivityGroup.findAll({ where: { id: activityIds, academicYearId: enrollment.academicYearId }, transaction });
       await enrollment.setActivityGroups(groups, { transaction });
@@ -273,9 +281,9 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
 router.post('/students/:id/photo', requirePerm('students.write'), yearScope({ required: false }), upload.image(), async (req, res) => {
   const { student, enrollment } = await loadStudent(req, req.params.id);
   if (enrollment) await assertStudentWrite(req, enrollment.classSectionId);
-  const key = await storage.saveImage(req.file.buffer, `students/${req.school.id}`, { thumb: true });
-  await storage.remove(student.photoKey);
-  await student.update({ photoKey: key });
+  await storage.replaceImage({ buffer: req.file.buffer, oldKey: student.photoKey, folder: `students/${req.school.id}`, thumb: true }, (photoKey) =>
+    student.update({ photoKey }),
+  );
   res.json({ data: await svc.studentDto(student, enrollment) });
 });
 
@@ -286,7 +294,7 @@ router.post(
   yearScope(),
   validate({
     body: z.object({
-      date: z.string().regex(ISO),
+      date: zDate,
       reason: z.enum(['migrated', 'dropped_out', 'transferred', 'tc_issued', 'other']),
       note: str(500),
       toSchool: str(200),
@@ -296,10 +304,18 @@ router.post(
     assertYearWritable(req.year);
     const { student, enrollment } = await loadStudent(req, req.params.id);
     const { date: leftOn, reason, note, toSchool } = req.v.body;
+    if (leftOn > todayIn(req.school.timezone)) throw badRequest('DATE_IN_FUTURE', { fields: { date: 'DATE_IN_FUTURE' } });
     await m.sequelize.transaction(async (transaction) => {
       await student.update({ status: 'left', leftOn, leftReason: reason, leftNote: note, leftToSchool: toSchool }, { transaction });
-      if (enrollment) await enrollment.update({ status: 'left', exitedOn: leftOn }, { transaction });
+      // In every open year: after the new-year wizard a child also has a place in next year's class.
+      await m.sequelize.query(
+        `UPDATE enrollments e SET status = 'left', exited_on = :leftOn, updated_at = now() FROM academic_years y
+         WHERE y.id = e.academic_year_id AND e.student_id = :student AND ${inClass('e')} AND y.status <> 'closed'`,
+        { replacements: { leftOn, student: student.id }, transaction },
+      );
+      if (enrollment && req.year.status === 'closed') await enrollment.update({ status: 'left', exitedOn: leftOn }, { transaction });
     });
+    await enrollment?.reload();
     await audit(req, 'student.leave', { entityType: 'student', entityId: student.id, summary: `${student.name}: ${reason}` });
     res.json({ data: await svc.studentDto(student, enrollment) });
   },
@@ -336,7 +352,7 @@ router.get('/students-import/template', requirePerm('students.import'), yearScop
 });
 
 router.post('/students-import/preview', requirePerm('students.import'), yearScope(), upload.sheet(), async (req, res) => {
-  const rows = imp.validateRows(await imp.readSheet(req.file), await sectionsOf(req));
+  const rows = imp.validateRows(await imp.readSheet(req.file), await sectionsOf(req), todayIn(req.school.timezone));
   const grs = rows.map((r) => r.data.grNumber).filter(Boolean);
   if (grs.length) {
     const taken = new Set((await m.Student.findAll({ where: { schoolId: req.school.id, grNumber: grs }, attributes: ['grNumber'] })).map((s) => s.grNumber));
@@ -356,11 +372,12 @@ router.post(
       rows: z
         .array(createBody.extend({ grNumber: str(30) }))
         .min(1)
-        .max(2000),
+        .max(imp.MAX_ROWS),
     }),
   }),
   async (req, res) => {
     assertYearWritable(req.year);
+    req.v.body.rows.forEach((r) => assertBorn(req, r.dob));
     const sectionIds = new Set((await sectionsOf(req)).map((s) => s.id));
     const rows = req.v.body.rows;
     if (rows.some((r) => !sectionIds.has(r.classSectionId))) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
@@ -374,7 +391,7 @@ router.post(
         const taken = await m.Student.findOne({ where: { schoolId: req.school.id, grNumber: manual }, attributes: ['grNumber', 'name'], transaction });
         if (taken) throw conflict('GR_DUPLICATE', { params: { gr: taken.grNumber, name: taken.name }, fields: { grNumber: 'DUPLICATE' } });
       }
-      const auto = await svc.allocateGr(req.school, rows.length - manual.length, transaction);
+      const auto = await svc.allocateGr(req.school, rows.length - manual.length, transaction, manual);
       const today = todayIn(req.school.timezone);
       const students = await m.Student.bulkCreate(
         rows.map(({ classSectionId: _c, rollNumber: _r, ...fields }) => ({
@@ -418,13 +435,13 @@ router.get(
       { replacements: { y: req.year.id, sc: req.school.id, sec: req.v.query.sectionId }, type: QueryTypes.SELECT },
     );
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(req.year.name);
+    const ws = wb.addWorksheet(sheetName(req.year.name));
     const cols = Object.keys(rows[0] || { gr_number: 1, name: 1, class: 1 });
     ws.columns = cols.map((key) => ({ header: key, key, width: 18 }));
     ws.getRow(1).font = { bold: true };
     ws.addRows(rows);
     res
-      .attachment(`students-${req.year.name}.xlsx`)
+      .attachment(`students-${safeName(req.year.name)}.xlsx`)
       .type('xlsx')
       .send(Buffer.from(await wb.xlsx.writeBuffer()));
   },

@@ -5,6 +5,7 @@ const env = require('../../config/env');
 const { User, UserSchool, School, RefreshToken } = require('../../db/models');
 const { AppError } = require('../../utils/errors');
 const storage = require('../../utils/storage');
+const { phoneVariants } = require('../../utils/phone');
 const { hashPassword, verifyPassword, needsRehash } = require('../../utils/passwords');
 const JWT_KEY = require('../../config/jwtKey');
 
@@ -14,7 +15,8 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // Compared against when the account does not exist, so response time does not reveal which logins are valid.
 const DUMMY_HASH = hashPassword('signal-school-timing-guard');
-// A rotated refresh token presented again after this grace period means it was copied: end every session of that user.
+// On a bad network the answer to a refresh gets lost and the phone asks again with the old token: within this time it
+// simply gets a new pair. The same token presented later means it was copied: end every session of that user.
 const REUSE_GRACE_MS = 60 * 1000;
 
 // Readable temporary password (no 0/O/1/l confusion) for sharing over the phone or WhatsApp.
@@ -62,10 +64,10 @@ async function meDto(userId) {
 
 async function login(identifier, password) {
   const id = identifier.trim();
-  const phone = id.replace(/[^\d+]/g, '');
-  const user = await User.scope('withSecret').findOne({
-    where: { [Op.or]: [{ email: id.toLowerCase() }, ...(phone.length >= 6 ? [{ phone }] : [])] },
-  });
+  const phones = phoneVariants(id);
+  const matches = await User.scope('withSecret').findAll({ where: { [Op.or]: [{ email: id.toLowerCase() }, { phone: phones }] }, limit: 5 });
+  // Numbers saved before 1.1 may carry +91 or 0; the plainest spelling wins if two accounts ever share a number.
+  const user = matches.sort((a, b) => phones.indexOf(a.phone) - phones.indexOf(b.phone))[0];
   if (!user) {
     await verifyPassword(password, await DUMMY_HASH);
     throw new AppError(401, 'INVALID_CREDENTIALS');
@@ -93,14 +95,14 @@ async function refresh(token) {
   const row = await RefreshToken.findOne({ where: { tokenHash: sha256(token || ''), expiresAt: { [Op.gt]: new Date() } } });
   if (!row) throw new AppError(401, 'SESSION_EXPIRED');
   const user = await User.findByPk(row.userId);
-  if (row.revokedAt) {
-    if (user && Date.now() - new Date(row.revokedAt).getTime() > REUSE_GRACE_MS) await revokeAll(user);
+  if (row.revokedAt && Date.now() - new Date(row.revokedAt).getTime() > REUSE_GRACE_MS) {
+    if (user) await revokeAll(user);
     throw new AppError(401, 'SESSION_EXPIRED');
   }
-  if (!user || user.status !== 'active') throw new AppError(401, 'SESSION_EXPIRED');
-  // Only one concurrent refresh with the same token can win.
-  const [claimed] = await RefreshToken.update({ revokedAt: new Date() }, { where: { id: row.id, revokedAt: null } });
-  if (!claimed) throw new AppError(401, 'SESSION_EXPIRED');
+  // Ended by logout, password change or reset: no second chance.
+  if ((row.revokedAt && !row.rotatedAt) || !user || user.status !== 'active') throw new AppError(401, 'SESSION_EXPIRED');
+  const now = new Date();
+  await RefreshToken.update({ revokedAt: now, rotatedAt: now }, { where: { id: row.id, revokedAt: null } });
   return issueTokens(user);
 }
 
@@ -111,6 +113,7 @@ async function revokeAll(user, transaction) {
   await user.increment('tokenVersion', { transaction });
   require('../../middlewares/auth').forgetUser(user.id); // increment() runs no model hooks
   await RefreshToken.update({ revokedAt: new Date() }, { where: { userId: user.id, revokedAt: null }, transaction });
+  await RefreshToken.update({ rotatedAt: null }, { where: { userId: user.id, rotatedAt: { [Op.ne]: null } }, transaction });
 }
 
 async function changePassword(userId, current, next) {

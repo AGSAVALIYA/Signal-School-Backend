@@ -9,9 +9,11 @@ const m = require('../../db/models');
 const svc = require('./attendance.service');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite } = require('../../utils/scope');
-const { ISO } = require('../../utils/dates');
+const { sheetName, safeName } = require('../../utils/http');
+const { zDate, zMonth, addDays } = require('../../utils/dates');
+const { badRequest, conflict, notFound } = require('../../utils/errors');
 
-const params = z.object({ sectionId: z.coerce.number().int(), date: z.string().regex(ISO) });
+const params = z.object({ sectionId: z.coerce.number().int(), date: zDate });
 
 router.get('/attendance/sections/:sectionId/:date', validate({ params }), async (req, res) => {
   const section = await findInSchool(m.ClassSection, req.v.params.sectionId, req);
@@ -31,12 +33,12 @@ router.put(
   async (req, res) => {
     const section = await findInSchool(m.ClassSection, req.v.params.sectionId, req);
     await assertSectionWrite(req, section.id);
-    await svc.saveSheet(req, section, req.v.params.date, req.v.body.rows, req.v.body.clientMarkedAt);
-    const absent = req.v.body.rows.filter((r) => r.status === 'A').length;
+    const saved = await svc.saveSheet(req, section, req.v.params.date, req.v.body.rows, req.v.body.clientMarkedAt);
+    const absent = saved.filter((r) => r.status === 'A').length;
     await audit(req, 'attendance.save', {
       entityType: 'section',
       entityId: section.id,
-      summary: `${section.name} ${req.v.params.date}: ${req.v.body.rows.length - absent} present/late/leave, ${absent} absent`,
+      summary: `${section.name} ${req.v.params.date}: ${saved.length - absent} present/late/leave, ${absent} absent`,
     });
     res.json({ data: await svc.getSheet(req, section, req.v.params.date) });
   },
@@ -48,9 +50,7 @@ router.get(
   '/attendance/register',
   requirePerm('reports.view'),
   validate({
-    query: z
-      .object({ sectionId: z.coerce.number().int(), month: z.string().regex(/^\d{4}-\d{2}$/), format: z.enum(['json', 'xlsx']).default('json') })
-      .passthrough(),
+    query: z.object({ sectionId: z.coerce.number().int(), month: zMonth, format: z.enum(['json', 'xlsx']).default('json') }).passthrough(),
   }),
   async (req, res) => {
     const section = await findInSchool(m.ClassSection, req.v.query.sectionId, req);
@@ -58,7 +58,7 @@ router.get(
     if (req.v.query.format === 'json') return res.json({ data });
 
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(`${section.name} ${data.month}`.slice(0, 31));
+    const ws = wb.addWorksheet(sheetName(`${data.month} ${section.name}`));
     ws.addRow(['Roll', 'GR', 'Name', ...data.days.map((d) => Number(d.date.slice(8))), 'P', 'A', 'L', '%']);
     ws.getRow(1).font = { bold: true };
     data.students.forEach((s) =>
@@ -76,35 +76,61 @@ router.get(
     ws.addRow(['', '', 'Present', ...data.days.map((d) => (d.off ? '' : data.dayTotals[d.date]))]);
     ws.getColumn(3).width = 28;
     return res
-      .attachment(`attendance-${section.name}-${data.month}.xlsx`)
+      .attachment(`attendance-${safeName(section.name)}-${data.month}.xlsx`)
       .type('xlsx')
       .send(Buffer.from(await wb.xlsx.writeBuffer()));
   },
 );
 
 // ---- Holidays ----
-router.get('/holidays', validate({ query: z.object({ from: z.string().regex(ISO), to: z.string().regex(ISO) }) }), async (req, res) => {
+router.get('/holidays', validate({ query: z.object({ from: zDate, to: zDate }) }), async (req, res) => {
   res.json({
     data: await m.Holiday.findAll({ where: { schoolId: req.school.id, date: { [Op.between]: [req.v.query.from, req.v.query.to] } }, order: [['date', 'ASC']] }),
   });
 });
 
+// One day, or every day from `date` to `endDate` (a vacation). Days that already have an entry keep it.
+const MAX_HOLIDAY_DAYS = 120;
 router.post(
   '/holidays',
   requirePerm('structure.manage'),
   validate({
-    body: z.object({ date: z.string().regex(ISO), name: z.string().trim().min(1).max(100), type: z.enum(['holiday', 'exam', 'event']).default('holiday') }),
+    body: z
+      .object({
+        date: zDate,
+        endDate: zDate.nullish(),
+        name: z.string().trim().min(1).max(100),
+        type: z.enum(['holiday', 'exam', 'event']).default('holiday'),
+      })
+      .refine((b) => !b.endDate || b.endDate >= b.date, { path: ['endDate'], message: 'END_BEFORE_START' })
+      .refine((b) => !b.endDate || b.endDate <= addDays(b.date, MAX_HOLIDAY_DAYS), { path: ['endDate'], message: 'TOO_BIG' }),
   }),
   async (req, res) => {
-    const row = await m.Holiday.create({ ...req.v.body, schoolId: req.school.id });
-    await audit(req, 'holiday.create', { entityType: 'holiday', entityId: row.id, summary: `${row.date} ${row.name}` });
-    res.status(201).json({ data: row });
+    const { date, endDate, name, type } = req.v.body;
+    const dates = [date];
+    while (endDate && dates.at(-1) < endDate) dates.push(addDays(dates.at(-1), 1));
+    const taken = await m.Holiday.findAll({ where: { schoolId: req.school.id, date: dates }, attributes: ['date'], raw: true });
+    const free = dates.filter((d) => !taken.some((t) => t.date === d));
+    if (!free.length) throw conflict('DUPLICATE');
+    const rows = await m.Holiday.bulkCreate(free.map((d) => ({ schoolId: req.school.id, date: d, name, type })));
+    await audit(req, 'holiday.create', { entityType: 'holiday', entityId: rows[0].id, summary: `${endDate ? `${date} – ${endDate}` : date} ${name}` });
+    res.status(201).json({ data: rows[0], meta: { created: rows.length } });
   },
 );
 
-router.delete('/holidays/:id', requirePerm('structure.manage'), async (req, res) => {
-  await (await findInSchool(m.Holiday, req.params.id, req)).destroy();
+async function deleteHolidays(req, res, ids) {
+  const rows = await m.Holiday.findAll({ where: { id: ids, schoolId: req.school.id }, order: [['date', 'ASC']] });
+  if (rows.length !== ids.length) throw notFound();
+  await m.Holiday.destroy({ where: { id: ids, schoolId: req.school.id } });
+  await audit(req, 'holiday.delete', { entityType: 'holiday', entityId: ids[0], summary: `${rows[0].date} ${rows[0].name} (${rows.length})` });
   res.status(204).end();
+}
+// A vacation is removed as a whole: /holidays?ids=1,2,3
+router.delete('/holidays', requirePerm('structure.manage'), (req, res) => {
+  const ids = [...new Set(String(req.query.ids || '').split(','))].map(Number);
+  if (ids.length > 200 || ids.some((id) => !Number.isInteger(id) || id < 1)) throw badRequest('VALIDATION', { fields: { ids: 'INVALID' } });
+  return deleteHolidays(req, res, ids);
 });
+router.delete('/holidays/:id', requirePerm('structure.manage'), (req, res) => deleteHolidays(req, res, [Number(req.params.id) || 0]));
 
 module.exports = router;
