@@ -132,4 +132,31 @@ describe('two people in the office', () => {
       if (kept) await m.Topic.destroy({ where: { id: topic.id } });
     }
   });
+
+  // The user, school and year of a request are remembered for 5 seconds. A row read while it was being changed was
+  // remembered as it had been, and the next change back to that value was then taken for "nothing to do".
+  it('a setting changed back while others read it is really changed back', async () => {
+    const S = await makeSchool('Back');
+    const lost = [];
+    for (let i = 0; i < 40; i += 1) {
+      const preferredLanguage = i % 2 ? 'mr' : 'hi';
+      const name = i % 2 ? 'Back one' : 'Back two';
+      const reads = () => Array.from({ length: 4 }, () => as(S.admin).get('/school'));
+      const [me] = await Promise.all([as(S.admin).patch('/me').send({ preferredLanguage }), ...reads()]);
+      const [school] = await Promise.all([as(S.admin).patch('/school').send({ name }), ...reads()]);
+      const saved = [(await m.User.findByPk(S.admin.user.id)).preferredLanguage, (await m.School.findByPk(S.school.id)).name];
+      if (me.body.data.preferredLanguage !== preferredLanguage || saved[0] !== preferredLanguage) lost.push(`${i}: ${preferredLanguage}`);
+      if (school.body.data.name !== name || saved[1] !== name) lost.push(`${i}: ${name}`);
+    }
+    expect(lost).toEqual([]);
+  });
+
+  it('a change made by another copy of the API is not in the way of changing it back', async () => {
+    const S = await makeSchool('Copy');
+    const choose = (preferredLanguage) => as(S.admin).patch('/me').send({ preferredLanguage }).expect(200);
+    await choose('en');
+    await as(S.admin).get('/me').expect(200); // remembered here as English
+    await m.sequelize.query("UPDATE users SET preferred_language = 'gu' WHERE id = :id", { replacements: { id: S.admin.user.id } });
+    expect((await choose('en')).body.data.preferredLanguage).toBe('en');
+  });
 });

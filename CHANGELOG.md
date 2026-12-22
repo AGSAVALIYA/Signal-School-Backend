@@ -24,6 +24,8 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - After the new-year wizard ran, the year still running looked empty everywhere (class lists, attendance, exports).
 - "Create the new year" tapped twice could answer the second tap with "the dates overlap" although the year was created; it now
   gets the result of the first.
+- A language, school name or other setting changed back within a few seconds was sometimes answered with "saved" but not written:
+  the row of the user or school remembered for 5 seconds could be the old one. Such rows are now read again before a change.
 - Automatic register (GR) numbers skip numbers typed by hand; before, admissions got stuck on the first one in use.
 - Import preview reports everything the import would refuse, with the row number of the sheet; files with more than
   2,000 children are refused instead of being cut off.

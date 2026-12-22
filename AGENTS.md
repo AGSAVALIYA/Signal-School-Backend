@@ -81,6 +81,8 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
     same moment cannot outlive a password reset. Hash passwords before it, not inside.
 16. A create that nobody can undo (children are never deleted) runs through `once(req, work)`, so that a save repeated after a
     lost answer happens once.
+17. `req.user`, `req.school` and `req.year` are remembered for up to 5 seconds (`src/middlewares/auth.js`). Their `update()` reads
+    the row again first; do the same (`reload()`) before you use an old value of theirs, e.g. for the audit log.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).

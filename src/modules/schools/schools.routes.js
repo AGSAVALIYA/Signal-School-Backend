@@ -93,7 +93,7 @@ router.patch(
   validate({ body: schoolFields.extend({ status: z.enum(['active', 'archived']).optional() }) }),
   async (req, res) => {
     if (req.v.body.status && req.role !== 'owner') delete req.v.body.status;
-    const before = req.school.toJSON();
+    const before = (await req.school.reload()).toJSON();
     await sequelize.transaction(async (transaction) => {
       if (req.v.body.status === 'archived') {
         // Nobody can work in an archived school, and only from another one can it be opened again. So the owner keeps an

@@ -104,7 +104,7 @@ writes), the admin edits it, then `/rollover` applies it in one transaction.
 
 ## Offline & performance (web)
 
-- Service worker precaches the app shell and fonts; selected GET endpoints use network-first with a 5 s timeout.
+- Service worker precaches the app shell and fonts; selected GET endpoints use network-first with an 8 s timeout.
 - Attendance saved without network goes to IndexedDB and is uploaded on reconnect / every minute. Temporary errors keep
   the item; refusals are shown to the teacher. Logout clears the queue and the API cache.
 - Every screen is a lazy chunk; photos are compressed on the phone; lists paginate.
