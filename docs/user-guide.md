@@ -115,8 +115,12 @@ attendance trend, syllabus progress and birthdays. Tap a number to open the page
 teachers → move students → check and create. Every class moves up as a whole; open **Change single children** for those who
 stay in the same class, left or completed school. You can create it
 early and make it current on the first day: children who will leave or finish stay in their class lists until the last
-day of the old year. Old years stay readable from the year switcher at the top; they cannot be
-changed unless you **Unlock** them for a short time with a reason.
+day of the old year.
+
+**Looking at another year:** **Academic years** → **Open this year** on that year. A yellow line on every screen says which
+year is open; its button leads back, and starting the app again always starts in the current year. Teachers and the office
+open an old year on a child's page → **Past years** → **Open this year**. Old years cannot be changed unless you **Unlock**
+them for a short time with a reason. A planned year is opened the same way, to get its classes and subjects ready.
 
 ### The look of the app
 **School settings → Look**. Tap a look to see it on your own screen first (nobody else sees it yet), then press

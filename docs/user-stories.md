@@ -83,7 +83,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-50 | As an admin I **start the new year with a wizard** | Suggests name/dates; copy classes, subjects, syllabus (without ticks) and teachers; promote / keep back / left / completed per child; one transaction; safe to click twice; children who leave or finish stay in class until the old year ends | ✅ |
-| US-51 | As anyone I **look at a past year** read-only | Year switcher in the header; banner "Viewing 2025-26"; writes refused by the server | ✅ |
+| US-51 | As anyone I **look at a past year** read-only | Opened under Academic years or on a child's Past years tab, not from a box on every screen; a line on every screen says which year is open and leads back; starting the app anew starts in the current year; writes refused by the server | ✅ |
 | US-52 | As an admin I **unlock a closed year** briefly to fix a mistake | 5–240 minutes, reason required, logged | ✅ |
 | US-53 | As an admin I **promote late joiners** after the wizard ran | Per-child promotion endpoint | ✅ |
 

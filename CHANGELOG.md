@@ -6,8 +6,9 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 ## Unreleased
 
 ### Documentation
-- User guide, user stories, performance notes and pictures follow the web app's calmer deep-blue look, its one-tap install and
-  the movement of pages and dialogs. No API change.
+- User guide, user stories, performance notes and pictures follow the web app's calmer deep-blue look, its one-tap install,
+  the movement of pages and dialogs, and other academic years being opened under Academic years instead of a box on every
+  screen. No API change.
 
 ### Fixed
 - **Lost or wrong data:** CSV import swapped day and month and dropped leading zeros; a refused photo or diary save deleted
