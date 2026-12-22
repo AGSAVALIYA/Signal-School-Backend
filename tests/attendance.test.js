@@ -73,6 +73,72 @@ test('monthly register returns totals and excludes nothing marked', async () => 
   expect(res.body.data.dayTotals[today()]).toBe(2);
 });
 
+// Writes down that attendance was taken: [days ago, present, absent].
+const taken = (...days) =>
+  m.AttendanceSession.bulkCreate(
+    days.map(([ago, presentCount, absentCount]) => ({
+      schoolId: A.school.id,
+      academicYearId: A.year.id,
+      classSectionId: A.s1.id,
+      date: addDays(today(), -ago),
+      submittedAt: new Date(),
+      presentCount,
+      absentCount,
+      leaveCount: 0,
+      lateCount: 1,
+    })),
+  );
+
+test('the month of a class says how many came and which school days were forgotten', async () => {
+  // A month in the past, without weekly offs, so that the test does not depend on today.
+  await A.school.update({ weeklyOffs: [] });
+  await A.year.update({ startDate: addDays(today(), -80) });
+  const month = addDays(today(), -45).slice(0, 7);
+  const ago = (day) => Math.round((new Date(today()) - new Date(`${month}-${day}`)) / 86400000);
+  await taken([ago('03'), 20, 2], [ago('06'), 22, 0]);
+  await m.Holiday.create({ schoolId: A.school.id, date: `${month}-05`, name: 'Diwali', type: 'holiday' });
+  await m.Holiday.create({ schoolId: A.school.id, date: `${month}-07`, name: 'Exam', type: 'exam' });
+  const get = (section, who = A.teacher) => as(who).get(`/attendance/calendar?sectionId=${section}&month=${month}`);
+  const { data } = (await get(A.s1.id)).body;
+  const day = (d) => data.days.find((x) => x.date === `${month}-${d}`);
+  expect(data).toMatchObject({ month, section: { id: A.s1.id, name: 'Std 1 A' } });
+  expect(day('02').state).toBe('none'); // before the class ever took attendance
+  expect(day('03')).toMatchObject({ state: 'taken', present: 21, absent: 2, leave: 0 });
+  expect(day('04')).toEqual({ date: `${month}-04`, state: 'missing', holiday: null });
+  expect(day('05')).toMatchObject({ state: 'off', holiday: 'Diwali' });
+  expect(day('07')).toMatchObject({ state: 'missing', holiday: 'Exam' });
+  const now = (await as(A.teacher).get(`/attendance/calendar?sectionId=${A.s1.id}&month=${today().slice(0, 7)}`)).body.data.days;
+  expect(now.find((d) => d.date === today()).state).toBe('today');
+  expect((await as(A.teacher).get(`/attendance/calendar?sectionId=${A.s1.id}&month=${addDays(today(), -120).slice(0, 7)}`)).body.data.days[0].state).toBe(
+    'outside',
+  );
+  const B = await makeSchool('B');
+  expect((await get(A.s1.id, B.teacher)).status).toBe(404);
+  expect((await as(A.teacher).get(`/attendance/calendar?sectionId=${A.s1.id}&month=2026-13`)).status).toBe(400);
+});
+
+test('forgotten days of the last week are named for the teacher and the office', async () => {
+  await A.school.update({ weeklyOffs: [] });
+  await m.Holiday.create({ schoolId: A.school.id, date: addDays(today(), -2), name: 'Holi', type: 'holiday' });
+  const missed = async (path, who) => (await as(who).get(path)).body.data.sections.find((s) => s.id === A.s1.id).missed;
+  expect(await missed('/today', A.teacher)).toEqual([]);
+  await taken([20, 3, 0], [4, 3, 0], [3, 3, 0]);
+  const days = [7, 6, 5, 1].map((n) => addDays(today(), -n));
+  expect(await missed('/today', A.teacher)).toEqual(days);
+  expect(await missed('/attendance/today', A.admin)).toEqual(days);
+  await A.year.update({ startDate: addDays(today(), -5) });
+  expect(await missed('/today', A.teacher)).toEqual(days.slice(2));
+});
+
+test("a child's month carries the remark and class of every mark", async () => {
+  await as(A.teacher)
+    .put(url())
+    .send({ rows: [{ ...rows[0], status: 'LATE', remark: 'Bus' }] })
+    .expect(200);
+  const { data } = (await as(A.teacher).get(`/students/${rows[0].studentId}/attendance?month=${today().slice(0, 7)}`)).body;
+  expect(data.days.find((d) => d.date === today())).toMatchObject({ status: 'LATE', remark: 'Bus', sectionId: A.s1.id });
+});
+
 test('today summary lists pending and done sections with absentees', async () => {
   await as(A.teacher).put(url()).send({ rows });
   const res = await as(A.admin).get('/attendance/today');

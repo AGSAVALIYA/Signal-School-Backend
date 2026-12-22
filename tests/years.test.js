@@ -1,4 +1,5 @@
-const { as, reset, close, makeSchool, m } = require('./helpers');
+const { as, reset, close, makeSchool, today, m } = require('./helpers');
+const { addDays } = require('../src/utils/dates');
 
 let A;
 beforeEach(async () => {
@@ -44,11 +45,11 @@ test('preview lists classes and students by class level, not alphabetically', as
 });
 
 test('rollover copies structure without completions and promotes students in one go', async () => {
-  const plan = (await preview()).body.data;
+  await A.year.update({ endDate: addDays(today(), -1) });
+  const plan = { ...(await preview()).body.data, startDate: today(), endDate: addDays(today(), 300) };
   plan.promotions.find((p) => p.studentName === 'Bala A').action = 'detain';
   plan.promotions.find((p) => p.studentName === 'Bala A').targetKey = `src-${A.s1.id}`;
   plan.promotions.find((p) => p.studentName === 'Chitra A').action = 'leave';
-  plan.activate = true;
   const res = await as(A.admin).post('/academic-years/rollover').send({ idempotencyKey: 'key-12345', plan });
   expect(res.status).toBe(201);
   expect(res.body.data).toMatchObject({ sections: 2, subjects: 1, topics: 1, assignments: 1, promotions: { promote: 1, detain: 1, leave: 1, graduate: 2 } });
@@ -73,7 +74,8 @@ test('rollover copies structure without completions and promotes students in one
   // Past year stays viewable and read-only.
   const past = await as({ ...A.admin, yearId: A.year.id }).get('/sections');
   expect(past.body.data).toHaveLength(2);
-  expect((await as(A.teacher).put(`/attendance/sections/${A.s1.id}/${A.year.startDate}`).send({ rows: [] })).status).toBe(423);
+  await as(A.admin).post(`/academic-years/${A.year.id}/lock`).expect(200);
+  expect((await as(A.admin).put(`/attendance/sections/${A.s1.id}/${A.year.startDate}`).send({ rows: [] })).body.error.code).toBe('YEAR_CLOSED');
 });
 
 test('repeating the same request returns the first result, even concurrently', async () => {

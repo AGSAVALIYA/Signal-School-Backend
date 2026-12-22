@@ -93,14 +93,20 @@ async function monthAttendance(school, student, month) {
   const days = daysInMonth(month);
   const [from, to] = [days[0], days[days.length - 1]];
   const [marks, holidays] = await Promise.all([
-    m.Attendance.findAll({ where: { studentId: student.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'status'] }),
+    m.Attendance.findAll({
+      where: { studentId: student.id, date: { [Op.between]: [from, to] } },
+      attributes: ['date', 'status', 'remark', 'classSectionId'],
+      raw: true,
+    }),
     m.Holiday.findAll({ where: { schoolId: school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name', 'type'] }),
   ]);
-  const status = Object.fromEntries(marks.map((a) => [a.date, a.status]));
+  const mark = Object.fromEntries(marks.map((a) => [a.date, a]));
   const holiday = Object.fromEntries(holidays.map((h) => [h.date, h]));
   const list = days.map((date) => ({
     date,
-    status: status[date] ?? null,
+    status: mark[date]?.status ?? null,
+    remark: mark[date]?.remark ?? null,
+    sectionId: mark[date]?.classSectionId ?? null,
     holiday: holiday[date]?.name ?? null,
     off: holiday[date]?.type === 'holiday' || school.weeklyOffs.includes(weekday(date)),
   }));
@@ -111,7 +117,13 @@ async function monthAttendance(school, student, month) {
   return {
     month,
     days: list,
-    totals: { present, absent, leave, percent: counted.length ? Math.round((100 * present) / counted.length) : null },
+    totals: {
+      present,
+      late: counted.filter((d) => d.status === 'LATE').length,
+      absent,
+      leave,
+      percent: counted.length ? Math.round((100 * present) / counted.length) : null,
+    },
   };
 }
 

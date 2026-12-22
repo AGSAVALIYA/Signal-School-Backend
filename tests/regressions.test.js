@@ -161,7 +161,7 @@ describe('attendance', () => {
     expect(reg.students[0].totals).toEqual({ present: 2, absent: 0, leave: 0, percent: 100 });
     expect(reg.days.slice(0, 3).map((d) => d.off)).toEqual([false, true, false]);
     const month = (await as(S.admin).get(`/students/${S.students[0].student.id}/attendance?month=${d1.slice(0, 7)}`)).body.data;
-    expect(month.totals).toEqual(reg.students[0].totals);
+    expect(month.totals).toEqual({ ...reg.students[0].totals, late: 0 });
   });
 });
 
@@ -218,7 +218,7 @@ describe('closed years are read-only everywhere', () => {
     const S = await makeSchool('Closed');
     const act = (await as(S.admin).post('/activities').send({ name: 'Music' })).body.data;
     const asg = await m.TeacherAssignment.findOne({ where: { classSectionId: S.s1.id } });
-    await as(S.admin).post(`/academic-years/${S.year.id}/close`).expect(200);
+    await S.year.update({ status: 'closed' });
     const c = as({ ...S.admin, yearId: S.year.id });
     for (const r of [
       c.patch(`/subjects/${S.maths.id}`).send({ name: 'Math' }),

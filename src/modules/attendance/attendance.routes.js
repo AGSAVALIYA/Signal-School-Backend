@@ -47,7 +47,12 @@ router.put(
   },
 );
 
-router.get('/attendance/today', yearScope(), cacheResponse('attendance-today'), async (req, res) => res.json({ data: await svc.today(req, req.year.id) }));
+router.get('/attendance/today', yearScope(), cacheResponse('attendance-today'), async (req, res) => res.json({ data: await svc.today(req, req.year) }));
+
+router.get('/attendance/calendar', validate({ query: z.object({ sectionId: z.coerce.number().int(), month: zMonth }).passthrough() }), async (req, res) => {
+  const section = await findInSchool(m.ClassSection, req.v.query.sectionId, req);
+  res.json({ data: await svc.classMonth(req, section, req.v.query.month) });
+});
 
 router.get(
   '/attendance/register',

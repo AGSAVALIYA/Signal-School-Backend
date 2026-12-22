@@ -15,6 +15,7 @@ const { badRequest, conflict } = require('../../utils/errors');
 const { page, likeSafe, safeName, sheetName } = require('../../utils/http');
 const { inClass } = require('../../utils/enrollment');
 const once = require('../../utils/once');
+const { firstDay } = require('../years/years.service');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
 
 const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
@@ -193,7 +194,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
         studentId: s.id,
         classSectionId: section.id,
         rollNumber,
-        enrolledOn: todayIn(req.school.timezone),
+        enrolledOn: firstDay(section.AcademicYear, fields.admissionDate, todayIn(req.school.timezone)),
       },
       { transaction },
     );
@@ -340,7 +341,7 @@ router.post('/students/:id/readmit', requirePerm('students.leave'), validate({ b
     await student.update({ status: 'active', leftOn: null, leftReason: null, leftNote: null, leftToSchool: null }, { transaction });
     const [enrollment, created] = await m.Enrollment.findOrCreate({
       where: { studentId: student.id, academicYearId: section.academicYearId },
-      defaults: { schoolId: req.school.id, classSectionId: section.id, enrolledOn: todayIn(req.school.timezone) },
+      defaults: { schoolId: req.school.id, classSectionId: section.id, enrolledOn: firstDay(section.AcademicYear, null, todayIn(req.school.timezone)) },
       transaction,
     });
     if (!created) await enrollment.update({ classSectionId: section.id, status: 'active', exitedOn: null }, { transaction });
@@ -425,13 +426,13 @@ router.post(
         { transaction, returning: ['id'] },
       );
       await m.Enrollment.bulkCreate(
-        rows.map(({ classSectionId, rollNumber }, i) => ({
+        rows.map(({ classSectionId, rollNumber, admissionDate }, i) => ({
           schoolId: req.school.id,
           academicYearId: req.year.id,
           studentId: students[i].id,
           classSectionId,
           rollNumber,
-          enrolledOn: today,
+          enrolledOn: firstDay(req.year, admissionDate, today),
         })),
         { transaction, returning: false },
       );

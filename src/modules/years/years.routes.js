@@ -6,9 +6,10 @@ const { requirePerm } = require('../../middlewares/auth');
 const { AcademicYear, ClassSection, sequelize } = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, assertYearWritable } = require('../../utils/scope');
-const { conflict, badRequest } = require('../../utils/errors');
+const { badRequest } = require('../../utils/errors');
 const { zDate: date } = require('../../utils/dates');
 const svc = require('./rollover.service');
+const { settleYears, unplaced, changeYear, discardYear } = require('./years.service');
 
 const manage = requirePerm('years.manage');
 // Why a child leaves when the year changes (the same list as everywhere else; the column accepts nothing else).
@@ -31,48 +32,30 @@ router.get('/academic-years', async (req, res) => {
 router.post('/academic-years', manage, validate({ body: yearBody }), async (req, res) => {
   const year = await sequelize.transaction(async (transaction) => {
     await svc.assertNoOverlap(req.school.id, req.v.body.startDate, req.v.body.endDate, transaction);
-    const hasActive = await AcademicYear.count({ where: { schoolId: req.school.id, status: 'active' }, transaction });
-    // The very first year of a school becomes current immediately.
-    return AcademicYear.create({ ...req.v.body, schoolId: req.school.id, status: hasActive ? 'planned' : 'active' }, { transaction });
+    return AcademicYear.create({ ...req.v.body, schoolId: req.school.id, status: 'planned' }, { transaction });
   });
   await audit(req, 'year.create', { entityType: 'year', entityId: year.id, summary: year.name });
-  res.status(201).json({ data: year });
+  await settleYears(req.school.id);
+  res.status(201).json({ data: await year.reload() });
 });
 
 router.patch('/academic-years/:id', manage, validate({ body: yearBody }), async (req, res) => {
   const year = await findInSchool(AcademicYear, req.params.id, req);
+  assertYearWritable(year);
   await sequelize.transaction(async (transaction) => {
     await svc.assertNoOverlap(req.school.id, req.v.body.startDate, req.v.body.endDate, transaction, year.id);
-    await year.update(req.v.body, { transaction });
+    await changeYear(year, req.v.body, transaction);
   });
   await audit(req, 'year.update', { entityType: 'year', entityId: year.id, after: req.v.body });
-  res.json({ data: year });
+  await settleYears(req.school.id);
+  res.json({ data: await year.reload() });
 });
 
 router.delete('/academic-years/:id', manage, async (req, res) => {
   const year = await findInSchool(AcademicYear, req.params.id, req);
-  const [{ hasData }] = await sequelize.query(
-    `SELECT EXISTS (SELECT 1 FROM attendance WHERE academic_year_id = :id) OR EXISTS (SELECT 1 FROM enrollments WHERE academic_year_id = :id) AS "hasData"`,
-    { replacements: { id: year.id }, type: QueryTypes.SELECT },
-  );
-  if (year.status !== 'planned' || hasData) throw conflict('YEAR_HAS_DATA');
-  await year.destroy();
+  await sequelize.transaction((transaction) => discardYear(year, transaction));
   await audit(req, 'year.delete', { entityType: 'year', entityId: year.id, summary: year.name });
   res.status(204).end();
-});
-
-router.post('/academic-years/:id/activate', manage, async (req, res) => {
-  const year = await findInSchool(AcademicYear, req.params.id, req);
-  await sequelize.transaction((transaction) => svc.activateYear(year, transaction));
-  await audit(req, 'year.activate', { entityType: 'year', entityId: year.id, summary: year.name });
-  res.json({ data: year });
-});
-
-router.post('/academic-years/:id/close', manage, async (req, res) => {
-  const year = await findInSchool(AcademicYear, req.params.id, req);
-  await year.update({ status: 'closed', closedAt: new Date(), unlockedUntil: null });
-  await audit(req, 'year.close', { entityType: 'year', entityId: year.id, summary: year.name });
-  res.json({ data: year });
 });
 
 // Temporary write access to a closed year for corrections; always audited with a reason.
@@ -88,6 +71,15 @@ router.post(
     res.json({ data: year });
   },
 );
+
+// Ends such a time, or the month after a year in which its results can still be entered.
+router.post('/academic-years/:id/lock', manage, async (req, res) => {
+  const year = await findInSchool(AcademicYear, req.params.id, req);
+  if (year.status !== 'closed') throw badRequest('VALIDATION');
+  await year.update({ unlockedUntil: null });
+  await audit(req, 'year.lock', { entityType: 'year', entityId: year.id, summary: year.name });
+  res.json({ data: year });
+});
 
 // ---- Rollover ----
 router.post(
@@ -107,7 +99,6 @@ const planSchema = z.object({
     name: z.string().trim().min(1).max(30),
     startDate: date,
     endDate: date,
-    activate: z.boolean(),
     copy: z.object({ subjects: z.boolean(), syllabus: z.boolean(), assignments: z.boolean() }),
     sections: z
       .array(
@@ -137,11 +128,18 @@ router.post('/academic-years/rollover', manage, validate({ body: planSchema }), 
   const { plan, idempotencyKey } = req.v.body;
   if (plan.startDate >= plan.endDate) throw badRequest('VALIDATION', { fields: { endDate: 'INVALID' } });
   const summary = await svc.applyPlan(req.school.id, req.user.id, plan, idempotencyKey);
+  const current = await settleYears(req.school.id);
+  summary.activated = current.id === summary.academicYearId;
   await audit(req, 'year.rollover', { entityType: 'year', entityId: summary.academicYearId, after: summary });
   res.status(201).json({ data: summary });
 });
 
-// Promote students later (e.g. joined the old year after the wizard ran).
+// Children who are at the school but have no class in this year, in the shape of the wizard's plan.
+router.get('/academic-years/:id/unplaced', manage, async (req, res) => {
+  res.json({ data: await unplaced(await findInSchool(AcademicYear, req.params.id, req)) });
+});
+
+// Gives them one (or notes that they left or finished).
 router.post(
   '/academic-years/:id/promotions',
   manage,

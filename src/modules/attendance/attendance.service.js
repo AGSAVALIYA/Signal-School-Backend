@@ -5,7 +5,7 @@ const { todayIn, addDays, daysInMonth, weekday } = require('../../utils/dates');
 const { isStaff, assertYearWritable } = require('../../utils/scope');
 const { can } = require('../../config/permissions');
 const storage = require('../../utils/storage');
-const { IN_CLASS, inClass } = require('../../utils/enrollment');
+const { IN_CLASS, inClass, countedDays } = require('../../utils/enrollment');
 
 const PRESENT = ['P', 'LATE'];
 
@@ -191,28 +191,77 @@ async function register(req, section, month) {
   };
 }
 
+// One class, one month: how many came each day, and which school days nobody took attendance. A class counts as forgotten
+// only after its first attendance, so a school that starts in the middle of the year does not see months of gaps.
+async function classMonth(req, section, month) {
+  const days = daysInMonth(month);
+  const between = { [Op.between]: [days[0], days.at(-1)] };
+  const today = todayIn(req.school.timezone);
+  const [year, sessions, holidays, first] = await Promise.all([
+    yearOf(section),
+    m.AttendanceSession.findAll({ where: { classSectionId: section.id, date: between }, raw: true }),
+    m.Holiday.findAll({ where: { schoolId: req.school.id, date: between }, attributes: ['date', 'name', 'type'], raw: true }),
+    m.AttendanceSession.min('date', { where: { classSectionId: section.id } }),
+  ]);
+  const session = Object.fromEntries(sessions.map((x) => [x.date, x]));
+  const holiday = Object.fromEntries(holidays.map((h) => [h.date, h]));
+  const stateOf = (date, off) => {
+    if (date < year.startDate || date > year.endDate) return 'outside';
+    if (off) return 'off';
+    if (session[date]) return 'taken';
+    if (date >= today) return date === today ? 'today' : 'future';
+    return first && date > first ? 'missing' : 'none';
+  };
+  return {
+    section: { id: section.id, name: section.name },
+    month,
+    days: days.map((date) => {
+      const x = session[date];
+      const off = holiday[date]?.type === 'holiday' || req.school.weeklyOffs.includes(weekday(date));
+      return {
+        date,
+        state: stateOf(date, off),
+        holiday: holiday[date]?.name ?? null,
+        ...(x && { present: x.presentCount + x.lateCount, absent: x.absentCount, leave: x.leaveCount }),
+      };
+    }),
+  };
+}
+
+// School days before today that a class can still fill in, as a column of a query over class_sections cs. Needs
+// `WITH days AS MATERIALIZED (countedDays)` in front and the replacements of missedDays().
+const WITH_DAYS = `WITH days AS MATERIALIZED (${countedDays})`;
+const MISSED = `(SELECT coalesce(json_agg(d.date ORDER BY d.date), '[]') FROM days d
+   WHERE d.date > (SELECT min(f.date) FROM attendance_sessions f WHERE f.class_section_id = cs.id)
+     AND NOT EXISTS (SELECT 1 FROM attendance_sessions x WHERE x.class_section_id = cs.id AND x.date = d.date))`;
+function missedDays(school, year, today) {
+  const from = addDays(today, -school.attendanceEditDays);
+  const [start, yesterday] = [year.startDate > from ? year.startDate : from, addDays(today, -1)];
+  return { s: school.id, from: start, to: yesterday < year.endDate ? yesterday : year.endDate };
+}
+
 // Today's school-wide status for the dashboard: which sections are done/pending, plus absentees.
-async function today(req, yearId) {
+async function today(req, year) {
   const date = todayIn(req.school.timezone);
   const sectionsQuery = m.sequelize.query(
-    `SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
+    `${WITH_DAYS} SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength,
             (SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM teacher_assignments ta JOIN users u ON u.id = ta.user_id AND u.status = 'active'
-             WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher') AS "teacherName"
+             WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher') AS "teacherName", ${MISSED} AS missed
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN attendance_sessions s ON s.class_section_id = cs.id AND s.date = :date
      WHERE cs.academic_year_id = :y ORDER BY g.sort_order, cs.sort_order, cs.name`,
-    { replacements: { date, y: yearId }, type: QueryTypes.SELECT },
+    { replacements: { date, y: year.id, ...missedDays(req.school, year, date) }, type: QueryTypes.SELECT },
   );
   const absenteesQuery = m.sequelize.query(
     `SELECT st.id, st.name, st.guardian_name AS "guardianName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
             cs.name AS "sectionName", st.photo_key AS "photoKey"
      FROM attendance a JOIN students st ON st.id = a.student_id JOIN class_sections cs ON cs.id = a.class_section_id
      WHERE a.school_id = :s AND a.academic_year_id = :y AND a.date = :date AND a.status = 'A' ORDER BY cs.name, st.name`,
-    { replacements: { s: req.school.id, y: yearId, date }, type: QueryTypes.SELECT },
+    { replacements: { s: req.school.id, y: year.id, date }, type: QueryTypes.SELECT },
   );
   const [holiday, sections, absentees] = await Promise.all([holidayOn(req.school, date), sectionsQuery, absenteesQuery]);
   return { date, holiday, sections, absentees: await storage.withThumbs(absentees) };
 }
 
-module.exports = { getSheet, saveSheet, register, today, holidayOn, lockReason, PRESENT };
+module.exports = { getSheet, saveSheet, register, classMonth, today, holidayOn, lockReason, WITH_DAYS, MISSED, missedDays, PRESENT };

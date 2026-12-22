@@ -56,13 +56,14 @@ async function buildPlan(schoolId, sourceYearId, { name, startDate, endDate }) {
     name,
     startDate,
     endDate,
-    activate: false,
     copy: { subjects: true, syllabus: true, assignments: true },
     sections: targets,
     promotions,
   };
 }
 
+// Until the source year ends, its children stay in class. Those who leave are out from the day after its last day; that date
+// also tells them from children who left by themselves (years.service.js).
 const EXIT_STATUS = { promote: 'promoted', detain: 'detained', leave: 'left', graduate: 'graduated' };
 const STUDENT_STATUS = { promote: 'active', detain: 'active', leave: 'left', graduate: 'graduated' };
 const CHUNK = 1000;
@@ -82,7 +83,7 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
   for (const ids of chunks([...byId.keys()])) {
     olds.push(
       ...(await q(
-        `SELECT e.id, e.school_id AS "schoolId", e.student_id AS "studentId", e.academic_year_id AS "yearId", y.end_date AS "endDate", ${inClass('e')} AS here
+        `SELECT e.id, e.school_id AS "schoolId", e.student_id AS "studentId", e.academic_year_id AS "yearId", y.end_date AS "endDate", y.end_date + 1 AS "dayAfter", ${inClass('e')} AS here
          FROM enrollments e JOIN academic_years y ON y.id = e.academic_year_id WHERE e.id IN (:ids) FOR UPDATE OF e`,
         { ids },
         QueryTypes.SELECT,
@@ -110,7 +111,7 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
     await q(
       `UPDATE enrollments e SET status = v.status, exited_on = v.exited_on, updated_at = now()
        FROM unnest(ARRAY[:ids]::int[], ARRAY[:statuses]::text[], ARRAY[:dates]::date[]) AS v(id, status, exited_on) WHERE e.id = v.id`,
-      { ids: rows.map((r) => r.id), statuses: rows.map((r) => EXIT_STATUS[r.action]), dates: rows.map((r) => r.endDate) },
+      { ids: rows.map((r) => r.id), statuses: rows.map((r) => EXIT_STATUS[r.action]), dates: rows.map((r) => (r.action === 'leave' ? r.dayAfter : r.endDate)) },
     );
     // One new enrollment per child (a child can appear once per target year).
     const moving = [...new Map(rows.filter((r) => r.targetSectionId).map((r) => [r.studentId, r])).values()];
@@ -149,20 +150,23 @@ async function applyPromotions(items, { targetYear, sourceYearId, transaction })
   return counts;
 }
 
+// Everybody who changes a school's years holds its row, so two changes never miss each other (admissions take it too).
+async function lockSchool(schoolId, transaction) {
+  const [school] = await m.sequelize.query(`SELECT id, timezone FROM schools WHERE id = :schoolId FOR NO KEY UPDATE`, {
+    replacements: { schoolId },
+    transaction,
+    type: QueryTypes.SELECT,
+  });
+  return school;
+}
+
 async function assertNoOverlap(schoolId, startDate, endDate, transaction, exceptId) {
+  await lockSchool(schoolId, transaction);
   const overlap = await m.AcademicYear.count({
     where: { schoolId, startDate: { [Op.lte]: endDate }, endDate: { [Op.gte]: startDate }, ...(exceptId ? { id: { [Op.ne]: exceptId } } : {}) },
     transaction,
   });
   if (overlap) throw conflict('YEAR_OVERLAP');
-}
-
-async function activateYear(year, transaction) {
-  await m.AcademicYear.update(
-    { status: 'closed', closedAt: new Date() },
-    { where: { schoolId: year.schoolId, status: 'active', id: { [Op.ne]: year.id } }, transaction },
-  );
-  await year.update({ status: 'active' }, { transaction });
 }
 
 // Creates the whole next year in one transaction. Idempotent per key: retries return the first result.
@@ -272,8 +276,6 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
       { targetYear: year, sourceYearId: source.id, transaction },
     );
 
-    if (plan.activate) await activateYear(year, transaction);
-
     const summary = {
       academicYearId: year.id,
       name: year.name,
@@ -282,11 +284,10 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
       topics: topicCount,
       assignments: assignmentCount,
       promotions: counts,
-      activated: Boolean(plan.activate),
     };
     await m.RolloverRun.create({ schoolId, idempotencyKey, academicYearId: year.id, summary, createdBy: userId }, { transaction });
     return summary;
   });
 }
 
-module.exports = { buildPlan, applyPlan, applyPromotions, activateYear, assertNoOverlap, mapTarget };
+module.exports = { buildPlan, applyPlan, applyPromotions, assertNoOverlap, lockSchool, mapTarget };

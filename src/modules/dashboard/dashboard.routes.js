@@ -45,6 +45,10 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
               (SELECT count(*) FROM class_sections WHERE academic_year_id = :y)::int AS sections,
               (SELECT count(*) FROM subjects WHERE academic_year_id = :y)::int AS subjects,
               (SELECT count(*) FROM grades WHERE school_id = :s)::int AS grades,
+              (SELECT count(*) FROM students st WHERE st.school_id = :s AND st.status = 'active'
+                 AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = st.id AND e.academic_year_id = :y)
+                 AND EXISTS (SELECT 1 FROM enrollments e JOIN academic_years oy ON oy.id = e.academic_year_id
+                               WHERE e.student_id = st.id AND oy.start_date < (SELECT start_date FROM academic_years WHERE id = :y)))::int AS "withoutClass",
               (SELECT count(*) FROM (SELECT DISTINCT ON (h.student_id) h.needs_follow_up FROM health_checks h JOIN students st ON st.id = h.student_id
                  WHERE h.school_id = :s AND ${atSchool('st')} ORDER BY h.student_id, h.checked_on DESC, h.id DESC) x WHERE x.needs_follow_up)::int AS "healthFollowUps"`,
       { s, y },
@@ -105,7 +109,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
        ORDER BY k.days DESC, st.name LIMIT 50`,
       { s, y, date, from: addDays(date, -60), recent: addDays(date, -7), min: 3 },
     ),
-    req.year ? attendance.today(req, y) : null,
+    req.year ? attendance.today(req, req.year) : null,
   ]);
   res.json({
     data: {
@@ -135,7 +139,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   const date = todayIn(req.school.timezone);
   const mine = !isStaff(req);
   const sectionsQuery = q(
-    `SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher",
+    `${attendance.WITH_DAYS} SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher", ${attendance.MISSED} AS missed,
             s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
@@ -143,7 +147,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
      LEFT JOIN attendance_sessions s ON s.class_section_id = cs.id AND s.date = :date
      WHERE cs.academic_year_id = :y ${mine ? 'AND ta.id IS NOT NULL' : ''}
      GROUP BY cs.id, s.id, g.sort_order ORDER BY bool_or(ta.role = 'class_teacher') DESC NULLS LAST, g.sort_order, cs.sort_order, cs.name`,
-    { u: req.user.id, date, y: req.year.id },
+    { u: req.user.id, date, y: req.year.id, ...attendance.missedDays(req.school, req.year, date) },
   );
   const subjectsQuery = q(
     `SELECT sb.id, sb.name, cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done

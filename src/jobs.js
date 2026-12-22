@@ -1,8 +1,10 @@
 const { QueryTypes } = require('sequelize');
 const sequelize = require('./config/db');
 const logger = require('./utils/logger');
+const { settleDueYears } = require('./modules/years/years.service');
 
 const SIX_HOURS = 6 * 3600 * 1000;
+const FIVE_MINUTES = 5 * 60 * 1000;
 
 // Housekeeping: audit retention (2 years) expired refresh tokens and used request keys.
 async function runMaintenance() {
@@ -15,6 +17,19 @@ async function runMaintenance() {
   }
 }
 
-const startJobs = () => setInterval(runMaintenance, SIX_HOURS).unref();
+// A prepared academic year starts on its first day, a few minutes after midnight of the school.
+async function startDueYears() {
+  try {
+    await settleDueYears();
+  } catch (err) {
+    logger.error({ err }, 'starting academic years failed');
+  }
+}
 
-module.exports = { startJobs, runMaintenance };
+function startJobs() {
+  setInterval(runMaintenance, SIX_HOURS).unref();
+  setInterval(startDueYears, FIVE_MINUTES).unref();
+  startDueYears(); // the server may have been off on that day
+}
+
+module.exports = { startJobs, runMaintenance, startDueYears };
