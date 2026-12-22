@@ -45,6 +45,10 @@ if (cluster.isPrimary && processes > 1) {
   const { startJobs } = require('./jobs');
 
   const server = createApp().listen(env.PORT, () => logger.info(`API listening on ${env.PORT}`));
+  // A proxy or tunnel in front reuses idle connections (Cloudflare Tunnel: 90 s, AWS load balancer: 60 s). The API must
+  // keep them open longer, or a request sent just as it hangs up (Node's default: 5 s) fails with a 502.
+  server.keepAliveTimeout = 95000;
+  server.headersTimeout = 100000;
   if (!cluster.worker || process.env.HOUSEKEEPING) startJobs();
 
   process.on('unhandledRejection', (err) => logger.error({ err }, 'unhandled rejection'));

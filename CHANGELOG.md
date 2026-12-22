@@ -21,6 +21,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - Impossible dates (31 February), huge ids, broken URLs and other wrong input get a 400 with the field, not a 500.
 - Excel exports fail no more when a year or class is called `2026/27` or contains `[ ]`.
 - While the database restarts the API answers `503 UNAVAILABLE` instead of a 500, so phones keep attendance and retry.
+- Random 502s behind a tunnel or load balancer that reuses connections: the API keeps idle ones open longer than they do.
 - `create-owner` normalises the mobile number and refuses an existing account, a wrong email or a short password.
 - `npm run stack` on a fresh machine: the private permissions used for `.env.stack` also applied to the web app it
   cloned, so nginx could not read its files and the web container kept restarting. Both images now make their code
