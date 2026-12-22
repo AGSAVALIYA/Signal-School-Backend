@@ -48,10 +48,10 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
               (SELECT count(*) FROM students st WHERE st.school_id = :s AND st.status = 'active'
                  AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = st.id AND e.academic_year_id = :y)
                  AND EXISTS (SELECT 1 FROM enrollments e JOIN academic_years oy ON oy.id = e.academic_year_id
-                               WHERE e.student_id = st.id AND oy.start_date < (SELECT start_date FROM academic_years WHERE id = :y)))::int AS "withoutClass",
+                               WHERE e.student_id = st.id AND oy.start_date < :start))::int AS "withoutClass",
               (SELECT count(*) FROM (SELECT DISTINCT ON (h.student_id) h.needs_follow_up FROM health_checks h JOIN students st ON st.id = h.student_id
                  WHERE h.school_id = :s AND ${atSchool('st')} ORDER BY h.student_id, h.checked_on DESC, h.id DESC) x WHERE x.needs_follow_up)::int AS "healthFollowUps"`,
-      { s, y },
+      { s, y, start: req.year?.startDate ?? null },
     ),
     q(
       `SELECT date, sum(present_count + late_count)::int AS present, sum(present_count + late_count + absent_count + leave_count)::int AS marked
@@ -62,7 +62,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
       // Counted per child from the covering index first (no table reads), then joined to names.
       `WITH counts AS (
          SELECT student_id, class_section_id, count(*) FILTER (WHERE status IN ('P','LATE')) AS present, count(*) AS marked
-         FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date IN (${countedDays}) GROUP BY 1, 2
+         FROM attendance a WHERE school_id = :s AND academic_year_id = :y AND date = ANY (ARRAY(${countedDays})) GROUP BY 1, 2
        )
        SELECT st.id, st.name, cs.name AS "sectionName", st.guardian_phone AS "guardianPhone", st.guardian_language AS "guardianLanguage",
               st.photo_key AS "photoKey", round(100.0 * c.present / c.marked)::int AS percent, c.marked::int AS marked
@@ -139,7 +139,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   const date = todayIn(req.school.timezone);
   const mine = !isStaff(req);
   const sectionsQuery = q(
-    `${attendance.WITH_DAYS} SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher", ${attendance.MISSED} AS missed,
+    `${attendance.WITH_GAPS} SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher", ${attendance.MISSED} AS missed,
             s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id

@@ -98,9 +98,22 @@ Key decisions:
 
 ## Academic years
 
-`planned → active → closed`. Exactly one active year per school (partial unique index). Closed years are read-only for
-everyone until an admin unlocks them for 5–240 minutes with a reason. The rollover wizard builds a plan (`/preview`, no
-writes), the admin edits it, then `/rollover` applies it in one transaction.
+`planned → active → closed`, and **the dates decide**. There is no button to switch the year: a school that forgot it worked
+in the wrong year for weeks. `settleYears()` (`years.service.js`) runs after every change of a year and every 5 minutes for
+all schools:
+
+- The current (`active`) year is the latest one with classes whose first day has come. Years before it are `closed`, later ones
+  `planned`. Exactly one is active per school (partial unique index). A new school's only year is current from the start.
+- A year without classes never takes over from one with classes: an empty year would leave the teachers without a class.
+- Between two years the old one stays current (lists, phone numbers and marks keep working); the app says that it is over.
+- When a new year begins, the old one closes but can be corrected for 30 more days, because results are often written after
+  the last day. Later an admin unlocks it for 5–240 minutes with a reason. Otherwise closed years are read-only for everyone.
+- Children who came after the new year was prepared move up by themselves on its first day when their next class is clear.
+  The others are counted on the dashboard and placed by the principal (`/unplaced`, `/promotions`).
+
+The wizard builds a plan (`/preview`, no writes), the admin edits it, then `/rollover` applies it in one transaction. Until the
+new year has begun it can be discarded whole and prepared again. Children can be admitted into it: they are in its registers
+from its first day.
 
 ## Offline & performance (web)
 

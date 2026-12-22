@@ -4,7 +4,7 @@
 // DESTROYS all existing data in the target database. Deterministic: the same date gives the same data.
 //
 // Usage: npm run db:seed            (refuses NODE_ENV=production unless --force)
-//        npm run db:seed -- --school-day   today is a school day even on a Sunday (no weekly holiday; for screenshots)
+//        npm run db:seed -- --school-day   today is a school day, even on a Sunday (the school is then closed on Mondays; for screenshots)
 //        npm run db:seed:qa         the demo plus the fixed children and logins used by manual-qa/ in the web app
 //                                   repository (implies --school-day)
 // Logins (password "password123"): owner@demo.test, principal@demo.test, clerk@demo.test, sunita@demo.test (class
@@ -35,6 +35,7 @@ const q = (sql, replacements, type = QueryTypes.SELECT) => m.sequelize.query(sql
 const TZ = 'Asia/Kolkata';
 const QA = process.argv.includes('--qa');
 const SCHOOL_DAY = QA || process.argv.includes('--school-day');
+const weekdayOf = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
 const today = todayIn(TZ);
 const yesterday = addDays(today, -1);
 const startYear = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 6 ? 1 : 0);
@@ -334,7 +335,7 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
     list.forEach((x, i) => (x.e.id = created[i].id));
   }
 
-  // Attendance for every school day (no Sundays or holidays), from each child's own likelihood of being absent,
+  // Attendance for every school day (no weekly or other holidays), from each child's own likelihood of being absent,
   // more absences in the monsoon months. Taken by the class teacher at about 9:45.
   await q(`CREATE TEMP TABLE IF NOT EXISTS demo_rates (student_id INT PRIMARY KEY, rate INT)`, {}, QueryTypes.RAW);
   await q(`TRUNCATE demo_rates`, {}, QueryTypes.RAW);
@@ -351,7 +352,7 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
      CROSS JOIN LATERAL generate_series(greatest(e.enrolled_on, y.start_date), least(coalesce(e.exited_on, y.end_date), :yesterday::date), interval '1 day') d
      CROSS JOIN LATERAL (SELECT abs(hashtext(e.id || ':' || d::date)) % 100 AS h,
                                 CASE WHEN extract(month FROM d) IN (7, 8) THEN 6 ELSE 0 END AS monsoon) x
-     WHERE e.school_id = :school AND extract(dow FROM d) <> 0
+     WHERE e.school_id = :school AND extract(dow FROM d) <> ALL ((SELECT weekly_offs FROM schools WHERE id = e.school_id)::int[])
        AND NOT EXISTS (SELECT 1 FROM holidays h WHERE h.school_id = e.school_id AND h.date = d::date)`,
     { school: school.id, yesterday, tz: TZ },
     QueryTypes.INSERT,
@@ -376,11 +377,17 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
       QueryTypes.UPDATE,
     );
 
+  // One class forgot a day this week: the app asks for it, and the office sees it.
+  if (recent[2] > addDays(today, -7))
+    await q(
+      `DELETE FROM attendance WHERE class_section_id = :s AND date = :d`,
+      { s: sections[`${years.length - 1}:3`]?.id ?? 0, d: recent[2] },
+      QueryTypes.DELETE,
+    );
+
   // Today: most classes have already taken attendance; two are still waiting (one is Std 1 A, for trying it out).
   const isSchoolDay =
-    (SCHOOL_DAY || new Date(`${today}T00:00:00Z`).getUTCDay() !== 0) &&
-    today >= current.startDate &&
-    !(await m.Holiday.findOne({ where: { schoolId: school.id, date: today } }));
+    !school.weeklyOffs.includes(weekdayOf(today)) && today >= current.startDate && !(await m.Holiday.findOne({ where: { schoolId: school.id, date: today } }));
   if (isSchoolDay) {
     const waiting = [1, 3];
     await q(
@@ -537,6 +544,7 @@ async function seed() {
   const started = Date.now();
   await m.sequelize.query(`TRUNCATE organizations RESTART IDENTITY CASCADE`);
   const pw = await hashPassword('password123');
+  const weeklyOffs = [SCHOOL_DAY && weekdayOf(today) === 0 ? 1 : 0];
   const org = await m.Organization.create({ name: 'Signal Shala Trust (demo)', headOffice: 'Thane', contactNumber: '022 2500 0000' });
   const thane = await m.School.create({
     organizationId: org.id,
@@ -547,7 +555,7 @@ async function seed() {
     grPrefix: 'SS-',
     defaultLanguage: 'mr',
     theme: 'signal',
-    ...(SCHOOL_DAY && { weeklyOffs: [] }),
+    weeklyOffs,
   });
   const nerul = await m.School.create({
     organizationId: org.id,
@@ -557,7 +565,7 @@ async function seed() {
     grPrefix: 'SN-',
     defaultLanguage: 'mr',
     theme: 'marigold',
-    ...(SCHOOL_DAY && { weeklyOffs: [] }),
+    weeklyOffs,
   });
   const users = await makeUsers(org, pw, { thane, nerul });
   if (QA)

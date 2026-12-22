@@ -37,7 +37,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/app.js` | Express app: helmet, CORS, request id, pino, rate limit, `/health`, signed `/files`, `/api/v1` |
 | `src/routes.js` | Mounts modules. Everything after `auth` runs through `authenticate` + `schoolScope` |
 | `src/config/permissions.js` | **The** role → permission matrix (mirrored in the web app's `shared/utils/permissions.js`) |
-| `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard |
+| `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
 | `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `once` (saves sent twice), `text`, `logger`, `passwords` |
@@ -51,6 +51,9 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 2. **Permissions.** Gate writes with `requirePerm('area.action')`; teachers also need `assertSectionWrite(req, sectionId, subjectId?)`.
 3. **Closed academic years are read-only**: call `assertYearWritable(year)` before writing year-scoped data, or
    `assertYearIdWritable(yearId)` when the record only knows its year's id (subject, activity, assignment).
+   **The dates decide which year is current**; nobody switches it by hand and no route sets `status`. Whatever adds, changes
+   or removes a year calls `settleYears()` afterwards (`years.service.js`; a job does it every 5 minutes as well). The day
+   from which a child is in a register comes from `firstDay()`, so nobody is in class before the year begins.
 4. **Errors are codes**, never prose: `throw badRequest('CODE')` / `new AppError(status, 'CODE')`. A new code needs an
    English message in `src/utils/errors.js` **and** translations in the web app's 4 locale files.
 5. **Validate input with zod** via `validate({ body, query, params })`; read parsed values from `req.v.*` (Express 5 `req.query` is read-only).

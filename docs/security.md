@@ -15,6 +15,7 @@ least access their job needs.
 | Password guessing | Script tries passwords | Login rate limit (20 failed logins / 15 min / IP, so a school behind one address can still log in), account lock after 10 failures (15 min), scrypt hashes (32 MiB, Node core; older bcrypt hashes upgraded at login), same answer and similar timing for unknown users |
 | Taking over a stronger account | A principal resets an owner's password and logs in as the owner | Only owners change, reset or deactivate somebody who is an owner in any school of the trust; nobody changes their own role; tests |
 | Entering another school | A principal adds a person of another school to their own and resets their password | Email, phone, password and status of someone who works in several schools: only an owner, or an admin of all those schools; tests |
+| First-login link read by somebody else | The WhatsApp message with the link is forwarded | The link holds the temporary password and nothing more: it works only until the person has chosen their own password, and a reset makes a new one. It stands after the `#`, so it never reaches a server or its log, and the app removes it from the address at once |
 | Forged tokens | `alg: none`, other secret | JWT verified with HS256 only; secret ≥ 32 chars enforced in production; example secret refused |
 | Public photo links | Photo URL shared or guessed | S3 bucket private with 2-hour signed URLs; local storage serves files only with HMAC-signed, expiring links; random UUID keys |
 | Malicious uploads | Script disguised as JPEG; decompression bomb | Type allow-list, size limits (8 MB photo, 5 MB sheet), every image decoded and re-encoded by sharp (EXIF/GPS stripped, ≤ 40 MP), invalid images → `FILE_TYPE` |
@@ -23,7 +24,7 @@ least access their job needs.
 | Abuse / DoS | Flood of requests | 1 MB JSON limit (5 MB for the student import), per-IP rate limit (600/min), list page size ≤ 100, import ≤ 2000 rows |
 | Children's data or tokens in logs | Somebody reads the server log | Request lines hold method, path, names of query fields, status, time and IP only: no headers, search words, photo-link signatures or SQL values (`src/utils/logger.js`, tested) |
 | Log injection | Crafted `X-Request-Id` | Accepted only if `[\w.-]{1,64}`, else replaced |
-| Insider mistakes | Clerk deletes a year with data | Children are never hard-deleted; years with data cannot be deleted; closed years read-only; **audit log** of every change (2 years) |
+| Insider mistakes | Clerk deletes a year with data | Children are never hard-deleted; years with data cannot be deleted; closed years read-only; a year that has begun, or into which children were admitted, cannot be discarded; **audit log** of every change (2 years) |
 
 ## Privacy choices
 

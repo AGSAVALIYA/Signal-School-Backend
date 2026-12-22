@@ -5,6 +5,28 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Academic years: the dates decide
+- **Nobody switches the year any more.** A prepared year starts by itself on its first day and the old one closes; `/activate` and
+  `/close` are gone. An empty year never takes over, so no teacher stands without a class. Between two years the old one stays
+  current.
+- The old year can be corrected for 30 days after the new one began (results are often written late); `/lock` ends it earlier.
+- Children who were admitted after the new year was prepared move up by themselves when their next class is clear. The others are
+  counted on the dashboard (`counts.withoutClass`) and listed with a suggestion (`GET /academic-years/:id/unplaced`).
+- Children can be admitted, imported and readmitted into the prepared year; they are in its registers from its first day.
+- A prepared year can be discarded and prepared again until it begins or a child was admitted into it.
+- Children move along when a year's first or last day changes; dates that would leave attendance outside are refused
+  (`YEAR_DATES_IN_USE`).
+
+### Added
+- `GET /attendance/calendar`: a class's month with how many came, forgotten days and holidays. `missed` in `/today`,
+  `/attendance/today` and `/dashboard`: earlier school days without attendance that can still be filled in.
+- A child's month says where each day was marked and counts late arrivals; the history gives the state and first day of each year.
+- The demo data has a class that forgot a day; `--school-day` keeps the school's weekly holiday.
+
+### Performance
+- Discarding a prepared year of 1,200 children: 2.8 → 0.11 s (migration `0009-cascade-indexes`). A third load test compares the
+  old and new version: no request failed and nothing became slower (`docs/performance.md`).
+
 ### Changed
 - `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other`
   (migration `0008-guardian-relation` translates what was typed before; unknown words become `other`), so that the app can say

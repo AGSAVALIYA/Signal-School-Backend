@@ -16,6 +16,7 @@ async function main() {
   const sections = (await get('/sections')).data;
   const student = (await get('/students?pageSize=1')).data[0];
   const subject = sections[0].Subjects[0];
+  const year = (await get('/academic-years')).data.find((y) => y.status === 'active');
   const month = new Date().toISOString().slice(0, 7);
   const paths = {
     'students list (50)': '/students?pageSize=50',
@@ -25,6 +26,7 @@ async function main() {
     'student month': `/students/${student.id}/attendance?month=${month}`,
     'attendance sheet': `/attendance/sections/${sections[0].id}/${new Date().toISOString().slice(0, 10)}`,
     'attendance today': '/attendance/today',
+    'class calendar (month)': `/attendance/calendar?sectionId=${sections[0].id}&month=${month}`,
     'register (month)': `/attendance/register?sectionId=${sections[0].id}&month=${month}`,
     dashboard: '/dashboard',
     'teacher home': '/today',
@@ -33,6 +35,8 @@ async function main() {
     'report card': `/report-cards/${student.id}?term=S1`,
     'diary (student)': `/diary/students/${student.id}`,
     sections: '/sections',
+    'academic years': '/academic-years',
+    'children without a class': `/academic-years/${year.id}/unplaced`,
   };
   const rows = [];
   for (const [name, path] of Object.entries(paths)) {

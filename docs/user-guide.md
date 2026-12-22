@@ -6,14 +6,14 @@ your language on the login screen or under **Me**. Everything below works the sa
 ## For teachers
 
 ### First login
-1. The office gives you a **mobile number** (or email) and a **temporary password** (often on WhatsApp).
-2. Open the app link, tap your language, type the number and password, tap **Log in**.
-3. Choose your own password (at least 8 letters/numbers) and type it twice. Done — next time you stay logged in.
+1. The office sends you a WhatsApp message. Tap the **link** in it: the app opens, your number and password are filled in.
+2. Tap your language, then **Log in**. (No WhatsApp? Open the app and type the number and the password from the office.)
+3. Choose your own password (at least 8 letters/numbers). Done — next time you stay logged in. The link works only once.
 4. On the first page a card says **Put Signal School on your phone**: tap **Install**. The app then has its own picture on
    your home screen, opens without internet too, and updates itself. You do not need the Play Store. No card? In Chrome tap
    **⋮ → Add to Home screen**; on an iPhone tap **Share → Add to Home Screen**. You find it again under **Me**.
-5. At the bottom of the screen are **Today**, **Attendance**, **Students**, **Syllabus** and **More** (marks, your
-   profile and the rest). On a computer the same list is on the left.
+5. At the bottom of the screen are **Today**, **Attendance**, **Students**, **Syllabus** and **Marks**. Your picture at the
+   top right opens **Me** (language, password, log out). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
 1. **Today** starts with a blue block for what to do now. In the morning that is your class: tap **Take attendance**.
@@ -21,8 +21,11 @@ your language on the login screen or under **Me**. Everything below works the sa
    come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. Above the list you
    see how many are present, on leave and absent, and a line in green, orange and red like a traffic light. (**Mark everyone present**, below the last child, starts over.)
 3. Tap the big **Save attendance** button. It turns into a green tick with the result, and **Today** says "16 of 17 came".
-   Another day? Tap the date at the top right.
 4. Made a mistake? Tap that line to open it again, change, save again. You can correct the last few days (the office decides how many).
+
+**Another day, or forgot one?** Tap the date at the top right: the month of your class opens. Green days show how many came,
+orange days with a **!** were forgotten, grey ones are holidays. Tap a day to open it. **Today** also shows a line when you
+forgot a day of the last week.
 
 **No internet?** Save anyway. The button says "Saved on this phone" and the app uploads by itself later. Do not log out until it
 has uploaded — the app warns you if something is still waiting. If the school did not accept it (for example the date
@@ -33,7 +36,8 @@ was locked), a red message on top tells you which class and date to take again.
 
 ### Show a parent their child's month
 The child's page starts with the calendar of this month (green came, orange leave, red absent) and says "Came 16 of 18
-days"; the arrows above it go to the month before and after.
+days"; the arrows above it go to the month before and after. Tap a day to read more about it. **Send this month to the
+family** opens WhatsApp with the days written in the family's language.
 
 ### Things that move
 A button you tap opens into its page, and folds back when you go back. If you do not like that, or it makes you dizzy, turn on
@@ -51,13 +55,14 @@ A button you tap opens into its page, and folds back when you go back. If you do
   rest of the school.
 
 ### Marks
+- In the first month of a new school year a line on top, **Marks of last year**, leads to the old year, to finish its results.
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
   **Add a remark** opens a line for a few words about the child.
   On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
 
 ### Health camp
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
-  again** if the child must be seen again. The child is then listed under **More → Health follow-ups** until a later
+  again** if the child must be seen again. The child is then listed under **Health follow-ups** (last line of **Today**) until a later
   check-up without that tick.
 
 ## For the office (clerk) and principal
@@ -70,6 +75,9 @@ A button you tap opens into its page, and folds back when you go back. If you do
    attendance and health history stay together. Only if it is a different child, tap **No, add as a new child**.
 4. Add the guardian's name, **who it is to the child** (father, grandmother …), the phone and the **language**. The child's
    page then has a big button such as **Call grandmother**, and WhatsApp messages are in the family's own language.
+
+5. In spring, once next year is prepared, the form first asks **For which school year?** Choose next year for a child who
+   starts in June. It is then in its class from the first day; until then its page says when it starts.
 
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
@@ -105,27 +113,35 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
    **Nothing, it is the last class**.
 3. **Classes this year** (e.g. Std 1 A). Tap a class to open it: choose the **class teacher** and add the **subjects**
    (several at once: *Marathi, Hindi, Maths*). The pencil corrects a name. A class without a teacher is marked in the list.
-4. **Teachers & staff**: add teachers with their mobile number; **Send on WhatsApp** shares the temporary password.
+4. **Teachers & staff**: add teachers with their mobile number; **Send on WhatsApp** sends the link that logs them in.
 5. **Students**: add or import.
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
 **Today** starts with two numbers: **meals to serve** and **children absent** ("so far" until every class is done). Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
-come the last two weeks, children who need a doctor or a call, birthdays and the topics taught. Tap a line to open the page
+come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or a call, birthdays and the topics taught. Tap a line to open the page
 behind it.
 
 ### New academic year (once a year)
-**Academic years** → **Start new academic year** and follow the 5 steps: dates → classes → copy subjects/syllabus/
-teachers → move students → check and create. Every class moves up as a whole; open **Change single children** for those who
-stay in the same class, left or completed school. You can create it
-early and make it current on the first day: children who will leave or finish stay in their class lists until the last
-day of the old year.
+**Academic years** → **Start new academic year** and follow the 4 steps: name and dates → classes → children → check and
+create. Classes, subjects, chapters and teachers are taken over from this year. Every class moves up as a whole; open
+**Change single children** for those who stay in the same class, left or completed school.
+
+Do it any time before the first day, best in April. **The new year starts by itself on its first day**, and the old one
+closes; you do not switch anything. Until then everybody works in the old year as before. **Today** reminds you from 45 days
+before the end.
+
+- **Made a mistake?** **Academic years** → **Discard and prepare again**. Possible until the new year has begun or a child was
+  admitted for it. Single things (a class name, a teacher, a date) are easier to change in the prepared year itself.
+- **Children who came later** move up on the first day like the others. When it is not clear where a child belongs, **Today** and
+  **Academic years** say "1 child has no class yet": tap it and choose.
+- **Results of the old year** can still be entered for 30 days after the new one began.
 
 **Looking at another year:** **Academic years** → **Open this year** on that year. A yellow line on every screen says which
 year is open; its button leads back, and starting the app again always starts in the current year. Teachers and the office
 open an old year on a child's page → **Past years** → **Open this year**. Old years cannot be changed unless you **Unlock**
-them for a short time with a reason. A planned year is opened the same way, to get its classes and subjects ready.
+them for a short time with a reason. The next year is opened the same way, to get its classes and subjects ready.
 
 ### The look of the app
 **School settings → Look**. Tap a look to see it on your own screen first (nobody else sees it yet), then press

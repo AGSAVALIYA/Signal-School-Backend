@@ -228,12 +228,13 @@ async function classMonth(req, section, month) {
   };
 }
 
-// School days before today that a class can still fill in, as a column of a query over class_sections cs. Needs
-// `WITH days AS MATERIALIZED (countedDays)` in front and the replacements of missedDays().
-const WITH_DAYS = `WITH days AS MATERIALIZED (${countedDays})`;
-const MISSED = `(SELECT coalesce(json_agg(d.date ORDER BY d.date), '[]') FROM days d
-   WHERE d.date > (SELECT min(f.date) FROM attendance_sessions f WHERE f.class_section_id = cs.id)
-     AND NOT EXISTS (SELECT 1 FROM attendance_sessions x WHERE x.class_section_id = cs.id AND x.date = d.date))`;
+// School days before today that a class can still fill in, as a column of a query over class_sections cs. Needs WITH_GAPS
+// in front and the replacements of missedDays(). The gaps of all classes are found at once, from the few days in question.
+const WITH_GAPS = `WITH gaps AS MATERIALIZED (
+   SELECT c.id AS section_id, d.date FROM class_sections c CROSS JOIN (${countedDays}) d WHERE c.academic_year_id = :y
+   EXCEPT SELECT class_section_id, date FROM attendance_sessions WHERE school_id = :s AND date BETWEEN :from AND :to)`;
+const MISSED = `(SELECT coalesce(json_agg(gap.date ORDER BY gap.date), '[]') FROM gaps gap
+   WHERE gap.section_id = cs.id AND gap.date > (SELECT min(f.date) FROM attendance_sessions f WHERE f.class_section_id = cs.id))`;
 function missedDays(school, year, today) {
   const from = addDays(today, -school.attendanceEditDays);
   const [start, yesterday] = [year.startDate > from ? year.startDate : from, addDays(today, -1)];
@@ -244,7 +245,7 @@ function missedDays(school, year, today) {
 async function today(req, year) {
   const date = todayIn(req.school.timezone);
   const sectionsQuery = m.sequelize.query(
-    `${WITH_DAYS} SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
+    `${WITH_GAPS} SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength,
             (SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM teacher_assignments ta JOIN users u ON u.id = ta.user_id AND u.status = 'active'
              WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher') AS "teacherName", ${MISSED} AS missed
@@ -264,4 +265,4 @@ async function today(req, year) {
   return { date, holiday, sections, absentees: await storage.withThumbs(absentees) };
 }
 
-module.exports = { getSheet, saveSheet, register, classMonth, today, holidayOn, lockReason, WITH_DAYS, MISSED, missedDays, PRESENT };
+module.exports = { getSheet, saveSheet, register, classMonth, today, holidayOn, lockReason, WITH_GAPS, MISSED, missedDays, PRESENT };

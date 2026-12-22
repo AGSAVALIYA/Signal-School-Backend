@@ -71,7 +71,7 @@ async function studentDto(student, enrollment) {
 function history(schoolId, studentId) {
   return m.sequelize.query(
     `SELECT e.id AS "enrollmentId", e.status, e.roll_number AS "rollNumber", e.enrolled_on AS "enrolledOn", e.exited_on AS "exitedOn",
-       y.id AS "academicYearId", y.name AS "yearName", y.status AS "yearStatus", s.id AS "sectionId", s.name AS "sectionName",
+       y.id AS "academicYearId", y.name AS "yearName", y.status AS "yearStatus", y.start_date AS "yearStart", s.id AS "sectionId", s.name AS "sectionName",
        coalesce(a.present, 0) AS present, coalesce(a.absent, 0) AS absent, coalesce(a.leave, 0) AS leave,
        (SELECT json_agg(json_build_object('subject', sb.name, 'term', r.term, 'grade', r.grade, 'marks', r.marks, 'maxMarks', r.max_marks) ORDER BY sb.sort_order, r.term)
           FROM report_entries r JOIN subjects sb ON sb.id = r.subject_id WHERE r.enrollment_id = e.id) AS reports

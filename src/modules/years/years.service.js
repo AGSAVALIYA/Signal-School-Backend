@@ -84,7 +84,8 @@ async function classesOf(year, transaction) {
   );
 }
 
-// Children who are at the school but have no class in `year`, with the class each would normally go to.
+// Children who are at the school but have no class in `year`, with the class each would normally go to (`targetKey`) and the
+// one for staying another year (`stayKey`).
 async function unplaced(year, transaction) {
   const sections = await classesOf(year, transaction);
   const grades = await m.Grade.findAll({ where: { schoolId: year.schoolId }, transaction });
@@ -106,14 +107,12 @@ async function unplaced(year, transaction) {
   const targets = sections.map((s) => ({ ...s, name: s.oldName }));
   const promotions = children.map(({ gradeId, forNextYear, ...child }) => {
     const from = { id: child.fromSectionId, gradeId, name: child.fromSectionName };
-    if (forNextYear) {
-      const same = targets.filter((t) => t.gradeId === gradeId);
-      const target = same.find((t) => t.copiedFromId === from.id || t.name === from.name) ?? (same.length === 1 ? same[0] : null);
-      return { ...child, action: 'detain', targetKey: target?.key ?? null, forNextYear };
-    }
+    const same = targets.filter((t) => t.gradeId === gradeId);
+    const stayKey = (same.find((t) => t.copiedFromId === from.id || t.name === from.name) ?? (same.length === 1 ? same[0] : null))?.key ?? null;
+    if (forNextYear) return { ...child, action: 'detain', targetKey: stayKey, stayKey, forNextYear };
     const grade = gradeById.get(gradeId);
     const last = grade.isFinal || !grade.nextGradeId;
-    return { ...child, action: last ? 'graduate' : 'promote', targetKey: last ? null : mapTarget(from, gradeById, targets) };
+    return { ...child, action: last ? 'graduate' : 'promote', targetKey: last ? null : mapTarget(from, gradeById, targets), stayKey };
   });
   return { sections: sections.map(({ key, gradeId, name }) => ({ key, gradeId, name })), promotions };
 }
@@ -190,7 +189,7 @@ async function discardYear(year, transaction) {
   await lockSchool(year.schoolId, transaction);
   await year.reload({ transaction });
   const [{ used }] = await select(
-    `SELECT EXISTS (SELECT 1 FROM attendance WHERE academic_year_id = :id)
+    `SELECT EXISTS (SELECT 1 FROM attendance a JOIN class_sections cs ON cs.id = a.class_section_id WHERE cs.academic_year_id = :id)
          OR EXISTS (SELECT 1 FROM enrollments WHERE academic_year_id = :id AND previous_enrollment_id IS NULL) AS used`,
     { id: year.id },
     transaction,

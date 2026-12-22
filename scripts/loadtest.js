@@ -49,7 +49,7 @@ function schoolDay() {
 }
 
 async function teacherRound(ctx, i) {
-  const { token, sections, date } = ctx;
+  const { token, sections, date, month } = ctx;
   const section = sections[i % sections.length];
   await call('teacher home', 'GET', '/today', token);
   const sheet = await call('attendance sheet', 'GET', `/attendance/sections/${section.id}/${date}`, token);
@@ -57,6 +57,7 @@ async function teacherRound(ctx, i) {
     const rows = sheet.rows.map((r, n) => ({ studentId: r.studentId, status: (n + i) % 9 === 0 ? 'A' : 'P' }));
     await call('save attendance', 'PUT', `/attendance/sections/${section.id}/${date}`, token, { rows, clientMarkedAt: new Date().toISOString() });
   }
+  if (i % 4 === 0) await call('class calendar', 'GET', `/attendance/calendar?sectionId=${section.id}&month=${month}`, token);
   await call('class list', 'GET', `/students?sectionId=${section.id}&pageSize=50`, token);
   await call('syllabus progress', 'GET', '/syllabus/progress', token);
 }
@@ -69,6 +70,7 @@ async function officeRound(ctx, i) {
   await call('student search', 'GET', `/students?q=${encodeURIComponent(student.name.split(' ')[0])}&pageSize=50`, token);
   await call('student profile', 'GET', `/students/${student.id}`, token);
   await call('student history', 'GET', `/students/${student.id}/history`, token);
+  await call('student month', 'GET', `/students/${student.id}/attendance?month=${month}`, token);
   if (i % 4 === 0) await call('monthly register', 'GET', `/attendance/register?sectionId=${sections[i % sections.length].id}&month=${month}`, token);
 }
 

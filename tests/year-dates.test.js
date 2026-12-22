@@ -168,7 +168,9 @@ describe('children who came after the new year was prepared', () => {
     expect((await as(S.admin).get('/dashboard')).body.data.counts.withoutClass).toBe(1);
     const { data } = (await as(S.admin).get(`/academic-years/${S.next.id}/unplaced`)).body;
     expect(data.sections.map((s) => s.name)).toEqual(['Std 1 A', 'Std 2 A']);
-    expect(data.promotions).toEqual([expect.objectContaining({ studentId: last, fromSectionName: 'Std 2 A', action: 'graduate', targetKey: null })]);
+    expect(data.promotions).toEqual([
+      expect.objectContaining({ studentId: last, fromSectionName: 'Std 2 A', action: 'graduate', targetKey: null, stayKey: String(S.n2.id) }),
+    ]);
     const items = [{ enrollmentId: data.promotions[0].enrollmentId, action: 'detain', targetSectionId: S.n2.id }];
     await as(S.admin).post(`/academic-years/${S.next.id}/promotions`).send({ items }).expect(200);
     expect((await as(S.admin).get('/dashboard')).body.data.counts.withoutClass).toBe(0);
@@ -180,7 +182,7 @@ describe('children who came after the new year was prepared', () => {
     const list = async () => (await as(S.admin).get(`/academic-years/${S.next.id}/unplaced`)).body.data.promotions;
     expect(await list()).toEqual([]);
     const late = await admit(S, S.s1);
-    expect(await list()).toEqual([expect.objectContaining({ studentId: late, action: 'promote', targetKey: String(S.n2.id) })]);
+    expect(await list()).toEqual([expect.objectContaining({ studentId: late, action: 'promote', targetKey: String(S.n2.id), stayKey: String(S.n1.id) })]);
     // Admitted straight into the prepared year: nothing to decide there.
     await admit(S, S.n1);
     expect(await list()).toHaveLength(1);

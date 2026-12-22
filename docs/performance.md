@@ -93,6 +93,39 @@ Measured on a 4-core machine that also runs Postgres and the load generator:
 With 2 processes the machine itself is the limit (≈ 90% CPU across API, Postgres and the load generator). A real
 school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
 
+### Third round
+
+After academic years began to follow the dates, and forgotten days and class calendars were added. Old and new code in both
+orders on the same 4-core machine, one API process, the same 1,200-child data; the ranges are the lowest and highest of 2 runs.
+No request failed in any run.
+
+| | Users | Before | After |
+|---|---:|---:|---:|
+| Requests/s | 10 | 355–380 | 379–387 |
+| | 50 | 429–455 | 433–450 |
+| | 100 | 402–449 | 407–471 |
+| Save attendance p95 (ms) | 10 | 74–77 | 71 |
+| | 50 | 314–332 | 304–348 |
+| | 100 | 600–643 | 495–614 |
+| Dashboard p95 (ms) | 10 | 49–71 | 50–51 |
+| | 50 | 165–171 | 165–187 |
+| | 100 | 409 | 357–455 |
+
+So the new features cost nothing measurable. The finished code with 2 processes and Redis, one run that also opens class calendars
+and children's months: 419 / 532 / 546 requests/s at 10 / 50 / 100 users, attendance saved in 63 / 235 / 536 ms (p95).
+
+| Whole-school job (1,200 children) | Time |
+|---|---:|
+| Wizard: preview / prepare the next year | 62 ms / about 0.3 s |
+| The new year starts: close the old one, move up late children | 114 ms |
+| The check every 5 minutes when nothing is due | 1 ms |
+| Discard a prepared year | 2,793 → **114 ms** |
+
+| Bottleneck | Fix |
+|---|---|
+| The first version of "forgotten days" asked per class and day: dashboard without cache 64 → 94 ms | The gaps of all classes are found in one step (classes × school days, minus the days taken): 61 ms |
+| Discarding a prepared year read whole tables for every deleted enrollment, because eight foreign keys had no index | Migration `0009-cascade-indexes`; mostly partial indexes, as most of these links are empty |
+
 ### Second round
 
 Old and new code, one after the other in both orders on the same quiet 4-core machine, each on its own freshly seeded

@@ -38,7 +38,7 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 429 | Too many attempts |
 | `FORBIDDEN`, `NO_SCHOOL` | 403 | Role not allowed / not assigned to this class / no school |
 | `NOT_FOUND` | 404 | Missing or another school's record |
-| `DUPLICATE`, `GR_DUPLICATE`, `IN_USE`, `YEAR_OVERLAP`, `YEAR_HAS_DATA`, `TOPIC_HAS_COMPLETION`, `NO_ACTIVE_YEAR`, `LAST_SCHOOL` | 409 | Conflicts |
+| `DUPLICATE`, `GR_DUPLICATE`, `IN_USE`, `YEAR_OVERLAP`, `YEAR_HAS_DATA`, `YEAR_DATES_IN_USE`, `TOPIC_HAS_COMPLETION`, `NO_ACTIVE_YEAR`, `LAST_SCHOOL` | 409 | Conflicts |
 | `YEAR_CLOSED`, `ATTENDANCE_LOCKED` | 423 | Read-only year / date older than the edit window |
 | `DATE_IN_FUTURE`, `DATE_OUTSIDE_YEAR`, `ROLLOVER_INVALID`, `WRONG_PASSWORD`, `FILE_TYPE` | 400 | |
 | `TOO_MANY_ROWS` | 400 | Import file with more than 2,000 children |
@@ -102,11 +102,13 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/academic-years` | any | with section and student counts |
-| POST / PATCH / DELETE | `/academic-years[/:id]` | owner, admin | first year becomes active; delete only empty planned years |
-| POST | `/academic-years/:id/activate`, `/close`, `/unlock` | owner, admin | unlock `{ minutes 5–240, reason }` |
+| POST / PATCH | `/academic-years[/:id]` | owner, admin | the dates decide which year is `active` (see architecture.md): nothing switches it. Children move with a changed first or last day; `409 YEAR_DATES_IN_USE` (`params.from`, `params.to`) when attendance lies outside the new dates |
+| DELETE | `/academic-years/:id` | owner, admin | discards a prepared year with its classes, subjects and syllabus; the children are back where the wizard found them. `409 YEAR_HAS_DATA` once it has begun or a child was admitted into it |
+| POST | `/academic-years/:id/unlock`, `/lock` | owner, admin | unlock a closed year with `{ minutes 5–240, reason }`; close it again before the time is over |
+| GET | `/academic-years/:id/unplaced` | owner, admin | children at the school without a class in this year: `sections` and `promotions` as in the preview, each with `targetKey` (suggested class, null when it is not clear) and `stayKey` (class for staying another year) |
 | POST | `/academic-years/rollover/preview` | owner, admin | plan only, no writes |
-| POST | `/academic-years/rollover` | owner, admin | `{ idempotencyKey, plan }`, single transaction |
-| POST | `/academic-years/:id/promotions` | owner, admin | late promotions; children who left are skipped, `processed` counts the others |
+| POST | `/academic-years/rollover` | owner, admin | `{ idempotencyKey, plan }`, single transaction; `summary.activated` says whether the new year began at once |
+| POST | `/academic-years/:id/promotions` | owner, admin | `{ items: [{ enrollmentId, action, targetSectionId?, reason? }] }` for children of `/unplaced`; children who left are skipped, `processed` counts the others |
 
 ### Students
 | Method | Path | Who | Notes |
@@ -114,8 +116,8 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | GET | `/students` | any | `sectionId`, `q` (name, GR prefix or guardian phone), `status` (`active`, `left`, `graduated`, `all`), `allYears`; paged. Lean rows: `id, name, grNumber, status, gender, guardianPhone, thumbUrl, todayStatus, enrollment { id, academicYearId, classSectionId, sectionName, rollNumber, status }`, in register order (class level, class, roll number); with `allYears=true` each child once with their latest class, by name |
 | POST | `/students` | teacher (own class), clerk (any class), admin, owner | GR auto if empty; `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other` |
 | GET | `/students/possible-duplicates?name&guardianPhone` | teacher, clerk, admin, owner | ≤ 5 children of this school with a similar name (trigram) or the same guardian phone, incl. those who left; for "Is this the same child?" |
-| GET | `/students/:id`, `/students/:id/history` | any | |
-| GET | `/students/:id/attendance?month=YYYY-MM` | any | every day of the month: status, holiday/weekly off, totals and % |
+| GET | `/students/:id`, `/students/:id/history` | any | history: one row per year, newest first, with `yearStatus` and `yearStart` (a child admitted for next year has a row of a `planned` year) |
+| GET | `/students/:id/attendance?month=YYYY-MM` | any | every day of the month: `status`, `remark`, `sectionId` (where it was marked), `holiday`, `off` (holiday or weekly off); totals (`late` is part of `present`) and % |
 | PATCH | `/students/:id` | as POST | |
 | POST | `/students/:id/photo` | as POST | multipart `photo`; stores a 1024 px photo and a 160 px thumbnail |
 | POST | `/students/:id/leave` | clerk, admin, owner | `{ date (not in the future), reason, note?, toSchool? }`; ends the child's class in every open year |
@@ -128,7 +130,8 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 |---|---|---|---|
 | GET | `/attendance/sections/:sectionId/:date` | any | sheet + `editable` / `lockReason` |
 | PUT | `/attendance/sections/:sectionId/:date` | teacher (own class), admin, owner | `{ rows: [{studentId, status P/A/L/LATE, remark?}], clientMarkedAt? }`; newest mark wins. Send `clientMarkedAt` only for a sheet that waited offline. Marks of children who left the class meanwhile are dropped, the rest is saved |
-| GET | `/attendance/today` | any | per-class status (`present`, `absent`, `leave`, `strength`, `submittedAt`, `teacherName` of the class teacher) + absentees with guardian phone & language |
+| GET | `/attendance/today` | any | per-class status (`present`, `absent`, `leave`, `strength`, `submittedAt`, `teacherName` of the class teacher, `missed`: earlier school days without attendance that can still be filled in) + absentees with guardian phone & language |
+| GET | `/attendance/calendar?sectionId&month=YYYY-MM` | any | every day of a class's month: `state` (`taken` with `present`/`absent`/`leave`, `missing`, `today`, `future`, `off`, `none` before the class first took attendance, `outside` the year) and `holiday` |
 | GET | `/attendance/register` | any | `sectionId`, `month=YYYY-MM`, `format=json|xlsx` |
 | GET | `/holidays?from&to` | any | `type`: `holiday` (no school) or `exam` / `event` (a normal school day that is shown in the calendar) |
 | POST | `/holidays` | owner, admin | `{ date, endDate?, name, type }` (`423 YEAR_CLOSED` for a day of a closed year); a range of up to 120 days, days already in the calendar are skipped, `meta.created` says how many were added |
@@ -148,8 +151,8 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | GET / POST | `/students/:id/health` | any / teacher, clerk, admin, owner |
 | DELETE | `/health/:id` | author, admin, owner |
 | GET | `/health/follow-ups` (paged; class, picture and guardian contact, longest waiting first) | any |
-| GET | `/dashboard` | any (web app: office roles) — counts, today, trend, at-risk (< 75%), `consecutiveAbsences` (latest 3+ marked days absent), syllabus, birthdays, `counts.healthFollowUps` |
-| GET | `/today` | any (teacher home) |
+| GET | `/dashboard` | any (web app: office roles) — counts, today, trend, at-risk (< 75%), `consecutiveAbsences` (latest 3+ marked days absent), syllabus, birthdays, `counts.healthFollowUps`, `counts.withoutClass` (see `/academic-years/:id/unplaced`) |
+| GET | `/today` | any (teacher home; `missed` per class as in `/attendance/today`) |
 | GET | `/audit?userId&areas&page&pageSize` | owner, admin — `areas` is a comma list of action prefixes (`attendance`, `student`, `syllabus`, `marks`, `diary`, `health`, `user`, `assignment`, `year`, `school`, `organization`, `section`, `subject`, `grade`, `activity`, `holiday`) |
 
 ### Files
