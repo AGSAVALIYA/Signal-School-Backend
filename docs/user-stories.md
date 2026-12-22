@@ -29,13 +29,13 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-10 | As a teacher my **home screen shows today's classes** | Each class says "Attendance not taken" or "done: 12 of 12 present (09:10)"; holidays and weekly offs are shown | ✅ |
+| US-10 | As a teacher my **home screen shows today's classes** | The class whose attendance is missing is the one blue block of the screen; afterwards a line says "16 of 17 came"; children, class diary and topics taught are below; holidays and weekly offs are shown | ✅ |
 | US-11 | As a teacher I **take attendance in a few taps** | Everyone starts Present; each child has P / A / L buttons, so any status is one tap; one big Save; colour **and** letter for each status | ✅ |
 | US-12 | As a teacher I take attendance **without internet** | Saved on the phone, uploaded automatically later; the newest mark wins; refused uploads (e.g. date locked) are shown, never silently lost | ✅ |
 | US-13 | As a teacher I **correct attendance** for recent days | Allowed for N days (school setting, default 7); older dates locked for teachers, open for admins | ✅ |
 | US-14 | As a teacher I am **warned before losing unsaved marks** | Leaving the page with changes asks first; screen says changes are not saved yet | ✅ |
 | US-15 | As a teacher I write a **diary note with a photo** for the class or one child | Photo compressed on the phone (~200 KB); class notes appear in each present child's diary | ✅ |
-| US-16 | As a teacher I **tick syllabus topics taught** | Tick with date; untick only my own (admins any); progress % per subject | ✅ |
+| US-16 | As a teacher I **tick syllabus topics taught** | The next topic stands in a blue block with one button; own subjects come first, other classes on request; tick with date; untick only my own (admins any) | ✅ |
 | US-17 | As a teacher I **enter marks** for my subjects only | Only my subjects listed; grade or marks/max; marks above maximum blocked | ✅ |
 
 ## Children's records
@@ -44,16 +44,17 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 |---|---|---|---|
 | US-20 | As a clerk I **admit a child with only a name and class** | GR number auto-assigned (school prefix); everything else optional under "More details"; saved again after a lost connection, the child is still added once | ✅ |
 | US-20b | As a clerk I am **warned before admitting a child twice** | Similar name or same guardian phone → "Is this the same child?" with a link to the existing record (re-admit keeps history) | ✅ |
+| US-20c | As the office I note **who the guardian is to the child** | Father, mother, grandmother, uncle … from a list, so every language shows its own word; the call button says "Call grandmother" | ✅ |
 | US-21 | As a clerk I admit a child **without a birth certificate** | "Date of birth unknown" + approximate age stored as estimated birth year | ✅ |
 | US-22 | As a clerk I **import a class list from Excel/CSV** | Template download; rows with problems first, with the reason; only good rows imported; impossible dates (31/02) rejected; after a lost connection the import goes on without adding anybody twice | ✅ |
 | US-23 | As anyone I **find a child** by name, GR number or guardian phone | Search as I type; filter by class/status; "show more" paging | ✅ |
 | US-24 | As a clerk I **mark a child as left** with reason and the school they joined | Never deleted; history kept; can be re-admitted later | ✅ |
 | US-25 | As a clerk I **print a school leaving certificate** | Printable A4 portrait in the selected language with last class, attendance, dates, destination school | ✅ |
 | US-26 | As a teacher I record **health camp check-ups** | Height, weight, notes, "needs a doctor again"; growth history per child | ✅ |
-| US-27 | As a principal I see **which children need a doctor** | Dashboard counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first, with call/WhatsApp | ✅ |
+| US-27 | As a principal I see **which children need a doctor** | **Today** counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first, with call/WhatsApp | ✅ |
 | US-28 | As a clerk I **export the student list** to Excel | Ordered by class level, roll number | ✅ |
 | US-29 | As anyone I see a child's **history across years** | Class, attendance %, results per year; open any past year | ✅ |
-| US-29b | As a teacher I show a guardian **the child's month** | Calendar with each day's mark, holidays greyed, totals and % | ✅ |
+| US-29b | As a teacher I show a guardian **the child's month** | First thing on the child's page: calendar with each day's mark, holidays greyed, "Came 16 of 18 days" | ✅ |
 
 ## Reaching families
 
@@ -68,9 +69,9 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students, each with a "Do this" link | ✅ |
-| US-41 | As a principal I see **today at a glance** | Classes done/pending (pending ones link to the sheet), absent count, meals to serve, 2-week trend, syllabus progress, birthdays; numbers open the page behind them | ✅ |
-| US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; deleting a class with children is refused | ✅ |
+| US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students; the next step is the blue block with **Do this** | ✅ |
+| US-41 | As a principal I see **today at a glance** | Meals to serve and children absent, then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
+| US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; every class has its own page for teacher and subjects, classes without a teacher are marked; deleting a class with children is refused | ✅ |
 | US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated; their login can then be changed only by an owner or the admin of all their schools | ✅ |
 | US-44 | As an admin I **assign teachers** to classes and subjects per year | One class teacher per class; teachers can only write to their own classes | ✅ |
 | US-45 | As an admin I mark **holidays and weekly offs** | A vacation is entered with first and last day and deleted as one; excluded from attendance %; shown on Today and attendance sheet; the calendar of a closed year cannot change | ✅ |
@@ -108,7 +109,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | UQ-9 | Usable with a screen reader and keyboard | Automated WCAG 2.1 AA scan of every screen reports no violations | ✅ (e2e) |
 | UQ-10 | The app is on my phone like any other app, always the newest version | One-tap **Install** (Today, Me); no app store; new versions take over when the app is opened or after a break, never over unsaved work | ✅ (e2e, unit) |
 | UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; under 0.3 s, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
-| UQ-12 | One look tells me what to do | One filled button per screen; red only for absent and mistakes; help texts behind "?" | ✅ |
+| UQ-12 | One look tells me what to do | Screens read like a paper register: lines instead of boxes, whole words, one blue block or filled button for what to do now; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
 | UQ-8 | Indian names display correctly | Avatar initials keep Devanagari/Gujarati syllables whole | ✅ (unit) |
 
 ## Later (not in v1)

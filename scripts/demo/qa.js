@@ -19,7 +19,7 @@ function kids(years, today) {
     enrollments: [{ yearIndex: cur, gradeIndex, enrolledOn: start, status: 'active' }],
     status: 'active',
     ...extra,
-    qa: { photo: true, ...extra.qa, row: { guardianRelation: 'Father', guardianLanguage: 'mr', ...row } },
+    qa: { photo: true, ...extra.qa, row: { guardianRelation: 'father', guardianLanguage: 'mr', ...row } },
   });
   // In school since last year: Balwadi then Std 1 (shows "Past years").
   const riya = kid('Riya Kale', 'F', 1, { guardianName: 'Sunil Kale', guardianPhone: '9123400001', address: 'Teen Hath Naka, Thane' });
@@ -39,7 +39,7 @@ function kids(years, today) {
       'Aryan Mhatre',
       'M',
       1,
-      { guardianName: 'Kavita Mhatre', guardianRelation: 'Mother', guardianPhone: '9123400002', consentPhoto: true },
+      { guardianName: 'Kavita Mhatre', guardianRelation: 'mother', guardianPhone: '9123400002', consentPhoto: true },
       { qa: { photo: false } },
     ),
     kid('Ishaan Jagtap', 'M', 2, { guardianName: 'Ramesh Jagtap', guardianPhone: '9123400003' }, { dob: `${y}${today.slice(4)}` }),
@@ -50,13 +50,13 @@ function kids(years, today) {
       { guardianName: 'Anil Gholap', guardianPhone: '9123400005' },
       { qa: { followUp: 'Eyes: cannot read the board. Needs an eye test.' } },
     ),
-    kid('Nikhil Sonawane', 'M', 3, { guardianName: 'Manda Sonawane', guardianRelation: 'Mother', guardianPhone: '9123400006' }),
+    kid('Nikhil Sonawane', 'M', 3, { guardianName: 'Manda Sonawane', guardianRelation: 'mother', guardianPhone: '9123400006' }),
     // Often absent, and absent for the last school days (both dashboard lists).
     kid(
       'Kiran Thakur',
       'F',
       4,
-      { guardianName: 'Sangita Thakur', guardianRelation: 'Mother', guardianPhone: '9123400004' },
+      { guardianName: 'Sangita Thakur', guardianRelation: 'mother', guardianPhone: '9123400004' },
       { absentRate: 30, qa: { streak: true } },
     ),
     // Left last year: found with "Search all years", can be re-admitted.
@@ -64,7 +64,7 @@ function kids(years, today) {
       'Lata Bhalerao',
       'F',
       2,
-      { guardianName: 'Vimal Bhalerao', guardianRelation: 'Mother', guardianPhone: '9123400007' },
+      { guardianName: 'Vimal Bhalerao', guardianRelation: 'mother', guardianPhone: '9123400007' },
       {
         admissionDate: lataStart,
         enrollments: [{ yearIndex: prev, gradeIndex: 2, enrolledOn: lataStart, exitedOn: lataLeft, status: 'left' }],

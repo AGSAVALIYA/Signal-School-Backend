@@ -12,9 +12,9 @@ Node.js 22 · Express 5 · PostgreSQL 16 (Sequelize, SQL migrations) · zod · J
 |---|---|---|
 | <img src="docs/screenshots/phone-take-attendance.png" width="240" alt="Attendance sheet on a phone with P, A, L buttons for each child"> | <img src="docs/screenshots/phone-teacher-today-marathi.png" width="240" alt="Teacher home screen in Marathi"> | <img src="docs/screenshots/phone-login.png" width="240" alt="Login screen with English, Hindi, Marathi and Gujarati buttons"> |
 
-| Principal's dashboard | Child's profile | New academic year wizard |
+| Principal's day | Child's profile | New academic year wizard |
 |---|---|---|
-| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Dashboard with children absent several days in a row"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="Student profile with tabs"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="Five-step new academic year wizard"> |
+| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: meals, absent children and one line per class"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page with calendar, family and call buttons"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="Five-step new academic year wizard"> |
 
 The principal picks the school's **look** (School settings → Look): Signal Shala (default), Blackboard, Notebook,
 Marigold, Calm teal or Easy to read; every look has its own colours, fonts, shapes and icons.

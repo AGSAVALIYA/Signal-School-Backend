@@ -78,6 +78,8 @@ test('today summary lists pending and done sections with absentees', async () =>
   const res = await as(A.admin).get('/attendance/today');
   expect(res.body.data.sections.find((s) => s.id === A.s1.id).absent).toBe(1);
   expect(res.body.data.sections.find((s) => s.id === A.s2.id).submittedAt).toBeNull();
+  // Whom the office asks about a class that is still missing.
+  expect(res.body.data.sections.map((s) => s.teacherName)).toEqual(['Teacher A', null]);
   expect(res.body.data.absentees).toHaveLength(1);
 });
 

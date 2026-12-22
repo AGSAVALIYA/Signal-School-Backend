@@ -1,4 +1,4 @@
-const { Op, QueryTypes, UniqueConstraintError } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const { conflict, badRequest, notFound } = require('../../utils/errors');
 const { inClass } = require('../../utils/enrollment');
@@ -175,8 +175,9 @@ async function applyPlan(schoolId, userId, plan, idempotencyKey) {
   try {
     return await createFromPlan(schoolId, userId, plan, idempotencyKey);
   } catch (err) {
-    // A concurrent retry with the same key loses the race on a unique index: return the winner's result.
-    const winner = err instanceof UniqueConstraintError && (await m.RolloverRun.findOne({ where: { idempotencyKey, schoolId } }));
+    // The same request twice at the same moment (a double tap, a lost answer): the second one fails on whatever the first
+    // has just created (a unique index, or the dates of the new year). It gets the first one's result.
+    const winner = await m.RolloverRun.findOne({ where: { idempotencyKey, schoolId } });
     if (winner) return winner.summary;
     throw err;
   }

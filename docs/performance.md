@@ -178,6 +178,9 @@ shared style (`LongList` in the web app) instead of MUI components in every row:
 | Opening the list of 50 children | 509 ms | 220 ms |
 | Opening an attendance sheet (17 children) | 396 ms | 175 ms |
 
+Measured again (twice, same 6×) after every screen was rebuilt as a plain register page: 230 ms back to the list, 90–160 ms to
+open the list, 140 ms to open an attendance sheet, 45–130 ms for a tap on present / absent.
+
 - **Movement** (a button that opens into its page or dialog) changes only `transform` and `opacity` of empty, one-coloured
   layers, which the graphics chip does by itself while the page is still being built. In a Chrome trace none of these
   animations ran on the main thread. The first sign of a tap shows after about 40 ms, also at 6×.

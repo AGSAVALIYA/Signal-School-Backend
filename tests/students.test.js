@@ -14,6 +14,22 @@ test('creates a student with essentials only and an automatic GR number', async 
   expect(res.body.data).toMatchObject({ grNumber: 'A-6', enrollment: { classSectionId: A.s1.id } });
 });
 
+test('the relation of the guardian is one of a fixed list, readable in every language', async () => {
+  const child = { name: 'Relation', classSectionId: A.s1.id };
+  const ok = await as(A.admin)
+    .post('/students')
+    .send({ ...child, guardianRelation: 'father' });
+  expect(ok.body.data.guardianRelation).toBe('father');
+  const typed = await as(A.admin)
+    .post('/students')
+    .send({ ...child, guardianRelation: 'Papa' });
+  expect(typed.status).toBe(400);
+  expect(typed.body.error.fields.guardianRelation).toBeDefined();
+  // The other tests count the children of this class.
+  await m.Enrollment.destroy({ where: { studentId: ok.body.data.id } });
+  await m.Student.destroy({ where: { id: ok.body.data.id } });
+});
+
 test('parallel admissions never share a GR number', async () => {
   const results = await Promise.all(
     [1, 2, 3, 4, 5].map((i) =>

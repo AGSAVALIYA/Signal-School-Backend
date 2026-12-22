@@ -5,16 +5,25 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Changed
+- `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other`
+  (migration `0008-guardian-relation` translates what was typed before; unknown words become `other`), so that the app can say
+  "Call grandmother" in every language.
+- `GET /attendance/today` and `/dashboard` name each class's teacher (`teacherName`), `/today` also counts children on leave.
+- The activity log names the child of a health check-up instead of only its date.
+
 ### Documentation
-- User guide, user stories, performance notes and pictures follow the web app's calmer deep-blue look, its one-tap install,
-  the movement of pages and dialogs, and other academic years being opened under Academic years instead of a box on every
-  screen. No API change.
+- User guide, user stories, performance notes and pictures follow the web app's new screens (they read like a paper register),
+  its one-tap install, the movement of pages and dialogs, and other academic years being opened under Academic years instead of
+  a box on every screen.
 
 ### Fixed
 - **Lost or wrong data:** CSV import swapped day and month and dropped leading zeros; a refused photo or diary save deleted
   the old photo; attendance marked offline was refused as a whole when one child had left meanwhile; two phones saving
   the same class at the same moment could fail with a server error.
 - After the new-year wizard ran, the year still running looked empty everywhere (class lists, attendance, exports).
+- "Create the new year" tapped twice could answer the second tap with "the dates overlap" although the year was created; it now
+  gets the result of the first.
 - Automatic register (GR) numbers skip numbers typed by hand; before, admissions got stuck on the first one in use.
 - Import preview reports everything the import would refuse, with the row number of the sheet; files with more than
   2,000 children are refused instead of being cut off.

@@ -82,8 +82,8 @@ npm run stack -- demo                                           # API repo; LOGI
 E2E_BASE_URL=http://localhost:18080 npx playwright test          # web repo
 ```
 
-`e2e/a11y.spec.js` runs axe-core (WCAG 2.1 A/AA) on every screen for owner, clerk and teacher, including the student
-and staff profile tabs and the attendance sheet; it must report zero violations.
+`e2e/a11y.spec.js` runs axe-core (WCAG 2.1 A/AA) on every screen for owner, clerk and teacher, including the tabs of a
+child's and a person's page, the page of a class and the attendance sheet; it must report zero violations.
 
 `npm run screenshots` (web repo) refreshes the images in `docs/screenshots/` used by the READMEs.
 

@@ -96,12 +96,7 @@ const NATIVE = {
   hi: ['रवि कुमार', 'प्रिया यादव', 'अमन वर्मा', 'नेहा सिंह'],
   gu: ['ગીતા પટેલ', 'રાહુલ સોલંકી', 'હેતલ વસાવા'],
 };
-const RELATION = {
-  mr: ['आई', 'वडील', 'आजी', 'मामा'],
-  hi: ['माँ', 'पिता', 'दादी', 'चाचा'],
-  gu: ['માતા', 'પિતા', 'દાદી', 'કાકા'],
-  en: ['Mother', 'Father', 'Grandmother', 'Uncle'],
-};
+const RELATION = ['mother', 'father', 'grandmother', 'uncle'];
 const AREAS = ['Teen Hath Naka signal', 'Kopri settlement', 'Wagle Estate', 'Kisan Nagar', 'Gokhale Road', 'Majiwada', 'Kalwa naka'];
 
 // Subjects by class level, each with chapters and the topics teachers tick off.

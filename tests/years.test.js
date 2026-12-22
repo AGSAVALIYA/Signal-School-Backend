@@ -84,6 +84,17 @@ test('repeating the same request returns the first result, even concurrently', a
   expect(await m.AcademicYear.count()).toBe(2);
 });
 
+test('a repeated request that starts just before the first one is done gets the result too', async () => {
+  const plan = (await preview()).body.data;
+  const send = () => as(A.admin).post('/academic-years/rollover').send({ idempotencyKey: 'same-key-2', plan });
+  const first = await send();
+  // The repeat looked for a result a moment too early; by the time it creates the year, the first one is there.
+  jest.spyOn(m.RolloverRun, 'findOne').mockResolvedValueOnce(null);
+  const again = await send();
+  expect(again.body.data?.academicYearId).toBe(first.body.data.academicYearId);
+  expect(await m.AcademicYear.count()).toBe(2);
+});
+
 test('an invalid plan creates nothing', async () => {
   const plan = (await preview()).body.data;
   plan.promotions[0].targetKey = 'missing';

@@ -22,7 +22,7 @@ Gujarati and English.
 <p>
 <img src="screenshots/phone-take-attendance.png" width="200" alt="Attendance on a phone">
 <img src="screenshots/phone-teacher-today-marathi.png" width="200" alt="Teacher home in Marathi">
-<img src="screenshots/desktop-dashboard.png" width="420" alt="Principal dashboard">
+<img src="screenshots/desktop-dashboard.png" width="420" alt="The principal's day">
 </p>
 
 The web app lives in the sibling repository **Signal-School-Frontend** (its README covers front-end conventions).

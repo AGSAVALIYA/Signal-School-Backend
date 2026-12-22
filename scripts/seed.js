@@ -273,7 +273,7 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
   const area = school.location === 'Thane' ? C.AREAS : ['Nerul sector 6', 'Shiravane', 'Juinagar', 'LP signal, Nerul'];
   const rows = [];
   for (const [i, k] of kids.entries()) {
-    const relation = pick(C.RELATION[k.lang] || C.RELATION.en);
+    const relation = pick(C.RELATION);
     const surname = k.name.split(' ').slice(1).join(' ');
     const withPhoto = k.qa ? k.qa.photo : k.status === 'active' ? chance(0.8) : chance(0.4);
     rows.push({
@@ -288,7 +288,7 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
       address: `${pick(area)}, ${school.location}`,
       fatherName: surname ? `${pick(C.BOYS)} ${surname}` : null,
       motherName: surname ? `${pick(C.GIRLS)} ${surname}` : null,
-      guardianName: chance(0.8) ? `${pick(relation === 'Father' || relation === 'वडील' ? C.BOYS : C.GIRLS)} ${surname}`.trim() : null,
+      guardianName: chance(0.8) ? `${pick(['father', 'uncle'].includes(relation) ? C.BOYS : C.GIRLS)} ${surname}`.trim() : null,
       guardianRelation: relation,
       guardianPhone: chance(0.9) ? `9${String(800000000 + ((i * 7919 + school.id * 104729) % 199999999)).padStart(9, '0')}` : null,
       guardianLanguage: k.lang,
@@ -302,6 +302,10 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
       photoKey: withPhoto ? await photo('child', photoSeed + i * 131, k.gender, `students/${school.id}`) : null,
       ...k.qa?.row,
     });
+    // A guardian who is the father or mother has one name, not two.
+    const row = rows.at(-1);
+    if (row.guardianName && row.guardianRelation === 'father') row.fatherName = row.guardianName;
+    if (row.guardianName && row.guardianRelation === 'mother') row.motherName = row.guardianName;
   }
   const students = await m.Student.bulkCreate(rows, { returning: ['id'] });
   kids.forEach((k, i) => (k.id = students[i].id));
@@ -519,8 +523,8 @@ async function activityLog(school, users, info) {
   for (const k of info.active.slice(-6))
     rows.push({ action: 'student.create', userId: users.clerk.id, entityType: 'student', entityId: k.id, summary: k.name, createdAt: at(between(1, 12), 11) });
   for (const k of info.followUp)
-    rows.push({ action: 'health.create', userId: users.clerk.id, entityType: 'student', entityId: k.id, summary: today, createdAt: at(3, 12) });
-  rows.push({ action: 'marks.save', userId: users.rahul.id, entityType: 'subject', summary: 'Maths · Std 5 A', createdAt: at(2, 14) });
+    rows.push({ action: 'health.create', userId: users.clerk.id, entityType: 'student', entityId: k.id, summary: k.name, createdAt: at(3, 12) });
+  rows.push({ action: 'marks.save', userId: users.rahul.id, entityType: 'subject', summary: 'Maths S1: 17', createdAt: at(2, 14) });
   rows.push({ action: 'syllabus.complete', userId: users.sunita.id, entityType: 'topic', summary: 'Numbers up to 100', createdAt: at(1, 13) });
   rows.push({ action: 'holiday.create', userId: users.principal.id, entityType: 'holiday', summary: 'Diwali vacation', createdAt: at(9, 16) });
   rows.push({ action: 'school.update', userId: users.principal.id, entityType: 'school', entityId: school.id, createdAt: at(10, 17) });

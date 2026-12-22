@@ -136,7 +136,7 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   const mine = !isStaff(req);
   const sectionsQuery = q(
     `SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher",
-            s.present_count + s.late_count AS present, s.absent_count AS absent, s.submitted_at AS "submittedAt",
+            s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
             (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.user_id = :u

@@ -196,7 +196,9 @@ async function today(req, yearId) {
   const date = todayIn(req.school.timezone);
   const sectionsQuery = m.sequelize.query(
     `SELECT cs.id, cs.name, s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",
-            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength
+            (SELECT count(*) FROM enrollments e WHERE e.class_section_id = cs.id AND ${inClass('e')})::int AS strength,
+            (SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM teacher_assignments ta JOIN users u ON u.id = ta.user_id AND u.status = 'active'
+             WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher') AS "teacherName"
      FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN attendance_sessions s ON s.class_section_id = cs.id AND s.date = :date
      WHERE cs.academic_year_id = :y ORDER BY g.sort_order, cs.sort_order, cs.name`,

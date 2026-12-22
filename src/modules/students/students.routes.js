@@ -21,6 +21,9 @@ const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
 const str = (max = 200) => opt(z.string().trim().max(max));
 const date = opt(zDate);
 
+// Chosen from a list, so that the web app can say "Call father" in every language.
+const RELATIONS = ['father', 'mother', 'grandfather', 'grandmother', 'uncle', 'aunt', 'sibling', 'other'];
+
 const profile = {
   name: z.string().trim().min(1).max(150),
   gender: opt(z.enum(['F', 'M', 'O'])),
@@ -32,7 +35,7 @@ const profile = {
   fatherName: str(),
   motherName: str(),
   guardianName: str(),
-  guardianRelation: str(50),
+  guardianRelation: opt(z.enum(RELATIONS)),
   guardianPhone: opt(
     z
       .string()

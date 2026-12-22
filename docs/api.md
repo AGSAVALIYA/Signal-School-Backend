@@ -112,7 +112,7 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/students` | any | `sectionId`, `q` (name, GR prefix or guardian phone), `status` (`active`, `left`, `graduated`, `all`), `allYears`; paged. Lean rows: `id, name, grNumber, status, gender, guardianPhone, thumbUrl, todayStatus, enrollment { id, academicYearId, classSectionId, sectionName, rollNumber, status }`, in register order (class level, class, roll number); with `allYears=true` each child once with their latest class, by name |
-| POST | `/students` | teacher (own class), clerk (any class), admin, owner | GR auto if empty |
+| POST | `/students` | teacher (own class), clerk (any class), admin, owner | GR auto if empty; `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other` |
 | GET | `/students/possible-duplicates?name&guardianPhone` | teacher, clerk, admin, owner | ≤ 5 children of this school with a similar name (trigram) or the same guardian phone, incl. those who left; for "Is this the same child?" |
 | GET | `/students/:id`, `/students/:id/history` | any | |
 | GET | `/students/:id/attendance?month=YYYY-MM` | any | every day of the month: status, holiday/weekly off, totals and % |
@@ -128,7 +128,7 @@ An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 |---|---|---|---|
 | GET | `/attendance/sections/:sectionId/:date` | any | sheet + `editable` / `lockReason` |
 | PUT | `/attendance/sections/:sectionId/:date` | teacher (own class), admin, owner | `{ rows: [{studentId, status P/A/L/LATE, remark?}], clientMarkedAt? }`; newest mark wins. Send `clientMarkedAt` only for a sheet that waited offline. Marks of children who left the class meanwhile are dropped, the rest is saved |
-| GET | `/attendance/today` | any | per-class status + absentees with guardian phone & language |
+| GET | `/attendance/today` | any | per-class status (`present`, `absent`, `leave`, `strength`, `submittedAt`, `teacherName` of the class teacher) + absentees with guardian phone & language |
 | GET | `/attendance/register` | any | `sectionId`, `month=YYYY-MM`, `format=json|xlsx` |
 | GET | `/holidays?from&to` | any | `type`: `holiday` (no school) or `exam` / `event` (a normal school day that is shown in the calendar) |
 | POST | `/holidays` | owner, admin | `{ date, endDate?, name, type }` (`423 YEAR_CLOSED` for a day of a closed year); a range of up to 120 days, days already in the calendar are skipped, `meta.created` says how many were added |

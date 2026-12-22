@@ -51,15 +51,16 @@ router.post('/students/:id/health', requirePerm('health.write'), validate({ body
   if (b.checkedOn > todayIn(req.school.timezone)) throw badRequest('DATE_IN_FUTURE');
   if (b.heightCm == null && b.weightKg == null && !b.notes) throw badRequest('VALIDATION', { fields: { notes: 'REQUIRED' } });
   const row = await m.HealthCheck.create({ ...b, schoolId: req.school.id, studentId: student.id, createdBy: req.user.id });
-  await audit(req, 'health.create', { entityType: 'student', entityId: student.id, summary: b.checkedOn });
+  await audit(req, 'health.create', { entityType: 'student', entityId: student.id, summary: student.name });
   res.status(201).json({ data: dto(row) });
 });
 
 router.delete('/health/:id', requirePerm('health.write'), async (req, res) => {
   const row = await findInSchool(m.HealthCheck, req.params.id, req);
   if (row.createdBy !== req.user.id && !isStaff(req)) throw forbidden();
+  const student = await findInSchool(m.Student, row.studentId, req);
   await row.destroy();
-  await audit(req, 'health.delete', { entityType: 'student', entityId: row.studentId, summary: row.checkedOn });
+  await audit(req, 'health.delete', { entityType: 'student', entityId: student.id, summary: student.name });
   res.status(204).end();
 });
 
