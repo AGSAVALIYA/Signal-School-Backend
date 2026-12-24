@@ -21,6 +21,7 @@ async function main() {
   const paths = {
     'students list (50)': '/students?pageSize=50',
     'student search': '/students?q=Pawar&pageSize=50',
+    'is this child here?': '/students/possible-duplicates?name=Aarav%20Pawar&guardianPhone=9876543210',
     'student profile': `/students/${student.id}`,
     'student history': `/students/${student.id}/history`,
     'student month': `/students/${student.id}/attendance?month=${month}`,

@@ -93,6 +93,23 @@ Measured on a 4-core machine that also runs Postgres and the load generator:
 With 2 processes the machine itself is the limit (≈ 90% CPU across API, Postgres and the load generator). A real
 school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
 
+### Fourth round
+
+After the names of possible doubles, more counts on the dashboard and clearer refusals. The code of the third round and the new one
+in turn (old, new, new, old), one API process, the same data. The machine was slower that day, so only the comparison counts:
+
+| | Users | Before | After |
+|---|---:|---:|---:|
+| Requests/s | 10 | 265–288 | 250–293 |
+| | 50 | 300–321 | 307–322 |
+| Save attendance p95 (ms) | 10 | 95–110 | 92–112 |
+| | 50 | 418–780 | 444–462 |
+| Dashboard p95 (ms) | 10 | 68–85 | 66–96 |
+| | 50 | 209–277 | 223–266 |
+
+No request failed, also with 100 users and with 2 processes and Redis. "Is this child here?" compares 1,200 names in about 5 ms of
+the API's time; it is asked once when a child is added.
+
 ### Third round
 
 After academic years began to follow the dates, and forgotten days and class calendars were added. Old and new code in both
