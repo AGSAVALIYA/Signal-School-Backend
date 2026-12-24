@@ -74,7 +74,7 @@ router.put(
   }),
   async (req, res) => {
     const { subjectId, term, entries } = req.v.body;
-    const subject = await findInSchool(m.Subject, subjectId, req);
+    const subject = await findInSchool(m.Subject, subjectId, req, { include: [{ model: m.ClassSection, attributes: ['name'] }] });
     assertYearWritable(await m.AcademicYear.findByPk(subject.academicYearId));
     await assertSectionWrite(req, subject.classSectionId, subject.id);
     const byChild = new Map(entries.map((e) => [e.enrollmentId, e])); // one row per child; the last one wins
@@ -99,7 +99,7 @@ router.put(
         returning: false,
       },
     );
-    await audit(req, 'marks.save', { entityType: 'subject', entityId: subject.id, summary: `${subject.name} ${term}: ${entries.length}` });
+    await audit(req, 'marks.save', { entityType: 'subject', entityId: subject.id, summary: `${subject.name}, ${subject.ClassSection.name}`, after: { term } });
     res.json({ data: { saved: entries.length } });
   },
 );

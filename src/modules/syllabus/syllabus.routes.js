@@ -120,10 +120,12 @@ router.post(
   validate({ body: z.object({ date: zDate.optional(), teacherId: z.number().int().optional() }) }),
   async (req, res) => {
     const { topic, subject } = await topicContext(req, req.params.id);
-    assertYearWritable(await m.AcademicYear.findByPk(subject.academicYearId));
+    const year = await m.AcademicYear.findByPk(subject.academicYearId);
+    assertYearWritable(year);
     await assertSectionWrite(req, subject.classSectionId, subject.id);
     const date = req.v.body.date || todayIn(req.school.timezone);
     if (date > todayIn(req.school.timezone)) throw badRequest('DATE_IN_FUTURE');
+    if (req.v.body.date && (date < year.startDate || date > year.endDate)) throw badRequest('DATE_OUTSIDE_YEAR');
     let completedBy = req.user.id;
     if (req.v.body.teacherId && isStaff(req)) {
       const member = await m.UserSchool.findOne({ where: { userId: req.v.body.teacherId, schoolId: req.school.id } });

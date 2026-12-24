@@ -10,7 +10,7 @@ const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
 const { page } = require('../../utils/http');
 const { isStaff } = require('../../utils/scope');
-const { inClass, atSchool, countedDays } = require('../../utils/enrollment');
+const { inClass, atSchool, countedDay, countedDays } = require('../../utils/enrollment');
 
 const AUDIT_AREAS = [
   'attendance',
@@ -31,6 +31,10 @@ const AUDIT_AREAS = [
   'holiday',
 ];
 
+// A class nobody takes attendance for: no class teacher, or one who no longer works here.
+const NO_TEACHER = `NOT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN users u ON u.id = ta.user_id AND u.status = 'active'
+                 WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher')`;
+
 const q = (sql, replacements) => m.sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
 
 // Principal's dashboard: setup checklist, today's attendance, trends, syllabus and at-risk students.
@@ -44,6 +48,9 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
               (SELECT count(*) FROM user_schools us JOIN users u ON u.id = us.user_id AND u.status = 'active' WHERE us.school_id = :s AND us.role = 'teacher')::int AS teachers,
               (SELECT count(*) FROM class_sections WHERE academic_year_id = :y)::int AS sections,
               (SELECT count(*) FROM subjects WHERE academic_year_id = :y)::int AS subjects,
+              (SELECT count(*) FROM class_sections cs WHERE cs.academic_year_id = :y AND ${NO_TEACHER})::int AS "withoutTeacher",
+              (SELECT count(*) FROM class_sections cs WHERE cs.academic_year_id = :y
+                 AND NOT EXISTS (SELECT 1 FROM subjects sb WHERE sb.class_section_id = cs.id))::int AS "withoutSubjects",
               (SELECT count(*) FROM grades WHERE school_id = :s)::int AS grades,
               (SELECT count(*) FROM students st WHERE st.school_id = :s AND st.status = 'active'
                  AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = st.id AND e.academic_year_id = :y)
@@ -55,8 +62,8 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
     ),
     q(
       `SELECT date, sum(present_count + late_count)::int AS present, sum(present_count + late_count + absent_count + leave_count)::int AS marked
-       FROM attendance_sessions WHERE school_id = :s AND academic_year_id = :y AND date > :from GROUP BY date ORDER BY date`,
-      { s, y, from: addDays(date, -14) },
+       FROM attendance_sessions WHERE school_id = :s AND academic_year_id = :y AND date IN (${countedDays}) GROUP BY date ORDER BY date`,
+      { s, y, from: addDays(date, -13), to: date },
     ),
     q(
       // Counted per child from the covering index first (no table reads), then joined to names.
@@ -83,7 +90,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
        WHERE st.school_id = :s AND st.dob IS NOT NULL AND to_char(st.dob, 'MM-DD') = :md ORDER BY st.name`,
       { s, y, md: date.slice(5) },
     ),
-    // Absent on each of the latest marked days (holidays are never marked, so they don't break a streak).
+    // Absent on each of the latest marked school days; a holiday in between neither counts nor breaks the row of days.
     q(
       `WITH candidates AS (
          -- Only children absent at least once in the last week can be on a streak (partial index on absences).
@@ -92,11 +99,11 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
          -- Per child, via the (student_id, date) index: the last day marked anything but absent, then the absences after it.
          SELECT c.student_id, k.days, k.since FROM candidates c
          LEFT JOIN LATERAL (
-           SELECT date AS ok FROM attendance WHERE student_id = c.student_id AND date <= :date AND status <> 'A' ORDER BY date DESC LIMIT 1
+           SELECT date AS ok FROM attendance a WHERE student_id = c.student_id AND date <= :date AND status <> 'A' AND ${countedDay('a')} ORDER BY date DESC LIMIT 1
          ) last_ok ON true
          CROSS JOIN LATERAL (
-           SELECT count(*)::int AS days, min(date) AS since FROM attendance
-           WHERE student_id = c.student_id AND academic_year_id = :y AND status = 'A' AND date <= :date AND date > coalesce(last_ok.ok, :from)
+           SELECT count(*)::int AS days, min(date) AS since FROM attendance a
+           WHERE student_id = c.student_id AND academic_year_id = :y AND status = 'A' AND date <= :date AND date > coalesce(last_ok.ok, :from) AND ${countedDay('a')}
          ) k
          WHERE k.days >= :min
        )
@@ -119,6 +126,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
         sections: counts.sections > 0,
         subjects: counts.subjects > 0,
         teachers: counts.teachers > 0,
+        classTeacher: counts.sections > counts.withoutTeacher,
         students: counts.students > 0,
       },
       today,
@@ -150,9 +158,11 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
   const subjectsQuery = q(
     `SELECT sb.id, sb.name, cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done
      FROM subjects sb JOIN class_sections cs ON cs.id = sb.class_section_id
-     JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.user_id = :u AND (ta.subject_id = sb.id OR ta.role = 'class_teacher')
      LEFT JOIN chapters c ON c.subject_id = sb.id LEFT JOIN topics t ON t.chapter_id = c.id LEFT JOIN topic_completions tc ON tc.topic_id = t.id
-     WHERE sb.academic_year_id = :y GROUP BY sb.id, cs.id ORDER BY cs.name, sb.sort_order, sb.name`,
+     WHERE sb.academic_year_id = :y
+       -- Not a join: whoever is class teacher and subject teacher as well has two assignments, and every topic would count twice.
+       AND EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.class_section_id = cs.id AND ta.user_id = :u AND (ta.subject_id = sb.id OR ta.role = 'class_teacher'))
+     GROUP BY sb.id, cs.id ORDER BY cs.name, sb.sort_order, sb.name`,
     { u: req.user.id, y: req.year.id },
   );
   const [holiday, sections, subjects] = await Promise.all([attendance.holidayOn(req.school, date), sectionsQuery, subjectsQuery]);

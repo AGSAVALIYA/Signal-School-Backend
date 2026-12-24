@@ -1,8 +1,9 @@
 const ExcelJS = require('exceljs');
 const { Readable } = require('stream');
 const { badRequest } = require('../../utils/errors');
-const { normalizePhone } = require('../../utils/phone');
+const { normalizePhone, isPhone } = require('../../utils/phone');
 const { cleanText } = require('../../utils/text');
+const { dateErrors } = require('./students.service');
 
 // Column keys accepted in uploaded sheets (header row, case/space-insensitive).
 const COLUMNS = [
@@ -77,6 +78,9 @@ async function readSheet(file) {
     const values = Array.from(row.values.slice(1), cellText); // Array.from: an empty column is a hole that map() skips
     if (!headers) {
       headers = values.map(norm);
+      // Without its headings every row would look empty: say what is wrong with the file, once.
+      const missing = REQUIRED.filter((c) => !headers.includes(c));
+      if (missing.length) throw badRequest('IMPORT_HEADINGS', { params: { missing: missing.join(', ') } });
       return;
     }
     if (values.every((v) => !v)) return;
@@ -101,14 +105,14 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
     const gender = r.gender ? GENDER[r.gender.trim().toLowerCase()] : null;
     if (r.gender && !gender) errors.gender = 'INVALID';
     const dob = parseDate(r.date_of_birth);
-    if (dob === undefined) errors.date_of_birth = 'INVALID_DATE';
-    else if (dob > today) errors.date_of_birth = 'DATE_IN_FUTURE';
     const admissionDate = parseDate(r.admission_date);
-    if (admissionDate === undefined) errors.admission_date = 'INVALID_DATE';
+    const wrong = dateErrors({ dob, admissionDate }, today);
+    if (dob === undefined || wrong.dob) errors.date_of_birth = wrong.dob ?? 'INVALID_DATE';
+    if (admissionDate === undefined || wrong.admissionDate) errors.admission_date = wrong.admissionDate ?? 'INVALID_DATE';
     const age = r.approx_age ? Number(r.approx_age) : null;
     if (r.approx_age && !(Number.isInteger(age) && age > 0 && age < 30)) errors.approx_age = 'INVALID';
     const phone = r.guardian_phone ? r.guardian_phone.replace(/[^\d+]/g, '') : null;
-    if (phone && !/^\+?\d{8,15}$/.test(phone)) errors.guardian_phone = 'INVALID';
+    if (phone && !isPhone(phone)) errors.guardian_phone = 'INVALID';
     const gr = r.gr_number || null;
     if (gr && seenGr.has(gr)) errors.gr_number = 'DUPLICATE';
     if (gr) seenGr.add(gr);
@@ -135,8 +139,32 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
   });
 }
 
-// Same name, class, date of birth and phone: the same child, seen from a sheet row or from a saved student.
-const identity = (s) => JSON.stringify([s.name?.trim().toLowerCase(), s.classSectionId, s.dob || null, normalizePhone(s.guardianPhone) || null]);
+// Is a row of the sheet somebody the school knows already, or the same as a row above it? `known`: every child of the school
+// with the class of this year (null when they left). A birth date or phone that one side does not have proves nothing.
+function markKnown(rows, known) {
+  const nameOf = (c) =>
+    String(c.name ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  const phoneOf = (c) => normalizePhone(c.guardianPhone);
+  const differ = (x, y) => Boolean(x && y && x !== y);
+  const agree = (x, y) => Boolean(x && y && x === y);
+  const byName = new Map();
+  const add = (c, row) => byName.set(nameOf(c), [...(byName.get(nameOf(c)) ?? []), { ...c, phone: phoneOf(c), row }]);
+  known.forEach((c) => add(c));
+  for (const r of rows) {
+    const d = r.data;
+    const phone = phoneOf(d);
+    const like = (byName.get(nameOf(d)) ?? []).filter((c) => !differ(c.dob, d.dob) && !differ(c.phone, phone));
+    const here = like.find((c) => c.classSectionId && c.classSectionId === d.classSectionId);
+    if (here?.row) r.errors.name = 'TWICE_IN_FILE';
+    else if (here) Object.assign(r, { already: true, errors: { name: 'ALREADY_THERE' } });
+    // In another class or no longer at the school: only when more than the name is the same.
+    else if (like.some((c) => !c.row && (agree(c.dob, d.dob) || agree(c.phone, phone)))) r.errors.name = 'KNOWN_CHILD';
+    else if (d.name) add(d, r.row);
+  }
+}
 
 async function template(sectionNames, labels = {}) {
   const wb = new ExcelJS.Workbook();
@@ -158,4 +186,4 @@ async function template(sectionNames, labels = {}) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { identity, readSheet, validateRows, template, COLUMNS, MAX_ROWS, parseDate };
+module.exports = { markKnown, readSheet, validateRows, template, COLUMNS, MAX_ROWS, parseDate };

@@ -56,7 +56,10 @@ router.put('/diary/students/:id/:date', requirePerm('diary.write'), upload.image
   const { id, date } = req.v.params;
   const enrollment = await m.Enrollment.findOne({
     where: { studentId: id, schoolId: req.school.id },
-    include: [{ model: m.AcademicYear, where: { startDate: { [Op.lte]: date }, endDate: { [Op.gte]: date } } }],
+    include: [
+      { model: m.AcademicYear, where: { startDate: { [Op.lte]: date }, endDate: { [Op.gte]: date } } },
+      { model: m.Student, attributes: ['name'] },
+    ],
   });
   if (!enrollment) throw badRequest('DATE_OUTSIDE_YEAR');
   assertDate(req, enrollment.AcademicYear, date);
@@ -73,7 +76,7 @@ router.put('/diary/students/:id/:date', requirePerm('diary.write'), upload.image
     },
     req,
   );
-  await audit(req, 'diary.student', { entityType: 'student', entityId: id, summary: date });
+  await audit(req, 'diary.student', { entityType: 'student', entityId: id, summary: enrollment.Student.name, after: { date } });
   res.json({ data: row });
 });
 
@@ -89,7 +92,7 @@ router.put('/diary/sections/:id/:date', requirePerm('diary.write'), upload.image
     { schoolId: req.school.id, academicYearId: section.academicYearId, note: req.v.body.note, subjectIds: req.v.body.subjectIds },
     req,
   );
-  await audit(req, 'diary.class', { entityType: 'section', entityId: id, summary: date });
+  await audit(req, 'diary.class', { entityType: 'section', entityId: id, summary: section.name, after: { date } });
   res.json({ data: row });
 });
 
@@ -104,7 +107,7 @@ router.delete('/diary/entries/:kind/:id', async (req, res) => {
   await audit(req, 'diary.delete', {
     entityType: req.params.kind === 'class' ? 'section' : 'student',
     entityId: row.classSectionId ?? row.studentId,
-    summary: row.date,
+    after: { date: row.date },
   });
   res.status(204).end();
 });
@@ -124,7 +127,8 @@ router.get('/diary/students/:id', yearScope(), async (req, res) => {
      SELECT 'class', c.id, c.date, c.note, c.photo_key, c.subject_ids, u.name, c.created_by, a.status
        FROM class_daily_logs c JOIN enrollments e ON e.class_section_id = c.class_section_id AND e.student_id = :st AND e.academic_year_id = :y
        LEFT JOIN users u ON u.id = c.created_by LEFT JOIN attendance a ON a.student_id = :st AND a.date = c.date
-       WHERE c.academic_year_id = :y AND coalesce(a.status, '') <> 'A') entries
+       WHERE c.academic_year_id = :y AND coalesce(a.status, '') <> 'A'
+         AND c.date BETWEEN coalesce(e.enrolled_on, c.date) AND coalesce(e.exited_on, c.date)) entries
      ORDER BY date DESC, kind, id DESC LIMIT :limit OFFSET :offset`,
     { replacements: { st: student.id, y: req.year.id, limit, offset }, type: QueryTypes.SELECT },
   );

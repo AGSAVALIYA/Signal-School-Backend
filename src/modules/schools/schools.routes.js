@@ -6,6 +6,8 @@ const { requirePerm } = require('../../middlewares/auth');
 const upload = require('../../middlewares/upload');
 const { Organization, School, UserSchool, sequelize } = require('../../db/models');
 const storage = require('../../utils/storage');
+const once = require('../../utils/once');
+const { isPhone } = require('../../utils/phone');
 const audit = require('../../utils/audit');
 const { notFound, conflict } = require('../../utils/errors');
 const { inClass, countedDay } = require('../../utils/enrollment');
@@ -13,16 +15,26 @@ const { todayIn } = require('../../utils/dates');
 const { lookSchema } = require('./look');
 
 const text = z.string().trim().max(300);
+// An emptied box means "not known".
+const filled = (rule) =>
+  text
+    .transform((v) => v || null)
+    .refine((v) => !v || rule(v))
+    .nullish();
 const schoolFields = z.object({
   name: text.min(1).optional(),
   address: text.nullish(),
-  contactNumber: text.nullish(),
+  contactNumber: filled(isPhone),
   location: text.nullish(),
-  udiseCode: text.nullish(),
+  udiseCode: filled((v) => /^\d{11}$/.test(v)),
   defaultLanguage: z.enum(['en', 'hi', 'mr', 'gu']).optional(),
   grPrefix: z.string().max(20).optional(),
   attendanceEditDays: z.number().int().min(0).max(60).optional(),
-  weeklyOffs: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  // At least one day of the week is a school day.
+  weeklyOffs: z
+    .array(z.number().int().min(0).max(6))
+    .refine((days) => new Set(days).size < 7)
+    .optional(),
   look: lookSchema.optional(),
 });
 
@@ -65,7 +77,7 @@ router.get('/organization/summary', requirePerm('org.manage'), async (req, res) 
 });
 
 router.post('/schools', requirePerm('org.manage'), validate({ body: schoolFields.extend({ name: text.min(1) }) }), async (req, res) => {
-  const school = await sequelize.transaction(async (transaction) => {
+  const { result, repeated } = await once(req, async (transaction) => {
     const s = await School.create({ ...req.v.body, organizationId: req.school.organizationId }, { transaction });
     // Every owner of the organization gets access to the new school.
     const owners = await UserSchool.findAll({
@@ -78,9 +90,10 @@ router.post('/schools', requirePerm('org.manage'), validate({ body: schoolFields
       ownerIds.map((userId) => ({ userId, schoolId: s.id, role: 'owner' })),
       { transaction, ignoreDuplicates: true },
     );
-    return s;
+    return { id: s.id };
   });
-  await audit(req, 'school.create', { entityType: 'school', entityId: school.id, summary: school.name });
+  const school = await School.findByPk(result.id);
+  if (!repeated) await audit(req, 'school.create', { entityType: 'school', entityId: school.id, summary: school.name });
   res.status(201).json({ data: await schoolDto(school) });
 });
 
@@ -119,7 +132,7 @@ router.post('/school/logo', requirePerm('school.manage'), upload.image('logo'), 
   await storage.replaceImage({ buffer: req.file.buffer, oldKey: req.school.logoKey, folder: `schools/${req.school.id}` }, (logoKey) =>
     req.school.update({ logoKey }),
   );
-  await audit(req, 'school.update', { entityType: 'school', entityId: req.school.id, summary: 'logo' });
+  await audit(req, 'school.update', { entityType: 'school', entityId: req.school.id, after: { logo: true } });
   res.json({ data: await schoolDto(req.school) });
 });
 

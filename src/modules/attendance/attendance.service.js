@@ -37,7 +37,7 @@ const yearOf = async (section) => (section.AcademicYear ??= await section.getAca
 
 // Plain rows (raw): building model objects for 50 children costs more than the queries themselves.
 async function getSheet(req, section, date) {
-  const [year, enrollments, marks, session, holiday] = await Promise.all([
+  const [year, enrollments, marks, session, holiday, own] = await Promise.all([
     yearOf(section),
     m.Enrollment.findAll({
       where: activeOn(section.id, date),
@@ -53,10 +53,12 @@ async function getSheet(req, section, date) {
     m.Attendance.findAll({ where: { classSectionId: section.id, date }, attributes: ['studentId', 'status', 'remark'], raw: true }),
     m.AttendanceSession.findOne({ where: { classSectionId: section.id, date }, raw: true }),
     holidayOn(req.school, date),
+    isStaff(req) || m.TeacherAssignment.count({ where: { userId: req.user.id, classSectionId: section.id } }),
   ]);
   const byStudent = Object.fromEntries(marks.map((a) => [a.studentId, a]));
-  // The office can look at attendance but not take it.
-  const reason = can(req.role, 'attendance.write') ? lockReason(req, year, date) : 'VIEW_ONLY';
+  // The office can look at attendance but not take it, and a teacher takes it only for their own classes.
+  const noRight = can(req.role, 'attendance.write') ? !own && 'OTHER_CLASS' : 'VIEW_ONLY';
+  const reason = noRight || lockReason(req, year, date);
   return {
     section: { id: section.id, name: section.name },
     date,

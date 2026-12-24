@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { QueryTypes } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
 const { cacheResponse } = require('../../utils/cache');
@@ -24,6 +24,17 @@ const name = z.string().trim().min(1).max(100);
 const translations = z.record(z.string(), z.string().max(100)).optional();
 const manage = requirePerm('structure.manage');
 
+// "std 1" next to "Std 1" is the same class typed twice.
+async function assertNameFree(Model, where, wanted, exceptId = 0) {
+  if (!wanted) return;
+  const sameName = sequelize.where(sequelize.fn('lower', sequelize.col('name')), wanted.toLowerCase());
+  if (await Model.count({ where: { ...where, id: { [Op.ne]: exceptId }, [Op.and]: sameName } })) throw conflict('DUPLICATE', { fields: { name: 'DUPLICATE' } });
+}
+
+// The wizard numbers the classes and subjects of a year. A new one takes the last number of its sisters, so that it stands
+// with them in the order of the names; where nobody numbered anything, all have 0 and the names decide.
+const lastNumber = async (Model, where) => (await Model.max('sortOrder', { where })) ?? 0;
+
 // ---- Grades (permanent levels such as "Std 1") ----
 router.get('/grades', async (req, res) => {
   res.json({
@@ -46,6 +57,7 @@ const gradeBody = z.object({
 });
 
 router.post('/grades', manage, validate({ body: gradeBody }), async (req, res) => {
+  await assertNameFree(Grade, { schoolId: req.school.id }, req.v.body.name);
   const max = (await Grade.max('sortOrder', { where: { schoolId: req.school.id } })) ?? -1;
   const grade = await Grade.create({ sortOrder: max + 1, ...req.v.body, schoolId: req.school.id });
   await audit(req, 'grade.create', { entityType: 'grade', entityId: grade.id, summary: grade.name });
@@ -54,7 +66,15 @@ router.post('/grades', manage, validate({ body: gradeBody }), async (req, res) =
 
 router.patch('/grades/:id', manage, validate({ body: gradeBody.partial() }), async (req, res) => {
   const grade = await findInSchool(Grade, req.params.id, req);
-  if (req.v.body.nextGradeId) await findInSchool(Grade, req.v.body.nextGradeId, req);
+  await assertNameFree(Grade, { schoolId: req.school.id }, req.v.body.name, grade.id);
+  if (req.v.body.nextGradeId) {
+    await findInSchool(Grade, req.v.body.nextGradeId, req);
+    // Std 1 → Std 2 → Std 1: children would go round and round and never finish school.
+    const all = await Grade.findAll({ where: { schoolId: req.school.id }, attributes: ['id', 'nextGradeId'], raw: true });
+    const nextOf = new Map(all.map((g) => [g.id, g.nextGradeId]));
+    for (let id = req.v.body.nextGradeId, steps = 0; id && steps <= all.length; id = nextOf.get(id), steps += 1)
+      if (id === grade.id) throw badRequest('GRADE_CIRCLE', { fields: { nextGradeId: 'INVALID' } });
+  }
   await grade.update(req.v.body);
   await audit(req, 'grade.update', { entityType: 'grade', entityId: grade.id, summary: grade.name, after: req.v.body });
   res.json({ data: grade });
@@ -105,7 +125,10 @@ const sectionBody = z.object({ gradeId: z.number().int(), name: name.optional(),
 router.post('/sections', manage, yearScope(), validate({ body: sectionBody }), async (req, res) => {
   assertYearWritable(req.year);
   const grade = await findInSchool(Grade, req.v.body.gradeId, req);
-  const section = await ClassSection.create({ name: grade.name, ...req.v.body, schoolId: req.school.id, academicYearId: req.year.id });
+  const year = { schoolId: req.school.id, academicYearId: req.year.id };
+  await assertNameFree(ClassSection, year, req.v.body.name ?? grade.name);
+  const sortOrder = await lastNumber(ClassSection, { ...year, gradeId: grade.id });
+  const section = await ClassSection.create({ name: grade.name, sortOrder, ...req.v.body, ...year });
   await audit(req, 'section.create', { entityType: 'section', entityId: section.id, summary: section.name });
   res.status(201).json({ data: section });
 });
@@ -114,6 +137,7 @@ router.patch('/sections/:id', manage, validate({ body: sectionBody.partial() }),
   const section = await findInSchool(ClassSection, req.params.id, req);
   assertYearWritable(await section.getAcademicYear());
   if (req.v.body.gradeId) await findInSchool(Grade, req.v.body.gradeId, req);
+  await assertNameFree(ClassSection, { academicYearId: section.academicYearId }, req.v.body.name, section.id);
   await section.update(req.v.body);
   await audit(req, 'section.update', { entityType: 'section', entityId: section.id, summary: section.name, after: req.v.body });
   res.json({ data: section });
@@ -134,7 +158,9 @@ const subjectBody = z.object({ classSectionId: z.number().int(), name, nameTrans
 router.post('/subjects', manage, validate({ body: subjectBody }), async (req, res) => {
   const section = await findInSchool(ClassSection, req.v.body.classSectionId, req);
   assertYearWritable(await section.getAcademicYear());
-  const subject = await Subject.create({ ...req.v.body, schoolId: req.school.id, academicYearId: section.academicYearId });
+  await assertNameFree(Subject, { classSectionId: section.id }, req.v.body.name);
+  const sortOrder = await lastNumber(Subject, { classSectionId: section.id });
+  const subject = await Subject.create({ sortOrder, ...req.v.body, schoolId: req.school.id, academicYearId: section.academicYearId });
   await audit(req, 'subject.create', { entityType: 'subject', entityId: subject.id, summary: `${subject.name} (${section.name})` });
   res.status(201).json({ data: subject });
 });
@@ -142,6 +168,7 @@ router.post('/subjects', manage, validate({ body: subjectBody }), async (req, re
 router.patch('/subjects/:id', manage, validate({ body: subjectBody.omit({ classSectionId: true }).partial() }), async (req, res) => {
   const subject = await findInSchool(Subject, req.params.id, req);
   await assertYearIdWritable(subject.academicYearId);
+  await assertNameFree(Subject, { classSectionId: subject.classSectionId }, req.v.body.name, subject.id);
   await subject.update(req.v.body);
   await audit(req, 'subject.update', { entityType: 'subject', entityId: subject.id, summary: subject.name, after: req.v.body });
   res.json({ data: subject });

@@ -2,7 +2,7 @@ const { Op, QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const storage = require('../../utils/storage');
 const { conflict } = require('../../utils/errors');
-const { daysInMonth, weekday } = require('../../utils/dates');
+const { daysInMonth, weekday, addDays } = require('../../utils/dates');
 const { countedDay } = require('../../utils/enrollment');
 
 // Everybody who takes a register number, typed or automatic, holds the school's row first. Two admissions at the same
@@ -127,7 +127,19 @@ async function monthAttendance(school, student, month) {
   };
 }
 
+// What cannot be right about a child's dates, as { field: code }. No school child is older than 30.
+const OLDEST = 30;
+function dateErrors({ dob, admissionDate }, today) {
+  const errors = {};
+  if (dob && dob > today) errors.dob = 'DATE_IN_FUTURE';
+  else if (dob && Number(dob.slice(0, 4)) < Number(today.slice(0, 4)) - OLDEST) errors.dob = 'INVALID';
+  if (admissionDate && (admissionDate > addDays(today, 366) || admissionDate < addDays(today, -OLDEST * 366))) errors.admissionDate = 'INVALID';
+  else if (admissionDate && dob && !errors.dob && admissionDate < dob) errors.admissionDate = 'INVALID';
+  return errors;
+}
+
 module.exports = {
+  dateErrors,
   lockGr,
   allocateGr,
   assertGrFree,

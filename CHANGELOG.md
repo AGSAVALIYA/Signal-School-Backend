@@ -5,19 +5,35 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Found by using the app as owner, principal, clerk and teacher
+
+- **No child twice.** The import recognises children who left or are in another class, the same child twice in one file, and
+  children whose birth date or phone is missing in the file. A file without the template's headings says so once.
+- Refused with a reason: a roll number somebody else has, impossible dates of birth, admission and leaving, seven weekly
+  holidays, phone numbers like 1234567890, `std 1` next to `Std 1`, levels that lead in a circle, a topic taught outside the year.
+- A school or a person saved again after a lost answer is there once (`Idempotency-Key`); the first password is known again.
+- Search takes the words of a name in any order and phone numbers in any spelling. The Excel file holds what the list shows.
+- A holiday added later no longer counts in the two-week chart or as a day in a row, and the answer says that attendance had
+  been taken. Topics count once for a class teacher who also teaches the subject. A new child's diary begins with their first day.
+- The dashboard counts classes without a class teacher or subjects, and years say whether they can still be taken back.
+- The activity log names the person or class; numbers, dates and reasons are data that the app says in every language.
+
 ### Own colours instead of six looks
+
 - `look` (`{ color, tone, strong }`) replaces `theme`: on the school (`PATCH /school`) and, new, on each person (`PATCH /me`,
   `null` = the school's). Migration `0011-look` turns every old theme into its nearest colour.
 - Meals are gone from the documents and the demo notes: the app no longer counts them.
 - `npm run check` runs lint, format, audit and tests in one go. The GitHub Actions workflow is removed.
 
 ### For teachers, not for messages
+
 - The app follows each child's studies and writes to nobody. `guardianLanguage` is gone from the API and the database (migration
   `0010-no-guardian-language`).
 - `GET /attendance/today`, `/dashboard`, `/health/follow-ups` and `/students` no longer hold guardians' names or numbers; they
   are on the child's own page (`GET /students/:id`).
 
 ### Academic years: the dates decide
+
 - **Nobody switches the year any more.** A prepared year starts by itself on its first day and the old one closes; `/activate` and
   `/close` are gone. An empty year never takes over, so no teacher stands without a class. Between two years the old one stays
   current.
@@ -30,16 +46,19 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   (`YEAR_DATES_IN_USE`).
 
 ### Added
+
 - `GET /attendance/calendar`: a class's month with how many came, forgotten days and holidays. `missed` in `/today`,
   `/attendance/today` and `/dashboard`: earlier school days without attendance that can still be filled in.
 - A child's month says where each day was marked and counts late arrivals; the history gives the state and first day of each year.
 - The demo data has a class that forgot a day; `--school-day` keeps the school's weekly holiday.
 
 ### Performance
+
 - Discarding a prepared year of 1,200 children: 2.8 → 0.11 s (migration `0009-cascade-indexes`). A third load test compares the
   old and new version: no request failed and nothing became slower (`docs/performance.md`).
 
 ### Changed
+
 - `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other`
   (migration `0008-guardian-relation` translates what was typed before; unknown words become `other`), so that every
   language shows its own word.
@@ -47,11 +66,13 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - The activity log names the child of a health check-up instead of only its date.
 
 ### Documentation
+
 - User guide, user stories, performance notes and pictures follow the web app's new screens (they read like a paper register),
   its one-tap install, the movement of pages and dialogs, and other academic years being opened under Academic years instead of
   a box on every screen.
 
 ### Fixed
+
 - **Lost or wrong data:** CSV import swapped day and month and dropped leading zeros; a refused photo or diary save deleted
   the old photo; attendance marked offline was refused as a whole when one child had left meanwhile; two phones saving
   the same class at the same moment could fail with a server error.
@@ -103,6 +124,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   matched every child.
 
 ### Security
+
 - A principal could reset the password of somebody who is an owner in another school of the trust, and so take over the
   trust. Only owners can now change, reset or deactivate them, and nobody changes their own role.
 - A principal could add a person of another school to their own, reset their password and so get into the other school.
@@ -118,6 +140,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   advisory in the test tooling is closed with an override to `js-yaml` 4. `npm audit`: 0 vulnerabilities.
 
 ### Added
+
 - Pages for lists that were cut off or loaded whole: `GET /users`, `GET /health/follow-ups`, `GET /diary/students/:id`.
 - `POST /holidays` takes a range (`endDate`), `DELETE /holidays?ids=` removes one; `GET /users/:id`.
 - First login: a teacher with a temporary password chooses their own without typing the temporary one again; the new
@@ -154,6 +177,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   [docs/performance.md](docs/performance.md).
 
 ### Changed
+
 - Attendance: a save uses fewer queries and plain rows; saving a syllabus is a few statements whatever its size.
 - Dashboard: its 30-day query reads the index only, as intended by `0004`; Postgres vacuumed the attendance table too
   rarely for that (migration `0006-attendance-vacuum`: 43 → 8 ms for 1,200 children).
@@ -183,6 +207,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 First release for Signal School.
 
 ### Added
+
 - Schools and trusts with roles (owner, admin, clerk, teacher) and per-school permissions.
 - Students with yearly enrollments, GR numbers, approximate age, Excel import/export, leaving and re-admission with destination school.
 - One-call attendance per class with offline-safe "newest mark wins", edit window, holidays and weekly offs, monthly register.
@@ -191,5 +216,6 @@ First release for Signal School.
 - Principal dashboard, teacher home, activity log.
 
 ### Security
+
 - JWT pinned to HS256, rotating refresh tokens with reuse detection, constant-time login, lockout and rate limits.
 - Private files via S3 signed URLs or HMAC-signed local links; images re-encoded; strict tenant scoping tested on every route.

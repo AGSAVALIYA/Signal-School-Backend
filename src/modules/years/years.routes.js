@@ -9,7 +9,7 @@ const { findInSchool, assertYearWritable } = require('../../utils/scope');
 const { badRequest } = require('../../utils/errors');
 const { zDate: date } = require('../../utils/dates');
 const svc = require('./rollover.service');
-const { settleYears, unplaced, changeYear, discardYear } = require('./years.service');
+const { settleYears, unplaced, changeYear, discardYear, inUse } = require('./years.service');
 
 const manage = requirePerm('years.manage');
 // Why a child leaves when the year changes (the same list as everywhere else; the column accepts nothing else).
@@ -22,7 +22,8 @@ router.get('/academic-years', async (req, res) => {
   const rows = await sequelize.query(
     `SELECT y.id, y.name, y.start_date AS "startDate", y.end_date AS "endDate", y.status, y.unlocked_until AS "unlockedUntil",
        (SELECT count(*) FROM class_sections s WHERE s.academic_year_id = y.id)::int AS "sectionCount",
-       (SELECT count(*) FROM enrollments e WHERE e.academic_year_id = y.id AND e.status NOT IN ('left', 'transferred'))::int AS "studentCount"
+       (SELECT count(*) FROM enrollments e WHERE e.academic_year_id = y.id AND e.status NOT IN ('left', 'transferred'))::int AS "studentCount",
+       y.status = 'planned' AND NOT ${inUse('y.id')} AS "canDiscard"
      FROM academic_years y WHERE y.school_id = :s ORDER BY y.start_date DESC`,
     { replacements: { s: req.school.id }, type: QueryTypes.SELECT },
   );
@@ -46,7 +47,7 @@ router.patch('/academic-years/:id', manage, validate({ body: yearBody }), async 
     await svc.assertNoOverlap(req.school.id, req.v.body.startDate, req.v.body.endDate, transaction, year.id);
     await changeYear(year, req.v.body, transaction);
   });
-  await audit(req, 'year.update', { entityType: 'year', entityId: year.id, after: req.v.body });
+  await audit(req, 'year.update', { entityType: 'year', entityId: year.id, summary: year.name, after: req.v.body });
   await settleYears(req.school.id);
   res.json({ data: await year.reload() });
 });
@@ -67,7 +68,7 @@ router.post(
     const year = await findInSchool(AcademicYear, req.params.id, req);
     if (year.status !== 'closed') throw badRequest('VALIDATION');
     await year.update({ unlockedUntil: new Date(Date.now() + req.v.body.minutes * 60000) });
-    await audit(req, 'year.unlock', { entityType: 'year', entityId: year.id, summary: req.v.body.reason });
+    await audit(req, 'year.unlock', { entityType: 'year', entityId: year.id, summary: `${year.name}: ${req.v.body.reason}` });
     res.json({ data: year });
   },
 );
@@ -130,7 +131,7 @@ router.post('/academic-years/rollover', manage, validate({ body: planSchema }), 
   const summary = await svc.applyPlan(req.school.id, req.user.id, plan, idempotencyKey);
   const current = await settleYears(req.school.id);
   summary.activated = current.id === summary.academicYearId;
-  await audit(req, 'year.rollover', { entityType: 'year', entityId: summary.academicYearId, after: summary });
+  await audit(req, 'year.rollover', { entityType: 'year', entityId: summary.academicYearId, summary: plan.name, after: summary });
   res.status(201).json({ data: summary });
 });
 
@@ -166,7 +167,7 @@ router.post(
     if (wanted.length && (await ClassSection.count({ where: { id: wanted, academicYearId: year.id } })) !== wanted.length) throw badRequest('ROLLOVER_INVALID');
     const counts = await sequelize.transaction((transaction) => svc.applyPromotions(items, { targetYear: year, transaction }));
     const processed = Object.values(counts).reduce((a, b) => a + b, 0);
-    await audit(req, 'year.promotions', { entityType: 'year', entityId: year.id, summary: `${processed} students` });
+    await audit(req, 'year.promotions', { entityType: 'year', entityId: year.id, summary: year.name, after: { count: processed } });
     res.json({ data: { processed } });
   },
 );

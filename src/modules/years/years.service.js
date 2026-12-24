@@ -56,8 +56,8 @@ async function settleYears(schoolId) {
   const { current, was, started, placed } = await m.sequelize.transaction((transaction) => settle(schoolId, transaction));
   if (started) {
     await cache.bump(schoolId).catch((err) => logger.warn({ err: err.message }, 'cache invalidation failed'));
-    const summary = [current.name, was && `${was.name} closed`, placed && `${placed} more children moved up`].filter(Boolean).join(', ');
-    await m.AuditLog.create({ schoolId, action: 'year.start', entityType: 'year', entityId: current.id, summary });
+    const after = { closed: was?.name, count: placed };
+    await m.AuditLog.create({ schoolId, action: 'year.start', entityType: 'year', entityId: current.id, summary: current.name, after });
   }
   return current;
 }
@@ -183,17 +183,16 @@ async function changeYear(year, body, transaction) {
   }
 }
 
+// SQL condition: attendance was taken in this year, or a child was admitted straight into it.
+const inUse = (id) => `(EXISTS (SELECT 1 FROM attendance a JOIN class_sections cs ON cs.id = a.class_section_id WHERE cs.academic_year_id = ${id})
+         OR EXISTS (SELECT 1 FROM enrollments WHERE academic_year_id = ${id} AND previous_enrollment_id IS NULL))`;
+
 // Takes a prepared year back: every decision of the wizard is undone, so that it can run again. Not once children were
 // admitted straight into it (they would be left without any class) or it has begun.
 async function discardYear(year, transaction) {
   await lockSchool(year.schoolId, transaction);
   await year.reload({ transaction });
-  const [{ used }] = await select(
-    `SELECT EXISTS (SELECT 1 FROM attendance a JOIN class_sections cs ON cs.id = a.class_section_id WHERE cs.academic_year_id = :id)
-         OR EXISTS (SELECT 1 FROM enrollments WHERE academic_year_id = :id AND previous_enrollment_id IS NULL) AS used`,
-    { id: year.id },
-    transaction,
-  );
+  const [{ used }] = await select(`SELECT ${inUse(':id')} AS used`, { id: year.id }, transaction);
   if (year.status !== 'planned' || used) throw conflict('YEAR_HAS_DATA');
   const [source] = await select(
     `SELECT id, end_date AS "endDate" FROM academic_years WHERE school_id = :school AND start_date < :start AND status <> 'closed' ORDER BY start_date DESC LIMIT 1`,
@@ -224,4 +223,4 @@ const firstDay = (year, admissionDate, today) => {
   return day < year.startDate ? year.startDate : day;
 };
 
-module.exports = { settleYears, settleDueYears, unplaced, changeYear, discardYear, firstDay };
+module.exports = { settleYears, settleDueYears, unplaced, changeYear, discardYear, inUse, firstDay };

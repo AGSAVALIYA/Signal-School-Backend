@@ -12,4 +12,7 @@ const phoneVariants = (value) => {
   return /^[6-9]\d{9}$/.test(phone) ? [phone, `+91${phone}`, `91${phone}`, `0${phone}`] : [phone];
 };
 
-module.exports = { normalizePhone, phoneVariants };
+// 8 to 15 digits, however they are written. No Indian number begins with 1: 1234567890 was typed to get past the box.
+const isPhone = (value) => /^\+?[\d\s-]{8,16}$/.test(value) && !/^1\d{9}$/.test(value.replace(/\D/g, ''));
+
+module.exports = { normalizePhone, phoneVariants, isPhone };

@@ -8,19 +8,16 @@ const { User, UserSchool, TeacherAssignment, ClassSection, Subject, AuditLog, se
 const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
+const once = require('../../utils/once');
 const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
 const { AppError, badRequest, conflict, forbidden, notFound } = require('../../utils/errors');
-const { page, likeSafe } = require('../../utils/http');
-const { phoneVariants } = require('../../utils/phone');
+const { page, likeSafe, searchTerms } = require('../../utils/http');
+const { phoneVariants, isPhone } = require('../../utils/phone');
 
 const ROLE = z.enum(['owner', 'admin', 'clerk', 'teacher']);
 const contact = {
   email: z.string().trim().email().max(200).nullish(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[\d\s-]{8,16}$/)
-    .nullish(),
+  phone: z.string().trim().refine(isPhone).nullish(),
 };
 
 // Admins may manage clerks/teachers/admins; only owners may grant owner.
@@ -87,10 +84,14 @@ router.get(
   async (req, res) => {
     const { role, status, q } = req.v.query;
     // The office searches by phone or email too; teachers do not see those, so they cannot search them either.
-    const fields = can(req.role, 'users.manage') ? ['name', 'email', 'phone'] : ['name'];
+    const { words, digits } = searchTerms(q ?? '');
+    const found = [
+      { [Op.and]: words.map((w) => ({ name: { [Op.iLike]: w } })) },
+      ...(can(req.role, 'users.manage') ? [{ email: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } }, digits && { phone: { [Op.like]: `%${digits}%` } }] : []),
+    ].filter(Boolean);
     const paged = req.v.query.page || req.v.query.pageSize ? page(req.v.query) : null; // pickers need everybody
     const { rows: users, count } = await User.findAndCountAll({
-      where: { ...(status ? { status } : {}), ...(q ? { [Op.or]: fields.map((f) => ({ [f]: { [Op.iLike]: `%${likeSafe(q)}%` } })) } : {}) },
+      where: { ...(status ? { status } : {}), ...(q ? { [Op.or]: found } : {}) },
       include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id, ...(role ? { role } : {}) } }],
       order: [
         ['name', 'ASC'],
@@ -119,10 +120,10 @@ router.post(
   async (req, res) => {
     const { name, role, email, phone } = req.v.body;
     assertCanGrant(req, role);
-    const result = await sequelize.transaction(async (transaction) => {
+    let password = null;
+    const { result, repeated } = await once(req, async (transaction) => {
       const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
       let user = await User.findOne({ where: { [Op.or]: or }, transaction });
-      let password = null;
       if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', taken(user, email));
       if (!user) {
         password = auth.tempPassword();
@@ -133,11 +134,20 @@ router.post(
       }
       const [membership, created] = await UserSchool.findOrCreate({ where: { userId: user.id, schoolId: req.school.id }, defaults: { role }, transaction });
       if (!created) throw badRequest('DUPLICATE', taken(user, email));
-      user.memberships = [membership];
-      return { user, password };
+      return { id: membership.userId, isNew: Boolean(password) };
     });
-    await audit(req, 'user.create', { entityType: 'user', entityId: result.user.id, summary: `${name} (${role})` });
-    res.status(201).json({ data: { user: await userDto(result.user, req.school.id), tempPassword: result.password } });
+    if (!repeated) await audit(req, 'user.create', { entityType: 'user', entityId: result.id, summary: name, after: { role } });
+    // The answer with the first password got lost, so nobody knows it: a new one, unless the person is already using the app.
+    else if (result.isNew) {
+      const again = auth.tempPassword();
+      const passwordHash = await auth.hashPassword(again);
+      await auth.withUser(result.id, async (fresh, transaction) => {
+        if (!fresh.mustChangePassword) return;
+        await fresh.update({ passwordHash }, { transaction });
+        password = again;
+      });
+    }
+    res.status(201).json({ data: { user: await userDto(await memberOrThrow(req, result.id), req.school.id), tempPassword: password } });
   },
 );
 
@@ -163,7 +173,7 @@ router.patch(
       if (role) await membership.update({ role }, { transaction });
       await user.save({ transaction });
     });
-    await audit(req, 'user.update', { entityType: 'user', entityId: user.id, after: req.v.body });
+    await audit(req, 'user.update', { entityType: 'user', entityId: user.id, summary: user.name, after: req.v.body });
     res.json({ data: await userDto(await memberOrThrow(req, user.id), req.school.id) });
   },
 );
@@ -177,7 +187,7 @@ router.post('/users/:id/reset-password', requirePerm('users.manage'), async (req
     await fresh.update({ passwordHash, mustChangePassword: true, failedLoginCount: 0, lockedUntil: null }, { transaction });
     await auth.revokeAll(fresh, transaction);
   });
-  await audit(req, 'user.reset_password', { entityType: 'user', entityId: user.id });
+  await audit(req, 'user.reset_password', { entityType: 'user', entityId: user.id, summary: user.name });
   res.json({ data: { tempPassword: password } });
 });
 
@@ -250,7 +260,7 @@ router.post(
     const section = await findInSchool(ClassSection, classSectionId, req);
     const year = await section.getAcademicYear();
     assertYearWritable(year);
-    await memberOrThrow(req, userId);
+    const person = await memberOrThrow(req, userId);
     if (role === 'subject_teacher' && !subjectId) throw badRequest('VALIDATION', { fields: { subjectId: 'REQUIRED' } });
     if (subjectId) {
       const subject = await findInSchool(Subject, subjectId, req);
@@ -264,16 +274,26 @@ router.post(
         { transaction },
       );
     });
-    await audit(req, 'assignment.create', { entityType: 'assignment', entityId: row.id, after: req.v.body });
+    await audit(req, 'assignment.create', { entityType: 'assignment', entityId: row.id, summary: `${person.name}, ${section.name}`, after: req.v.body });
     res.status(201).json({ data: row });
   },
 );
 
 router.delete('/assignments/:id', requirePerm('users.manage'), async (req, res) => {
-  const row = await findInSchool(TeacherAssignment, req.params.id, req);
+  const row = await findInSchool(TeacherAssignment, req.params.id, req, {
+    include: [
+      { model: User, attributes: ['name'] },
+      { model: ClassSection, attributes: ['name'] },
+    ],
+  });
   await assertYearIdWritable(row.academicYearId);
   await row.destroy();
-  await audit(req, 'assignment.delete', { entityType: 'assignment', entityId: row.id, before: row.toJSON() });
+  await audit(req, 'assignment.delete', {
+    entityType: 'assignment',
+    entityId: row.id,
+    summary: `${row.User.name}, ${row.ClassSection.name}`,
+    before: row.toJSON(),
+  });
   res.status(204).end();
 });
 

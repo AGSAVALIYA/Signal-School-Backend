@@ -35,12 +35,14 @@ router.put(
     await assertSectionWrite(req, section.id);
     const saved = await svc.saveSheet(req, section, req.v.params.date, req.v.body.rows, req.v.body.clientMarkedAt);
     const absent = saved.filter((r) => r.status === 'A').length;
+    const present = saved.filter((r) => svc.PRESENT.includes(r.status)).length;
     const [data] = await Promise.all([
       svc.getSheet(req, section, req.v.params.date),
       audit(req, 'attendance.save', {
         entityType: 'section',
         entityId: section.id,
-        summary: `${section.name} ${req.v.params.date}: ${saved.length - absent} present/late/leave, ${absent} absent`,
+        summary: section.name,
+        after: { date: req.v.params.date, present, absent },
       }),
     ]);
     res.json({ data });
@@ -124,12 +126,14 @@ router.post(
     const dates = [date];
     while (endDate && dates.at(-1) < endDate) dates.push(addDays(dates.at(-1), 1));
     await assertDaysWritable(req, dates);
-    const taken = await m.Holiday.findAll({ where: { schoolId: req.school.id, date: dates }, attributes: ['date'], raw: true });
-    const free = dates.filter((d) => !taken.some((t) => t.date === d));
+    const there = await m.Holiday.findAll({ where: { schoolId: req.school.id, date: dates }, attributes: ['date'], raw: true });
+    const free = dates.filter((d) => !there.some((t) => t.date === d));
     if (!free.length) throw conflict('DUPLICATE');
     const rows = await m.Holiday.bulkCreate(free.map((d) => ({ schoolId: req.school.id, date: d, name, type })));
-    await audit(req, 'holiday.create', { entityType: 'holiday', entityId: rows[0].id, summary: `${endDate ? `${date} – ${endDate}` : date} ${name}` });
-    res.status(201).json({ data: rows[0], meta: { created: rows.length } });
+    await audit(req, 'holiday.create', { entityType: 'holiday', entityId: rows[0].id, summary: name, after: { date, endDate } });
+    // Attendance that was already taken stays but no longer counts: whoever adds the holiday should know.
+    const taken = type === 'holiday' ? await m.AttendanceSession.count({ where: { schoolId: req.school.id, date: free } }) : 0;
+    res.status(201).json({ data: rows[0], meta: { created: rows.length, attendanceTaken: taken } });
   },
 );
 
@@ -141,7 +145,7 @@ async function deleteHolidays(req, res, ids) {
     rows.map((r) => r.date),
   );
   await m.Holiday.destroy({ where: { id: ids, schoolId: req.school.id } });
-  await audit(req, 'holiday.delete', { entityType: 'holiday', entityId: ids[0], summary: `${rows[0].date} ${rows[0].name} (${rows.length})` });
+  await audit(req, 'holiday.delete', { entityType: 'holiday', entityId: ids[0], summary: rows[0].name, after: { date: rows[0].date, count: rows.length } });
   res.status(204).end();
 }
 // A vacation is removed as a whole: /holidays?ids=1,2,3

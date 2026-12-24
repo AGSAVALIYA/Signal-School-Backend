@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { QueryTypes } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const ExcelJS = require('exceljs');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
@@ -12,8 +12,9 @@ const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest, conflict } = require('../../utils/errors');
-const { page, likeSafe, safeName, sheetName } = require('../../utils/http');
-const { inClass } = require('../../utils/enrollment');
+const { page, likeSafe, searchTerms, safeName, sheetName } = require('../../utils/http');
+const { IN_CLASS, inClass } = require('../../utils/enrollment');
+const { isPhone } = require('../../utils/phone');
 const once = require('../../utils/once');
 const { firstDay } = require('../years/years.service');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
@@ -24,6 +25,8 @@ const date = opt(zDate);
 
 // Chosen from a list, so that every language shows its own word.
 const RELATIONS = ['father', 'mother', 'grandfather', 'grandmother', 'uncle', 'aunt', 'sibling', 'other'];
+
+const phone = opt(z.string().trim().refine(isPhone));
 
 const profile = {
   name: z.string().trim().min(1).max(150),
@@ -37,18 +40,8 @@ const profile = {
   motherName: str(),
   guardianName: str(),
   guardianRelation: opt(z.enum(RELATIONS)),
-  guardianPhone: opt(
-    z
-      .string()
-      .trim()
-      .regex(/^\+?[\d\s-]{8,16}$/),
-  ),
-  guardianPhone2: opt(
-    z
-      .string()
-      .trim()
-      .regex(/^\+?[\d\s-]{8,16}$/),
-  ),
+  guardianPhone: phone,
+  guardianPhone2: phone,
   aadhaarLast4: opt(z.string().regex(/^\d{4}$/)),
   admissionDate: date,
   consentPhoto: z.boolean().optional(),
@@ -71,9 +64,20 @@ const enrollmentInclude = (yearId) => ({
   include: [{ model: m.ClassSection, attributes: ['id', 'name'] }],
 });
 
-const assertBorn = (req, dob) => {
-  if (dob && dob > todayIn(req.school.timezone)) throw badRequest('VALIDATION', { fields: { dob: 'DATE_IN_FUTURE' } });
+// Typing mistakes in the dates: born tomorrow or 76 years ago, admitted before being born or in three years.
+const assertDates = (req, { dob, admissionDate }) => {
+  const errors = svc.dateErrors({ dob, admissionDate }, todayIn(req.school.timezone));
+  if (Object.keys(errors).length) throw badRequest('VALIDATION', { fields: errors });
 };
+
+// Two children with one roll number get their marks and attendance mixed up on paper.
+const rollOwner = (classSectionId, rollNumber, exceptId = 0) =>
+  m.Enrollment.findOne({
+    where: { classSectionId, rollNumber, id: { [Op.ne]: exceptId }, [Op.and]: IN_CLASS },
+    include: [{ model: m.Student, attributes: ['name'] }],
+  });
+const rollTaken = (rollNumber, owner) =>
+  conflict('ROLL_TAKEN', { params: { roll: rollNumber, name: owner.Student.name }, fields: { rollNumber: 'DUPLICATE' } });
 
 // The office (clerk) keeps every child's record; teachers only those in their own classes.
 const assertStudentWrite = (req, sectionId) => (req.role === 'clerk' ? undefined : assertSectionWrite(req, sectionId));
@@ -103,6 +107,16 @@ const listDto = async ({
   todayStatus: todayStatus ?? null,
   enrollment: enrollmentId ? { id: enrollmentId, academicYearId, classSectionId, sectionName, rollNumber, status: enrollmentStatus } : null,
 });
+const searchSql = (q) => {
+  const { words, digits } = searchTerms(q);
+  const name = words.map((_, i) => `s.name ILIKE :w${i}`).join(' AND ');
+  const digitsOf = (column) => `regexp_replace(${column}, '\\D', '', 'g') LIKE :digits`;
+  return {
+    sql: `((${name}) OR s.gr_number ILIKE :prefix${digits ? ` OR ${digitsOf('s.guardian_phone')} OR ${digitsOf('s.guardian_phone_2')}` : ''})`,
+    values: { ...Object.fromEntries(words.map((w, i) => [`w${i}`, w])), prefix: `${likeSafe(q)}%`, digits: `%${digits}%` },
+  };
+};
+
 router.get(
   '/students',
   yearScope({ required: false }),
@@ -122,8 +136,9 @@ router.get(
     const r = { s: req.school.id, limit, offset, status, sec: sectionId };
     const where = ['s.school_id = :s'];
     if (q) {
-      Object.assign(r, { like: `%${likeSafe(q)}%`, prefix: `${likeSafe(q)}%` });
-      where.push('(s.name ILIKE :like OR s.gr_number ILIKE :prefix OR s.guardian_phone LIKE :like)');
+      const search = searchSql(q);
+      Object.assign(r, search.values);
+      where.push(search.sql);
     }
     const inYear = allYears === 'false' && req.year;
     let sql;
@@ -178,8 +193,10 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
   const section = await findInSchool(m.ClassSection, classSectionId, req, { include: [m.AcademicYear] });
   assertYearWritable(section.AcademicYear);
   await assertStudentWrite(req, section.id);
-  assertBorn(req, fields.dob);
+  assertDates(req, fields);
   const { result, repeated } = await once(req, async (transaction) => {
+    const owner = rollNumber && (await rollOwner(section.id, rollNumber));
+    if (owner) throw rollTaken(rollNumber, owner);
     if (fields.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction);
     else [fields.grNumber] = await svc.allocateGr(req.school, 1, transaction);
     const s = await m.Student.create(
@@ -256,7 +273,8 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   const { classSectionId, rollNumber, activityIds, ...fields } = req.v.body;
   if (enrollment) await assertStudentWrite(req, enrollment.classSectionId);
   else if (!isStaff(req) && req.role !== 'clerk') throw badRequest('VALIDATION');
-  assertBorn(req, fields.dob);
+  // Only what changes is checked, together with what stays: a mistake of years ago must not block a new phone number.
+  if (['dob', 'admissionDate'].some((k) => fields[k] && fields[k] !== student[k])) assertDates(req, { ...student.toJSON(), ...fields });
   // Everything that may refuse the change comes before the transaction (which should hold its connection only briefly).
   const place = {};
   if (enrollment && classSectionId && classSectionId !== enrollment.classSectionId) {
@@ -266,6 +284,10 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
     place.classSectionId = classSectionId;
   }
   if (enrollment && rollNumber !== undefined && rollNumber !== enrollment.rollNumber) place.rollNumber = rollNumber;
+  const roll = place.rollNumber ?? (place.classSectionId && place.rollNumber !== null ? enrollment.rollNumber : null);
+  const owner = roll && (await rollOwner(place.classSectionId ?? enrollment.classSectionId, roll, enrollment.id));
+  if (owner && place.rollNumber) throw rollTaken(roll, owner);
+  if (owner) place.rollNumber = null; // moved with the number of the old class, which somebody else has in the new one
   if (Object.keys(place).length || (enrollment && activityIds)) assertYearWritable(req.year);
   const before = student.toJSON();
   await m.sequelize.transaction(async (transaction) => {
@@ -277,7 +299,7 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
       await enrollment.setActivityGroups(groups, { transaction });
     }
   });
-  await audit(req, 'student.update', { entityType: 'student', entityId: student.id, before, after: req.v.body });
+  await audit(req, 'student.update', { entityType: 'student', entityId: student.id, summary: student.name, before, after: req.v.body });
   const fresh = await loadStudent(req, student.id);
   res.json({ data: await svc.studentDto(fresh.student, fresh.enrollment) });
 });
@@ -308,7 +330,11 @@ router.post(
     assertYearWritable(req.year);
     const { student, enrollment } = await loadStudent(req, req.params.id);
     const { date: leftOn, reason, note, toSchool } = req.v.body;
-    if (leftOn > todayIn(req.school.timezone)) throw badRequest('DATE_IN_FUTURE', { fields: { date: 'DATE_IN_FUTURE' } });
+    const today = todayIn(req.school.timezone);
+    if (leftOn > today) throw badRequest('DATE_IN_FUTURE', { fields: { date: 'DATE_IN_FUTURE' } });
+    // Whoever is admitted for next year may still change their mind today.
+    const since = [student.dob, student.admissionDate < today ? student.admissionDate : today].filter(Boolean).sort().at(-1);
+    if (leftOn < since) throw badRequest('VALIDATION', { fields: { date: 'BEFORE_ADMISSION' } });
     await m.sequelize.transaction(async (transaction) => {
       await student.update({ status: 'left', leftOn, leftReason: reason, leftNote: note, leftToSchool: toSchool }, { transaction });
       // In every open year: after the new-year wizard a child also has a place in next year's class.
@@ -320,7 +346,7 @@ router.post(
       if (enrollment && req.year.status === 'closed') await enrollment.update({ status: 'left', exitedOn: leftOn }, { transaction });
     });
     await enrollment?.reload();
-    await audit(req, 'student.leave', { entityType: 'student', entityId: student.id, summary: `${student.name}: ${reason}` });
+    await audit(req, 'student.leave', { entityType: 'student', entityId: student.id, summary: student.name, after: { reason } });
     res.json({ data: await svc.studentDto(student, enrollment) });
   },
 );
@@ -343,7 +369,9 @@ router.post('/students/:id/readmit', requirePerm('students.leave'), validate({ b
       defaults: { schoolId: req.school.id, classSectionId: section.id, enrolledOn: firstDay(section.AcademicYear, null, todayIn(req.school.timezone)) },
       transaction,
     });
-    if (!created) await enrollment.update({ classSectionId: section.id, status: 'active', exitedOn: null }, { transaction });
+    if (created) return;
+    const owner = enrollment.rollNumber && (await rollOwner(section.id, enrollment.rollNumber, enrollment.id));
+    await enrollment.update({ classSectionId: section.id, status: 'active', exitedOn: null, ...(owner && { rollNumber: null }) }, { transaction });
   });
   await audit(req, 'student.readmit', { entityType: 'student', entityId: student.id, summary: `${student.name} → ${section.name}` });
   res.json({ data: { ok: true } });
@@ -364,16 +392,14 @@ router.get('/students-import/template', requirePerm('students.import'), yearScop
 
 router.post('/students-import/preview', requirePerm('students.import'), yearScope(), upload.sheet(), async (req, res) => {
   const rows = imp.validateRows(await imp.readSheet(req.file), await sectionsOf(req), todayIn(req.school.timezone));
-  // A corrected file is uploaded whole again: children it already brought into the class are marked, not added twice.
-  const here = await m.sequelize.query(
+  // Children are never deleted, so nobody may get a second record: compared with everybody the school ever had.
+  const known = await m.sequelize.query(
     `SELECT s.name, s.dob, s.guardian_phone AS "guardianPhone", e.class_section_id AS "classSectionId"
-     FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.academic_year_id = :y AND ${inClass('e')}`,
-    { replacements: { y: req.year.id }, type: QueryTypes.SELECT },
+     FROM students s LEFT JOIN enrollments e ON e.student_id = s.id AND e.academic_year_id = :y AND s.status = 'active' AND ${inClass('e')}
+     WHERE s.school_id = :s`,
+    { replacements: { s: req.school.id, y: req.year.id }, type: QueryTypes.SELECT },
   );
-  const inList = new Set(here.map(imp.identity));
-  rows.forEach((r) => {
-    if (inList.has(imp.identity(r.data))) Object.assign(r, { already: true, errors: { name: 'ALREADY_THERE' } });
-  });
+  imp.markKnown(rows, known);
   const grs = rows.map((r) => !r.already && r.data.grNumber).filter(Boolean);
   if (grs.length) {
     const taken = new Set((await m.Student.findAll({ where: { schoolId: req.school.id, grNumber: grs }, attributes: ['grNumber'] })).map((s) => s.grNumber));
@@ -398,7 +424,7 @@ router.post(
   }),
   async (req, res) => {
     assertYearWritable(req.year);
-    req.v.body.rows.forEach((r) => assertBorn(req, r.dob));
+    req.v.body.rows.forEach((r) => assertDates(req, r));
     const sectionIds = new Set((await sectionsOf(req)).map((s) => s.id));
     const rows = req.v.body.rows;
     if (rows.some((r) => !sectionIds.has(r.classSectionId))) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
@@ -437,7 +463,7 @@ router.post(
       );
       return { created: students.length };
     });
-    if (!repeated) await audit(req, 'student.import', { entityType: 'student', summary: `${result.created} students` });
+    if (!repeated) await audit(req, 'student.import', { entityType: 'student', after: { count: result.created } });
     res.status(201).json({ data: result });
   },
 );
@@ -446,15 +472,32 @@ router.get(
   '/students-export',
   requirePerm('reports.view'),
   yearScope(),
-  validate({ query: z.object({ sectionId: z.coerce.number().int().optional() }).passthrough() }),
+  // The same choice as in the list: the file holds what the screen shows.
+  validate({
+    query: z
+      .object({
+        sectionId: z.coerce.number().int().optional(),
+        q: z.string().trim().max(100).optional(),
+        status: z.enum(['active', 'left', 'graduated', 'all']).default('all'),
+      })
+      .passthrough(),
+  }),
   async (req, res) => {
+    const { sectionId, q, status } = req.v.query;
+    const search = q && searchSql(q);
+    const where = [
+      sectionId && 'cs.id = :sec',
+      status === 'active' && inClass('e'),
+      ['left', 'graduated'].includes(status) && 's.status = :status',
+      search && search.sql,
+    ].filter(Boolean);
     const rows = await m.sequelize.query(
       `SELECT s.gr_number, s.name, cs.name AS class, e.roll_number, s.gender, s.dob, s.estimated_birth_year, s.guardian_name, s.guardian_phone,
             s.father_name, s.mother_name, s.address, s.admission_date, e.status
      FROM enrollments e JOIN students s ON s.id = e.student_id JOIN class_sections cs ON cs.id = e.class_section_id JOIN grades g ON g.id = cs.grade_id
-     WHERE e.academic_year_id = :y AND e.school_id = :sc ${req.v.query.sectionId ? 'AND cs.id = :sec' : ''}
+     WHERE e.academic_year_id = :y AND e.school_id = :sc ${where.map((w) => `AND ${w}`).join(' ')}
      ORDER BY g.sort_order, cs.sort_order, cs.name, e.roll_number NULLS LAST, s.name`,
-      { replacements: { y: req.year.id, sc: req.school.id, sec: req.v.query.sectionId }, type: QueryTypes.SELECT },
+      { replacements: { y: req.year.id, sc: req.school.id, sec: sectionId, status, ...search?.values }, type: QueryTypes.SELECT },
     );
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet(sheetName(req.year.name));

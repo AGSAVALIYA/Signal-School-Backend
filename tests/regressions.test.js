@@ -598,12 +598,11 @@ describe('text and files as phones and offices really send them', () => {
     const first = await preview([...good, 'Meena More,Std 9 Z,,,']);
     const rows = first.rows.filter((r) => !Object.keys(r.errors).length).map((r) => r.data);
     await as(S.admin).post('/students-import').send({ rows }).expect(201);
-    const second = await preview([...good, 'Meena More,Std 1 A,,,', 'Asha Pawar,Std 2 A,15/06/2018,9876543210,']);
-    expect(second.valid).toBe(2);
+    const second = await preview([...good, 'Meena More,Std 1 A,,,']);
+    expect(second.valid).toBe(1);
     expect(second.rows.map((r) => [Boolean(r.already), r.errors])).toEqual([
       [true, { name: 'ALREADY_THERE' }],
       [true, { name: 'ALREADY_THERE' }],
-      [false, {}],
       [false, {}],
     ]);
   });
