@@ -17,6 +17,9 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   been taken. Topics count once for a class teacher who also teaches the subject. A new child's diary begins with their first day.
 - The dashboard counts classes without a class teacher or subjects, and years say whether they can still be taken back.
 - The activity log names the person or class; numbers, dates and reasons are data that the app says in every language.
+- "Is this child already here?" compares how names sound (`utils/names.js`): Deepak is Dipak, "Sonu" may be "Sonu Pawar", and
+  children who only share a surname are no longer listed. `score` is gone from the answer.
+- `/me` holds each school's `logoUrl`. A report card has the approximate birth year, and a parent's name without a guardian.
 
 ### Own colours instead of six looks
 

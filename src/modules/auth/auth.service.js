@@ -44,7 +44,9 @@ const withUser = (id, work) =>
 
 async function meDto(userId) {
   const user = await User.findByPk(userId, {
-    include: [{ model: UserSchool, as: 'memberships', include: [{ model: School, attributes: ['id', 'name', 'defaultLanguage', 'look', 'status'] }] }],
+    include: [
+      { model: UserSchool, as: 'memberships', include: [{ model: School, attributes: ['id', 'name', 'defaultLanguage', 'look', 'logoKey', 'status'] }] },
+    ],
   });
   return {
     id: user.id,
@@ -56,16 +58,19 @@ async function meDto(userId) {
     mustChangePassword: user.mustChangePassword,
     photoUrl: await storage.urlFor(user.photoKey),
     thumbUrl: await storage.thumbUrlFor(user.photoKey),
-    schools: user.memberships
-      .filter((m) => m.School.status === 'active')
-      .map((m) => ({
-        id: m.School.id,
-        name: m.School.name,
-        role: m.role,
-        isDefault: m.isDefault,
-        defaultLanguage: m.School.defaultLanguage,
-        look: m.School.look,
-      })),
+    schools: await Promise.all(
+      user.memberships
+        .filter((m) => m.School.status === 'active')
+        .map(async (m) => ({
+          id: m.School.id,
+          name: m.School.name,
+          role: m.role,
+          isDefault: m.isDefault,
+          defaultLanguage: m.School.defaultLanguage,
+          look: m.School.look,
+          logoUrl: await storage.urlFor(m.School.logoKey),
+        })),
+    ),
   };
 }
 

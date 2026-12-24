@@ -39,7 +39,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `once` (saves sent twice), `text`, `logger`, `passwords` |
+| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `once` (saves sent twice), `text`, `logger`, `passwords` |
 | `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, Redis, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
 | `docs/` | user stories, user guide, architecture, API, security, testing, deployment |
@@ -99,7 +99,7 @@ why, and references the issue (`Fixes #n`).
 
 ## Gotchas
 - Sequelize `replacements` in raw SQL: in JS template literals write regex backslashes as `\\D`.
-- `pg_trgm` and `citext` extensions are created by the first migration (similarity search, case-insensitive email).
+- `pg_trgm` and `citext` extensions are created by the first migration (index for searching names, case-insensitive email).
 - Test files run in parallel, each worker in its own database (`tests/env.js`); tests in one file share state from
   `beforeAll` — keep them order-independent where possible.
 - `trust proxy` is 1: rate limits assume exactly one reverse proxy in front (the web container's nginx in Docker).

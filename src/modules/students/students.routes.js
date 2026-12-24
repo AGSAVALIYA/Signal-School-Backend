@@ -15,6 +15,7 @@ const { badRequest, conflict } = require('../../utils/errors');
 const { page, likeSafe, searchTerms, safeName, sheetName } = require('../../utils/http');
 const { IN_CLASS, inClass } = require('../../utils/enrollment');
 const { isPhone } = require('../../utils/phone');
+const { sounds } = require('../../utils/names');
 const once = require('../../utils/once');
 const { firstDay } = require('../years/years.service');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
@@ -232,20 +233,33 @@ router.get(
     const name = req.v.query.name;
     const phone = req.v.query.guardianPhone.replace(/\D/g, '');
     if (name.length < 3 && phone.length < 8) return res.json({ data: [] });
+    // Names are compared here and not by Postgres: its measure takes every child with the same surname for a double.
+    const known = await m.Student.findAll({ where: { schoolId: req.school.id }, attributes: ['id', 'name', 'guardianPhone'], raw: true });
+    const similar = name.length >= 3 ? sounds(name) : () => false;
+    const last10 = (n) => (n ?? '').replace(/\D/g, '').slice(-10);
+    const same = (s) => phone.length >= 8 && last10(s.guardianPhone) === phone.slice(-10);
+    const found = known.flatMap((s) => {
+      const [samePhone, alike] = [same(s), similar(s.name)];
+      return samePhone || alike ? [{ id: s.id, samePhone, rank: (samePhone ? 2 : 0) + (alike ? 1 : 0) }] : [];
+    });
+    const first = new Map(
+      found
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, 5)
+        .map((x) => [x.id, x]),
+    );
+    if (!first.size) return res.json({ data: [] });
     const rows = await m.sequelize.query(
       `SELECT s.id, s.name, s.gr_number AS "grNumber", s.status, s.guardian_name AS "guardianName", s.guardian_phone AS "guardianPhone",
               (SELECT cs.name FROM enrollments e JOIN class_sections cs ON cs.id = e.class_section_id JOIN academic_years y ON y.id = e.academic_year_id
-                WHERE e.student_id = s.id ORDER BY y.start_date DESC LIMIT 1) AS "lastClass",
-              round(similarity(s.name, :name)::numeric, 2)::float AS score,
-              (:phone <> '' AND right(regexp_replace(coalesce(s.guardian_phone, ''), '\\D', '', 'g'), 10) = right(:phone, 10)) AS "samePhone"
+                WHERE e.student_id = s.id ORDER BY y.start_date DESC LIMIT 1) AS "lastClass"
        FROM students s
-       WHERE s.school_id = :school
-         AND ((length(:name) >= 3 AND s.name % :name)
-           OR (length(:phone) >= 8 AND right(regexp_replace(coalesce(s.guardian_phone, ''), '\\D', '', 'g'), 10) = right(:phone, 10)))
-       ORDER BY "samePhone" DESC, score DESC, s.name LIMIT 5`,
-      { replacements: { school: req.school.id, name, phone }, type: QueryTypes.SELECT },
+       WHERE s.school_id = :school AND s.id IN (:ids)
+       ORDER BY s.name`,
+      { replacements: { school: req.school.id, ids: [...first.keys()] }, type: QueryTypes.SELECT },
     );
-    res.json({ data: rows });
+    const data = rows.map((r) => ({ ...r, samePhone: first.get(r.id).samePhone })).sort((a, b) => first.get(b.id).rank - first.get(a.id).rank);
+    res.json({ data });
   },
 );
 

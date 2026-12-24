@@ -274,4 +274,17 @@ describe('numbers and notes', () => {
     expect(await lastLog(S, 'attendance.save')).toMatchObject({ summary: 'Std 1 A', after: { date: addDays(today(), -1), present: 0, absent: 3 } });
     expect(await lastLog(S, 'user.create')).toMatchObject({ summary: 'Ravi', after: { role: 'clerk' } });
   });
+
+  test('everybody sees the logo of the school, and a report card has a birth year and a parent when that is all there is', async () => {
+    const png = await require('sharp')({ create: { width: 40, height: 40, channels: 3, background: '#c00' } })
+      .png()
+      .toBuffer();
+    expect((await as(S.teacher).get('/me')).body.data.schools[0].logoUrl).toBeNull();
+    await as(S.admin).post('/school/logo').attach('logo', png, 'a.png').expect(200);
+    expect((await as(S.teacher).get('/me')).body.data.schools[0].logoUrl).toMatch(/^\/files\/schools\//);
+    const [asha] = S.students;
+    await asha.student.update({ dob: null, estimatedBirthYear: 2018, guardianName: null, fatherName: 'Ram' });
+    const card = (await as(S.teacher).get(`/report-cards/${asha.student.id}?term=S1`)).body.data.student;
+    expect(card).toMatchObject({ dob: null, estimatedBirthYear: 2018, guardianName: 'Ram' });
+  });
 });

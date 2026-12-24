@@ -43,14 +43,15 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `hardening.test.js` | Refresh-token reuse detection, `alg:none`/forged JWTs, uniform login errors, signed file links, fake images, staff contact privacy, request-id sanitising, rollover keys per school |
 | `auth.test.js` | Login, lockout, rotation, password change and deactivation end sessions, temp passwords, linking a teacher to a 2nd school |
 | `students.test.js` | Admission (teacher's own class, clerk any class), GR allocation and duplicates, import preview/commit, leave/readmit, history; list order, status filter, literal `%`/`_` search, paging totals; photo thumbnails (size, deleted with the photo) |
-| `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. Runs in-process; set `TEST_REDIS_URL=redis://localhost:6379` to run it against Redis (CI does) |
+| `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. Runs in-process; set `TEST_REDIS_URL=redis://localhost:6379` to run it against Redis |
 | `attendance.test.js` | Sheets, edit window, future dates, holidays, newest-mark-wins for offline saves, closed/unlocked years, register, school timezone |
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `year-dates.test.js` | The dates decide: a prepared year starts by itself and closes the old one, an empty one does not; children move with changed dates; late children move up; discarding a prepared year; forgotten days and the calendar of a class |
 | `syllabus.test.js` | Tree edits keep ticks, taught topics cannot be removed, teacher may untick only own, progress, marks → report card, dashboard, class diary |
-| `followup.test.js` | Possible duplicates (similar names, same phone, isolation), absence streaks (holidays don't break them), one child's month, activity-log filters |
+| `followup.test.js` | Possible duplicates (names that sound the same but not a shared surname, same phone, isolation), absence streaks (holidays don't break them), one child's month, activity-log filters |
 | `concurrency.test.js` | Things that happen at the same moment: password reset and refresh, many logins, double saves, two people in the office |
 | `regressions.test.js` | One test per bug found by end-to-end testing, each seen failing before its fix. Add one here when you fix a bug |
+| `office.test.js` | Slips of the office and of a new school: taken roll numbers, impossible dates, known children in an import, levels in a circle, days that become holidays, what the activity log says, the school's logo |
 | `health.test.js` | Health check-ups, follow-ups, leaving destination, marks above maximum, import date validation, dashboard counts |
 
 The response cache is **off** in tests (`CACHE_TTL=0`) except in `cache.test.js`, because many tests change rows

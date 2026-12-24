@@ -27,7 +27,7 @@ your language on the login screen or under **Me**. Everything below works the sa
 orange days with a **!** were forgotten, grey ones are holidays. Tap a day to open it. **Today** also shows a line when you
 forgot a day of the last week.
 
-**No internet?** Save anyway. The button says "Saved on this phone" and the app uploads by itself later. Do not log out until it
+**No internet?** Save anyway. If you have not opened the class today, the app shows the children of the last day. The button says "Saved on this phone" and the app uploads by itself later. Do not log out until it
 has uploaded — the app warns you if something is still waiting. If the school did not accept it (for example the date
 was locked), a red message on top tells you which class and date to take again.
 
@@ -75,7 +75,8 @@ A button you tap opens into its page, and folds back when you go back. If you do
 2. No birth certificate? Tick **Date of birth not known** and type the approximate age.
 3. If the app asks **"Is this child already in the school records?"**, the child (or a child with the same guardian
    phone) is already there — often a family that moved away and came back. Tap the name and use **Re-admit** so the old
-   attendance and health history stay together. Only if it is a different child, tap **No, add as a new child**.
+   attendance and health history stay together. Only if it is a different child, tap **No, add as a new child**. You can look at
+   the child first: what you typed is still there when you tap **Add student** again.
 4. Add the guardian's name, **who it is to the child** (father, grandmother …) and the phone. They stand under **Details** on
    the child's page.
 
@@ -104,6 +105,7 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 
 ### Reports to print
 - **Attendance → Monthly register**: print or download Excel.
+- **Students → Download Excel**: the children that the list shows at that moment (one class, a search, or all).
 - Child's page → **Open report card** → choose the term → **Print**.
 
 ## For the principal / admin
@@ -118,6 +120,9 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 4. **Teachers & staff**: add teachers with their mobile number; **Copy message** gives you a text with the link that logs them in.
 5. **Students**: add or import.
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
+7. The **logo** (School settings): it stands at the top left of the app and on report cards and certificates.
+
+Later, **Today** says when a class has no class teacher or no subjects.
 
 ### Every day
 **Today** starts with two numbers: **children who came** and **children absent** ("so far" until every class is done). Then

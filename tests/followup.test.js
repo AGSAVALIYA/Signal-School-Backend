@@ -23,6 +23,19 @@ describe('possible duplicates (#3)', () => {
     expect((await find(A.admin, { name: 'Kshitij Pawar' })).body.data[0]).toMatchObject({ status: 'left' });
   });
 
+  test('names written as they are heard are the same child, a shared surname alone is not', async () => {
+    const S = await makeSchool('N');
+    const names = ['Dipak Vaghmare', 'Puja Ramesh Waghmare', 'Raj Waghmare', 'Sonu Waghmare', 'प्रिया यादव'];
+    for (const [i, name] of names.entries()) await S.students[i].student.update({ name });
+    const found = async (name) => (await find(S.admin, { name })).body.data.map((d) => d.name);
+    expect(await found('Deepak Waghmare')).toEqual(['Dipak Vaghmare']);
+    expect(await found('Pooja Waghmare')).toEqual(['Puja Ramesh Waghmare']);
+    expect(await found('Waghmare Sonu')).toEqual(['Sonu Waghmare']);
+    expect(await found('Sonu')).toEqual(['Sonu Waghmare']);
+    expect(await found('Om Waghmare')).toEqual([]);
+    expect(await found('प्रीया यादव')).toEqual(['प्रिया यादव']);
+  });
+
   test('short input returns nothing; other schools are never searched', async () => {
     expect((await find(A.admin, { name: 'Aa' })).body.data).toEqual([]);
     expect((await find(B.owner, { name: 'Aarti Shinde', guardianPhone: '9876543210' })).body.data).toEqual([]);
