@@ -6,7 +6,6 @@ your language on the login screen or under **Me**. Everything below works the sa
 ## For teachers
 
 ### First login
-
 1. The office gives you a message with a **link**. Tap it: the app opens, your number and password are filled in.
 2. Tap your language, then **Log in**. (No link? Open the app and type the number and the password from the office.)
 3. Choose your own password (at least 8 letters/numbers). Done — next time you stay logged in. The link works only once.
@@ -17,7 +16,6 @@ your language on the login screen or under **Me**. Everything below works the sa
    top right opens **Me** (language, password, log out). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
-
 1. **Today** starts with a blue block for what to do now. In the morning that is your class: tap **Take attendance**.
 2. Everyone starts as **P (Present)**. Next to each child there are three buttons: tap **A** for a child who did not
    come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. Above the list you
@@ -34,13 +32,10 @@ has uploaded — the app warns you if something is still waiting. If the school 
 was locked), a red message on top tells you which class and date to take again.
 
 ### Bigger letters
-
 **Me** → **Text size** → **Large** or **Extra large**. The whole app gets bigger on this phone.
 
 ### How is a child doing?
-
 Tap a child: the page opens with **Studies**.
-
 - The calendar of this month (green came, orange leave, red absent) says "Came 16 of 18 days"; the arrows above it go to the
   month before and after. Tap a day to read more about it.
 - Beside or below it is the school year so far: the attendance, and one line per subject with the result of every term, so you
@@ -48,32 +43,27 @@ Tap a child: the page opens with **Studies**.
 - **Diary**: what you noticed about the child. **Past years**: the same table for every year before.
 
 ### Things that move
-
 A button you tap opens into its page, and folds back when you go back. If you do not like that, or it makes you dizzy, turn on
 **Remove animations** in your phone's settings (under Accessibility): the app then stays still.
 
 ### Class diary and child notes
-
 - On **Today**, tap **Class diary** to write what you taught and add one photo for the whole class.
 - On a child's page → **Diary**, add a note for just that child (e.g. "Read a full story today!").
 - You have one note per day. Choosing a day that already has your note opens it, so you can add to it or change it.
 
 ### Syllabus
-
 - **Syllabus** → your subject. The blue block shows the topic that comes next: tap **Mark as taught** when it is done. The
   other topics are in the list below. Pick another date first if you taught it earlier.
 - In the line under each subject every piece is one topic; the filled ones are taught. **Show the other classes** lists the
   rest of the school.
 
 ### Marks
-
 - In the first month of a new school year a line on top, **Marks of last year**, leads to the old year, to finish its results.
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
   **Add a remark** opens a line for a few words about the child.
   On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
 
 ### Health camp
-
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
   again** if the child must be seen again. The child is then listed under **Health follow-ups** (last line of **Today**) until a later
   check-up without that tick.
@@ -81,7 +71,6 @@ A button you tap opens into its page, and folds back when you go back. If you do
 ## For the office (clerk) and principal
 
 ### Admit a child
-
 1. **Students** → **Add student**. Only **name** and **class** are needed; the GR number is given automatically.
 2. No birth certificate? Tick **Date of birth not known** and type the approximate age.
 3. If the app asks **"Is this child already in the school records?"**, the child (or a child with the same guardian
@@ -94,58 +83,49 @@ A button you tap opens into its page, and folds back when you go back. If you do
    starts in June. It is then in its class from the first day; until then its page says when it starts.
 
 ### Many children at once (Excel)
-
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
 → upload. The app shows the rows with problems first, each with the reason. Import the good rows now, then correct the
 others in the file and upload it again: children who are already in the class are left out. If the internet stops
 during the import, just press **Import** again: no child is added twice.
 
 ### Children who stay away
-
 **Attendance** lists today's absent children by class. **Today** lists the children **absent several days in a row** (they may
 have moved away or need help), and below them children who often miss school (below 75% in the last 30 days). Tap a child to
 see its attendance and marks.
 
 ### Children who need a doctor
-
 **Health follow-ups** lists every child who should see a doctor again, the longest waiting first, with what the doctor
 found.
 
 ### A child leaves
-
 Child's page → **Mark as left school** (at the bottom) → date, reason, and the new school if known. The note is printed on the
 certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** (A4). If the child comes back:
 **Re-admit**. A place already given in next year's class comes back too.
 
 ### Reports to print
-
 - **Attendance → Monthly register**: print or download Excel.
 - Child's page → **Open report card** → choose the term → **Print**.
 
 ## For the principal / admin
 
 ### Setting up a new school (once)
-
 **Today** shows the next step in a blue block; tap **Do this**. The steps in order:
-
 1. **Academic year** (e.g. 2026-27, June to April).
 2. **Class levels** (Balwadi, Std 1, Std 2 …) in order, and what comes after each one. For the last one choose
    **Nothing, it is the last class**.
 3. **Classes this year** (e.g. Std 1 A). Tap a class to open it: choose the **class teacher** and add the **subjects**
-   (several at once: _Marathi, Hindi, Maths_). The pencil corrects a name. A class without a teacher is marked in the list.
+   (several at once: *Marathi, Hindi, Maths*). The pencil corrects a name. A class without a teacher is marked in the list.
 4. **Teachers & staff**: add teachers with their mobile number; **Copy message** gives you a text with the link that logs them in.
 5. **Students**: add or import.
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
-
 **Today** starts with two numbers: **children who came** and **children absent** ("so far" until every class is done). Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
 come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and the topics taught. Tap a line to open the page
 behind it.
 
 ### New academic year (once a year)
-
 **Academic years** → **Start new academic year** and follow the 4 steps: name and dates → classes → children → check and
 create. Classes, subjects, chapters and teachers are taken over from this year. Every class moves up as a whole; open
 **Change single children** for those who stay in the same class, left or completed school.
@@ -166,7 +146,6 @@ open an old year on a child's page → **Past years** → **Open this year**. Ol
 them for a short time with a reason. The next year is opened the same way, to get its classes and subjects ready.
 
 ### The colours of the app
-
 **School settings → Colours**. Tap a colour, push the slider for any other one, or take it from the school's logo or a photo.
 You see it on your own screen first; press **Use for the whole school** when you like it. Every teacher's phone shows it the
 next time they open the app. There is no wrong choice: the app makes all other shades itself so that everything stays readable.
@@ -176,25 +155,20 @@ back. **Easier to read** gives darker letters and thicker lines, for weak eyes o
 size**).
 
 ### Who changed what?
-
 **Activity log** → choose a person and/or a kind of change (attendance, students, staff …). Use **Older** to go back in
 time.
 
 ### Staff leaving
-
 **Teachers & staff** → the person → **Make inactive**. They are logged out on every phone immediately; their past work stays.
 If the person also works in another school of the trust, only the trust owner can change their login.
 
 ### Forgotten password
-
 **Teachers & staff** → the person → **Reset password** → **Copy message**, and give it to that person. The new password is shown only once.
 
 ### Several schools (trust owner)
-
 **School settings → All schools** shows every school of the trust. **Work in this school** opens another one; schools can be
 added, closed (nothing is deleted) and opened again.
 
 ## Getting help
-
 Every main screen has a **?** button with a short explanation. If something goes wrong, the message tells you what to do;
 if it says "Something went wrong", note the time and tell the office — the activity log helps find the cause.

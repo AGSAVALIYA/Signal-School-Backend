@@ -7,28 +7,28 @@ A small NGO server is enough: 1 vCPU, 1–2 GB RAM. Two ways to run it:
 
 ## Environment variables (API)
 
-| Variable                                                                | Required                                                            | Example / default                               | Notes                                                                                                                                                      |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                              | yes                                                                 | `production`                                    | Enables production checks                                                                                                                                  |
-| `PORT`                                                                  |                                                                     | `3000`                                          |                                                                                                                                                            |
-| `DATABASE_URL`                                                          | yes                                                                 | `postgres://signal:…@db:5432/signal`            | Use a non-superuser role                                                                                                                                   |
-| `DATABASE_SSL` / `DATABASE_CA`                                          |                                                                     | `true` / PEM with `\n`                          | For managed/remote databases                                                                                                                               |
-| `JWT_SECRET`                                                            | yes                                                                 | `openssl rand -base64 48`                       | ≥ 32 chars in production; changing it logs everyone out                                                                                                    |
-| `ACCESS_TOKEN_TTL`                                                      |                                                                     | `15m`                                           |                                                                                                                                                            |
-| `REFRESH_TOKEN_DAYS`                                                    |                                                                     | `30`                                            |                                                                                                                                                            |
-| `CORS_ORIGINS`                                                          | yes                                                                 | `https://app.signalschool.org`                  | Comma-separated exact origins                                                                                                                              |
-| `PUBLIC_API_URL`                                                        | when web and API are on different origins and local storage is used | `https://api.signalschool.org`                  | Makes photo links absolute                                                                                                                                 |
-| `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |                                                                     |                                                 | Leave `S3_BUCKET` empty to store files on disk                                                                                                             |
-| `S3_ENDPOINT`                                                           | for Cloudflare R2 or another S3-compatible store                    | `https://<account id>.r2.cloudflarestorage.com` | With R2: `AWS_REGION=auto` and the keys of an R2 API token with read/write on the bucket. The bucket stays private (photos are shown through signed links) |
-| `UPLOAD_DIR`                                                            |                                                                     | `uploads`                                       | Must be persistent and backed up when used                                                                                                                 |
-| `LOG_LEVEL`                                                             |                                                                     | `info`                                          |                                                                                                                                                            |
-| `LOGIN_RATE_LIMIT`                                                      |                                                                     | `20`                                            | Logins per IP per 15 min. Keep the default in production; raise only for local e2e runs                                                                    |
-| `API_RATE_LIMIT`                                                        |                                                                     | `600`                                           | Requests per IP per minute across the API; raise only for load tests                                                                                       |
-| `REDIS_URL`                                                             | when running more than one API instance                             | `redis://redis:6379`                            | Shares rate limits and the response cache. Optional on one server (in-process cache)                                                                       |
-| `WEB_CONCURRENCY`                                                       | no                                                                  | `2` or `auto`                                   | API processes (needs `REDIS_URL`); `auto` = one per core, at most 4. Each has its own `DB_POOL_MAX` connections                                            |
-| `DB_POOL_MAX`                                                           |                                                                     | `10`                                            | Database connections per API instance; keep instances × this below Postgres `max_connections`                                                              |
-| `CACHE_TTL`                                                             |                                                                     | `60`                                            | Seconds a cached read may live; writes invalidate at once. `0` turns the cache off                                                                         |
-| `RUN_MIGRATIONS`                                                        |                                                                     | `true`                                          | Docker image only: run migrations before starting. Set `false` when several API containers start together                                                  |
+| Variable | Required | Example / default | Notes |
+|---|---|---|---|
+| `NODE_ENV` | yes | `production` | Enables production checks |
+| `PORT` | | `3000` | |
+| `DATABASE_URL` | yes | `postgres://signal:…@db:5432/signal` | Use a non-superuser role |
+| `DATABASE_SSL` / `DATABASE_CA` | | `true` / PEM with `\n` | For managed/remote databases |
+| `JWT_SECRET` | yes | `openssl rand -base64 48` | ≥ 32 chars in production; changing it logs everyone out |
+| `ACCESS_TOKEN_TTL` | | `15m` | |
+| `REFRESH_TOKEN_DAYS` | | `30` | |
+| `CORS_ORIGINS` | yes | `https://app.signalschool.org` | Comma-separated exact origins |
+| `PUBLIC_API_URL` | when web and API are on different origins and local storage is used | `https://api.signalschool.org` | Makes photo links absolute |
+| `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | | Leave `S3_BUCKET` empty to store files on disk |
+| `S3_ENDPOINT` | for Cloudflare R2 or another S3-compatible store | `https://<account id>.r2.cloudflarestorage.com` | With R2: `AWS_REGION=auto` and the keys of an R2 API token with read/write on the bucket. The bucket stays private (photos are shown through signed links) |
+| `UPLOAD_DIR` | | `uploads` | Must be persistent and backed up when used |
+| `LOG_LEVEL` | | `info` | |
+| `LOGIN_RATE_LIMIT` | | `20` | Logins per IP per 15 min. Keep the default in production; raise only for local e2e runs |
+| `API_RATE_LIMIT` | | `600` | Requests per IP per minute across the API; raise only for load tests |
+| `REDIS_URL` | when running more than one API instance | `redis://redis:6379` | Shares rate limits and the response cache. Optional on one server (in-process cache) |
+| `WEB_CONCURRENCY` | no | `2` or `auto` | API processes (needs `REDIS_URL`); `auto` = one per core, at most 4. Each has its own `DB_POOL_MAX` connections |
+| `DB_POOL_MAX` | | `10` | Database connections per API instance; keep instances × this below Postgres `max_connections` |
+| `CACHE_TTL` | | `60` | Seconds a cached read may live; writes invalidate at once. `0` turns the cache off |
+| `RUN_MIGRATIONS` | | `true` | Docker image only: run migrations before starting. Set `false` when several API containers start together |
 
 Web app: `VITE_API_URL` at build time (empty when the API is served under the same origin at `/api`).
 
@@ -130,12 +130,12 @@ Photos uploaded before thumbnails existed (or imported from the old app): `npm r
 
 `docker-compose.yml` in this repository runs everything on one machine:
 
-| Service | Image                                 | Notes                                                                                                                                                                                                                                                                                                                |
-| ------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db`    | `postgres:16-alpine`                  | Data in the `db-data` volume; not published outside Docker                                                                                                                                                                                                                                                           |
-| `redis` | `redis:7-alpine`                      | Cache and rate-limit counters only: no persistence, 128 MB, oldest keys evicted                                                                                                                                                                                                                                      |
-| `api`   | built from `Dockerfile`               | Runs migrations, then the API as the `node` user; photos in the `uploads` volume. Read-only filesystem, no Linux capabilities, `no-new-privileges`, `init`. Also on `127.0.0.1:18081` (`API_BIND`, `API_PORT`) for direct use                                                                                        |
-| `web`   | built from the web app's `Dockerfile` | nginx as the unprivileged `nginx` user on port 8080: the app, `/api` and `/files` proxied to `api`, gzip, security headers. No capabilities. Published on `WEB_PORT` (18080), on `WEB_BIND` (all interfaces; `127.0.0.1` for this machine only); `REAL_IP_HEADER`/`REAL_IP_FROM` for the visitor's IP behind a proxy |
+| Service | Image | Notes |
+|---|---|---|
+| `db` | `postgres:16-alpine` | Data in the `db-data` volume; not published outside Docker |
+| `redis` | `redis:7-alpine` | Cache and rate-limit counters only: no persistence, 128 MB, oldest keys evicted |
+| `api` | built from `Dockerfile` | Runs migrations, then the API as the `node` user; photos in the `uploads` volume. Read-only filesystem, no Linux capabilities, `no-new-privileges`, `init`. Also on `127.0.0.1:18081` (`API_BIND`, `API_PORT`) for direct use |
+| `web` | built from the web app's `Dockerfile` | nginx as the unprivileged `nginx` user on port 8080: the app, `/api` and `/files` proxied to `api`, gzip, security headers. No capabilities. Published on `WEB_PORT` (18080), on `WEB_BIND` (all interfaces; `127.0.0.1` for this machine only); `REAL_IP_HEADER`/`REAL_IP_FROM` for the visitor's IP behind a proxy |
 
 ```bash
 npm run stack                    # first run: creates .env.stack with random secrets, clones the web app into
@@ -170,10 +170,10 @@ REAL_IP_FROM=0.0.0.0/0
 The `REAL_IP_*` lines give rate limits each visitor's own IP instead of the tunnel's. Only use them while
 `WEB_BIND=127.0.0.1`, because they trust that header from any sender. Then add the tunnel's public hostnames:
 
-| Hostname                     | Service                                                      |
-| ---------------------------- | ------------------------------------------------------------ |
-| `app.example.org`            | `http://127.0.0.1:18080` (the app, and the API under `/api`) |
-| `api.example.org` (optional) | `http://127.0.0.1:18081` (the API alone, e.g. `/health`)     |
+| Hostname | Service |
+|---|---|
+| `app.example.org` | `http://127.0.0.1:18080` (the app, and the API under `/api`) |
+| `api.example.org` (optional) | `http://127.0.0.1:18081` (the API alone, e.g. `/health`) |
 
 The web app needs only the first one. It calls the API on its own domain, so there are no CORS checks and no extra connection.
 
