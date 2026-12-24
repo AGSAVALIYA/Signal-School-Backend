@@ -115,10 +115,10 @@ Non-technical users find problems no automated test does. Run short sessions (20
 Success targets: attendance for 35 children in **under 60 seconds**; a new teacher completes the first-login flow and
 takes attendance **without help**; zero lost attendance reports per term.
 
-## CI
+## Before every push to `main`
 
-Both repositories run lint, tests, build and `npm audit` on every push and pull request (`.github/workflows/ci.yml`).
-The API workflow starts Postgres and Redis service containers, and a second job builds both Docker images and starts
-the whole stack with `npm run stack` (using the web app branch with the same name, else `main`), then checks
-`/health`, the web page and a login through nginx. The web workflow also builds its Docker image. End-to-end tests run locally or on demand because they need both
-repositories.
+There is no CI server: whoever pushes runs the checks.
+
+1. `npm run check` in both repositories (lint, format, `npm audit`, tests; the web app also builds).
+2. The web app's browser tests on phone and computer size against an API with demo data (commands in its `AGENTS.md`).
+3. After a change to Docker files, dependencies or start-up: `npm run stack` here, then open http://localhost:18080 and log in.

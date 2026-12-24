@@ -5,6 +5,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Own colours instead of six looks
+- `look` (`{ color, tone, strong }`) replaces `theme`: on the school (`PATCH /school`) and, new, on each person (`PATCH /me`,
+  `null` = the school's). Migration `0011-look` turns every old theme into its nearest colour.
+- Meals are gone from the documents and the demo notes: the app no longer counts them.
+- `npm run check` runs lint, format, audit and tests in one go. The GitHub Actions workflow is removed.
+
 ### For teachers, not for messages
 - The app follows each child's studies and writes to nobody. `guardianLanguage` is gone from the API and the database (migration
   `0010-no-guardian-language`).

@@ -120,7 +120,7 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
 
 ### Every day
-**Today** starts with two numbers: **meals to serve** and **children absent** ("so far" until every class is done). Then
+**Today** starts with two numbers: **children who came** and **children absent** ("so far" until every class is done). Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
 come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and the topics taught. Tap a line to open the page
 behind it.
@@ -145,10 +145,14 @@ year is open; its button leads back, and starting the app again always starts in
 open an old year on a child's page → **Past years** → **Open this year**. Old years cannot be changed unless you **Unlock**
 them for a short time with a reason. The next year is opened the same way, to get its classes and subjects ready.
 
-### The look of the app
-**School settings → Look**. Tap a look to see it on your own screen first (nobody else sees it yet), then press
-**Use for the whole school**. Every teacher's phone shows it the next time they open the app. *Easy to read* has black
-letters on white, thick lines and bigger letters, for teachers with weak eyes or for use in bright sunlight.
+### The colours of the app
+**School settings → Colours**. Tap a colour, push the slider for any other one, or take it from the school's logo or a photo.
+You see it on your own screen first; press **Use for the whole school** when you like it. Every teacher's phone shows it the
+next time they open the app. There is no wrong choice: the app makes all other shades itself so that everything stays readable.
+
+Everybody can also have their own: **Me → My colours → My own**. It counts at once and only for you; **Same as the school** goes
+back. **Easier to read** gives darker letters and thicker lines, for weak eyes or bright sunlight (bigger letters: **Me → Text
+size**).
 
 ### Who changed what?
 **Activity log** → choose a person and/or a kind of change (attendance, students, staff …). Use **Older** to go back in

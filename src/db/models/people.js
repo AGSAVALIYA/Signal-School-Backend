@@ -1,3 +1,4 @@
+const { DEFAULT_LOOK } = require('../../modules/schools/look');
 const { normalizePhone } = require('../../utils/phone');
 
 module.exports = (sequelize, DT) => {
@@ -28,7 +29,7 @@ module.exports = (sequelize, DT) => {
       nextGrNumber: { type: DT.INTEGER, defaultValue: 1 },
       attendanceEditDays: { type: DT.INTEGER, defaultValue: 7 },
       weeklyOffs: { type: DT.ARRAY(DT.INTEGER), defaultValue: [0] },
-      theme: { type: DT.TEXT, defaultValue: 'signal' },
+      look: { type: DT.JSONB, allowNull: false, defaultValue: DEFAULT_LOOK },
       status: { type: DT.TEXT, defaultValue: 'active' },
     },
     { tableName: 'schools' },
@@ -55,6 +56,7 @@ module.exports = (sequelize, DT) => {
       mustChangePassword: { type: DT.BOOLEAN, defaultValue: true },
       status: { type: DT.TEXT, defaultValue: 'active' },
       preferredLanguage: DT.TEXT,
+      look: DT.JSONB,
       photoKey: DT.TEXT,
       tokenVersion: { type: DT.INTEGER, defaultValue: 0 },
       lastLoginAt: DT.DATE,

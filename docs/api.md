@@ -62,7 +62,7 @@ assigned to them; owners and admins bypass assignment checks.
 | POST | `/auth/login` | public | `{ identifier (mobile or email), password }` → tokens + profile. `+91 98765 43210`, `09876543210` and `9876543210` are the same number |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new pair; old token revoked. The same token may be sent again for 60 s (the answer got lost on a bad connection); after that a replay revokes all sessions. Tokens ended by logout or a password change never work again |
 | POST | `/auth/logout` | public | `{ refreshToken }` |
-| GET / PATCH | `/me` | any | name, `preferredLanguage` (`en`/`hi`/`mr`/`gu`) |
+| GET / PATCH | `/me` | any | name, `preferredLanguage` (`en`/`hi`/`mr`/`gu`), `look` (own colours or `null`, see School) |
 | POST | `/me/password` | any | `{ currentPassword, newPassword }`; `currentPassword` is not needed while the password is a temporary one (`mustChangePassword`); returns a fresh token pair; other sessions end |
 | POST | `/me/photo` | any | multipart `photo` |
 | PUT | `/me/default-school` | any | |
@@ -76,9 +76,9 @@ assigned to them; owners and admins bypass assignment checks.
 
 An owner cannot archive the last open school they work in (`409 LAST_SCHOOL`).
 
-`PATCH /school` accepts `theme`, the look of the web app for everyone in the school: `signal` (default), `chalkboard`,
-`notebook`, `marigold`, `classic` or `clear` (list in `src/modules/schools/themes.js`). `/me` returns each school's
-`theme`, so the app opens in the school's look after login.
+`PATCH /school` accepts `look`, the colours of the web app for everyone in the school: `{ color: '#0B4A8F', tone: 'soft' |
+'clear' | 'bright', strong: boolean }`. All three belong together; the web app works out every shade from them. `PATCH /me`
+accepts the same `look` for the person alone (`null`: the school's). `/me` returns both, so the app opens in the right colours.
 
 ### Staff & assignments
 | Method | Path | Who | Notes |

@@ -39,10 +39,10 @@ least access their job needs.
 
 ## Dependencies
 
-- `npm audit` must report **0 vulnerabilities** in both repositories (CI runs `npm audit --audit-level=moderate`).
+- `npm audit` must report **0 vulnerabilities** in both repositories (part of `npm run check`).
 - Transitive fixes are pinned with `overrides` (e.g. `uuid` ≥ 11.1.1 for Sequelize/ExcelJS).
 - Prefer maintained, widely used packages; review the changelog of every major upgrade.
-- Renovate/Dependabot (recommended) for weekly update PRs; merge only with green CI.
+- Renovate/Dependabot (recommended) for weekly update PRs; merge only after `npm run check`.
 
 ## Operational checklist (production)
 

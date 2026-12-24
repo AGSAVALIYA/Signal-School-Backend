@@ -552,7 +552,6 @@ async function seed() {
     contactNumber: '022 2500 0001',
     grPrefix: 'SS-',
     defaultLanguage: 'mr',
-    theme: 'signal',
     weeklyOffs,
   });
   const nerul = await m.School.create({
@@ -562,7 +561,7 @@ async function seed() {
     address: 'Near LP signal, Nerul, Navi Mumbai 400706',
     grPrefix: 'SN-',
     defaultLanguage: 'mr',
-    theme: 'marigold',
+    look: { color: '#B23A0B', tone: 'clear', strong: false },
     weeklyOffs,
   });
   const users = await makeUsers(org, pw, { thane, nerul });

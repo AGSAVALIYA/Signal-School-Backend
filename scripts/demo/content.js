@@ -183,7 +183,7 @@ const subjectsFor = (gradeIndex) => (gradeIndex === 0 ? SUBJECTS.balwadi : grade
 
 const CHILD_NOTES = [
   'Read a full page in Marathi without help today.',
-  'Came without breakfast; was given the morning meal first.',
+  'Came late and tired; rested first, then joined the reading group.',
   'Helped younger children in the class with counting.',
   'Mother came to school; family may move to Pune after Diwali.',
   'Very good drawing of the traffic signal. Put it on the wall.',
@@ -208,7 +208,7 @@ const CLASS_NOTES = [
   'Drawing competition: My dream house.',
 ];
 const HEALTH_NOTES = [
-  'Low weight for age: extra meal and check again next month.',
+  'Low weight for age: spoke with the family, check again next month.',
   'Eyes: cannot read the board clearly. Refer for eye test.',
   'Tooth pain: refer to dental camp.',
   'Skin infection on the arm: refer to PHC.',

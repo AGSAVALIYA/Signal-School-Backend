@@ -71,7 +71,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students; the next step is the blue block with **Do this** | ✅ |
-| US-41 | As a principal I see **today at a glance** | Meals to serve and children absent, then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
+| US-41 | As a principal I see **today at a glance** | How many children came and how many are absent, then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
 | US-41b | As a principal I see **which classes forgot attendance** | Today counts them; Attendance lists class, dates and teacher | ✅ |
 | US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; every class has its own page for teacher and subjects, classes without a teacher are marked; deleting a class with children is refused | ✅ |
 | US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated; their login can then be changed only by an owner or the admin of all their schools | ✅ |
@@ -113,13 +113,12 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | UQ-7 | Readable for weak eyesight | Me → Text size: Normal / Large / Extra large; screens still fit a 360 px phone at 130% | ✅ (e2e) |
 | UQ-9 | Usable with a screen reader and keyboard | Automated WCAG 2.1 AA scan of every screen reports no violations | ✅ (e2e) |
 | UQ-10 | The app is on my phone like any other app, always the newest version | One-tap **Install** (Today, Me); no app store; new versions take over when the app is opened or after a break, never over unsaved work | ✅ (e2e, unit) |
-| UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; under 0.3 s, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
-| UQ-12 | One look tells me what to do | Screens read like a paper register: lines instead of boxes, whole words, one blue block or filled button for what to do now; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
+| UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; springy, still after half a second, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
+| UQ-12 | One look tells me what to do | Material 3 Expressive: big words, joined white rows on a pale page, one strong block or filled button for what to do now; whole words; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
 | UQ-8 | Indian names display correctly | Avatar initials keep Devanagari/Gujarati syllables whole | ✅ (unit) |
 
 ## Later (not in v1)
 
 - Staff attendance and leave.
-- Mid-day meal stock register (v1 only shows how many meals to serve, from today's attendance).
 - Learning-level assessments (e.g. reading level: letter / word / paragraph / story) tracked per term.
 - ID cards with photo and QR code.

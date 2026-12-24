@@ -44,7 +44,7 @@ const withUser = (id, work) =>
 
 async function meDto(userId) {
   const user = await User.findByPk(userId, {
-    include: [{ model: UserSchool, as: 'memberships', include: [{ model: School, attributes: ['id', 'name', 'defaultLanguage', 'theme', 'status'] }] }],
+    include: [{ model: UserSchool, as: 'memberships', include: [{ model: School, attributes: ['id', 'name', 'defaultLanguage', 'look', 'status'] }] }],
   });
   return {
     id: user.id,
@@ -52,6 +52,7 @@ async function meDto(userId) {
     email: user.email,
     phone: user.phone,
     preferredLanguage: user.preferredLanguage,
+    look: user.look,
     mustChangePassword: user.mustChangePassword,
     photoUrl: await storage.urlFor(user.photoKey),
     thumbUrl: await storage.thumbUrlFor(user.photoKey),
@@ -63,7 +64,7 @@ async function meDto(userId) {
         role: m.role,
         isDefault: m.isDefault,
         defaultLanguage: m.School.defaultLanguage,
-        theme: m.School.theme,
+        look: m.School.look,
       })),
   };
 }

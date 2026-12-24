@@ -10,7 +10,7 @@ const audit = require('../../utils/audit');
 const { notFound, conflict } = require('../../utils/errors');
 const { inClass, countedDay } = require('../../utils/enrollment');
 const { todayIn } = require('../../utils/dates');
-const THEMES = require('./themes');
+const { lookSchema } = require('./look');
 
 const text = z.string().trim().max(300);
 const schoolFields = z.object({
@@ -23,7 +23,7 @@ const schoolFields = z.object({
   grPrefix: z.string().max(20).optional(),
   attendanceEditDays: z.number().int().min(0).max(60).optional(),
   weeklyOffs: z.array(z.number().int().min(0).max(6)).max(7).optional(),
-  theme: z.enum(THEMES).optional(),
+  look: lookSchema.optional(),
 });
 
 const schoolDto = async (s) => ({ ...s.toJSON(), logoUrl: await storage.urlFor(s.logoKey) });

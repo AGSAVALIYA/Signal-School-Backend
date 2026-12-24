@@ -17,8 +17,7 @@ npm run dev                           # http://localhost:3000/health  (for web e
 npm test                              # Jest, 4 workers; needs Postgres at TEST_DATABASE_URL (default
                                       # postgres://postgres:postgres@localhost:5432/signal_test). Drops and recreates that
                                       # database's schema and those of signal_test_2 … _4 (created when missing)
-npm run lint && npm run format:check  # ESLint 10 flat config + Prettier
-npm audit --audit-level=moderate      # must stay at 0
+npm run check                         # lint, format, audit (must stay at 0) and tests: run it before pushing, there is no CI
 npm run stack                         # whole app in Docker (db, redis, api, web on :18080); `-- demo` loads demo data
 npm run db:seed:perf && node scripts/bench.js   # 1,200-child benchmark per endpoint (see docs/performance.md)
 node scripts/loadtest.js                        # school-morning load test with rising users (see docs/performance.md)
@@ -75,9 +74,8 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 12. Lists that can grow (students, staff, notes, follow-ups) are paged with `page()` (`src/utils/http.js`) and return `meta.total`, so
     nothing is cut off silently. They are plain SQL returning lean rows; don't load model trees per row.
     Rows that show a child's face add `st.photo_key AS "photoKey"` and go through `storage.withThumbs(rows)`.
-13. A school's `theme` must be one of `src/modules/schools/themes.js`; the web app's `src/theme/looks.js` holds the looks
-    themselves and must list the same ids (a new look needs both, no migration).
-
+13. A `look` (school's or a person's) is one colour, a tone and "easier to read" (`src/modules/schools/look.js`); the web app's
+    `src/theme/look.js` knows the same three fields and works out all shades. Never store shades.
 14. **Logs hold no personal data**: request lines and errors go through the serializers in `src/utils/logger.js`. Don't log
     request bodies, headers, search words or rows.
 15. **Accounts and sessions** change inside `auth.withUser(id, work)`, which holds the user's row: a login or refresh at the
@@ -93,7 +91,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 - [ ] Permission key added to both permission files if new.
 - [ ] Test in `tests/` using `makeSchool()` (a bug fix: in `regressions.test.js`, a race in `concurrency.test.js`, and see it fail first); if the route uses a new kind of id, add its prefix to `fill()` in `security.test.js`.
 - [ ] Document it in `docs/api.md`; user-visible behaviour in `docs/user-stories.md` / `docs/user-guide.md`.
-- [ ] `npm run lint && npm run format:check && npm test` green; `CHANGELOG.md` entry.
+- [ ] `npm run check` green; `CHANGELOG.md` entry.
 
 ## Definition of done
 Lint, format, tests and audit green; docs updated; no secrets or real children's data committed; commit message says

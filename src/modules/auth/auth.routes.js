@@ -10,6 +10,7 @@ const storage = require('../../utils/storage');
 const cache = require('../../utils/cache');
 const { forbidden } = require('../../utils/errors');
 const env = require('../../config/env');
+const { lookSchema } = require('../schools/look');
 const svc = require('./auth.service');
 
 const LANGS = ['en', 'hi', 'mr', 'gu'];
@@ -50,7 +51,13 @@ router.get('/me', authenticate, async (req, res) => res.json({ data: await svc.m
 router.patch(
   '/me',
   authenticate,
-  validate({ body: z.object({ name: z.string().trim().min(1).max(100).optional(), preferredLanguage: z.enum(LANGS).optional() }) }),
+  validate({
+    body: z.object({
+      name: z.string().trim().min(1).max(100).optional(),
+      preferredLanguage: z.enum(LANGS).optional(),
+      look: lookSchema.nullable().optional(), // null: the school's look
+    }),
+  }),
   async (req, res) => {
     await req.user.update(req.v.body);
     res.json({ data: await svc.meDto(req.user.id) });

@@ -16,6 +16,7 @@
     "create-owner": "node scripts/create-owner.js",
     "migrate-legacy": "node scripts/migrate-legacy.js",
     "test": "jest",
+    "check": "npm run -s lint && npm run -s format:check && npm audit --audit-level=moderate && npm test",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.js\" \"scripts/**/*.js\" \"tests/*.js\" eslint.config.js",
     "format:check": "prettier --check \"src/**/*.js\" \"scripts/**/*.js\" \"tests/*.js\" eslint.config.js",
