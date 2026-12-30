@@ -28,7 +28,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-10 | As a teacher my **home screen shows today's classes** | The class whose attendance is missing comes first, with the one big button of the screen; afterwards a line says "16 of 17 came"; children, class diary and topics taught are below; holidays and weekly offs are shown | ✅ |
+| US-10 | As a teacher my **home screen shows today's classes** | The class whose attendance is missing comes first, on a card with the number of children and the one big button of the screen; afterwards the card is green with a tick and says "16 of 17 came"; children and class diary are two tiles below, then the topics taught; holidays and weekly offs are shown | ✅ |
 | US-11 | As a teacher I **take attendance in a few taps** | Everyone starts Present; each child has P / A / L buttons, so any status is one tap; one big Save; colour **and** letter for each status | ✅ |
 | US-12 | As a teacher I take attendance **without internet** | Saved on the phone, uploaded automatically later; the newest mark wins; a class whose sheet was not opened yet that day appears with its last list of children; refused uploads (e.g. date locked) are shown, never silently lost | ✅ |
 | US-13 | As a teacher I **correct attendance** for recent days | Allowed for N days (school setting, default 7); older dates locked for teachers, open for admins | ✅ |
@@ -114,7 +114,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | UQ-9 | Usable with a screen reader and keyboard | Automated WCAG 2.1 AA scan of every screen reports no violations | ✅ (e2e) |
 | UQ-10 | The app is on my phone like any other app, always the newest version | One-tap **Install** (Today, Me); no app store; new versions take over when the app is opened or after a break, never over unsaved work | ✅ (e2e, unit) |
 | UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; springy, still after half a second, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
-| UQ-12 | One look tells me what to do | Material 3 Expressive: big words, joined white rows on a pale page, one filled button for what to do now; whole words; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
+| UQ-12 | One look tells me what to do | Material 3 Expressive: big words, one coloured card for what to do now or how it went, joined white rows on a pale page; shapes hold a number, a tick or a step; whole words; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
 | UQ-8 | Indian names display correctly | Avatar initials keep Devanagari/Gujarati syllables whole | ✅ (unit) |
 
 ## Later (not in v1)

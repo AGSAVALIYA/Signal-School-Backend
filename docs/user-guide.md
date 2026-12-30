@@ -16,7 +16,8 @@ your language on the login screen or under **Me**. Everything below works the sa
    top right opens **Me** (language, password, log out). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
-1. **Today** starts with what to do now, on one big button. In the morning that is your class: tap **Take attendance**.
+1. **Today** starts with the card of your class. In the morning it has one big button: tap **Take attendance**. When it is done, the
+   card is green with a tick.
 2. Everyone starts as **P (Present)**. Next to each child there are three buttons: tap **A** for a child who did not
    come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. Above the list you
    see how many are present, on leave and absent, and a line in green, orange and red like a traffic light. (**Mark everyone present**, below the last child, starts over.)
