@@ -18,7 +18,8 @@ npm test                              # Jest, 4 workers; needs Postgres at TEST_
                                       # postgres://postgres:postgres@localhost:5432/signal_test). Drops and recreates that
                                       # database's schema and those of signal_test_2 … _4 (created when missing)
 npm run check                         # lint, format, audit (must stay at 0) and tests: run it before pushing, there is no CI
-npm run stack                         # whole app in Docker (db, redis, api, web on :18080); `-- demo` loads demo data
+npm run stack                         # whole app in Docker (db, redis, api, web on :18080); `-- demo` loads demo data (WIPES),
+                                      # `-- update` = backup, git pull, rebuild, restart on a live server
 npm run db:seed:perf && node scripts/bench.js   # 1,200-child benchmark per endpoint (see docs/performance.md)
 node scripts/loadtest.js                        # school-morning load test with rising users (see docs/performance.md)
 npm run thumbnails                    # create missing list thumbnails for existing photos

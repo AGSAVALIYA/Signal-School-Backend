@@ -30,6 +30,7 @@ web repo.
 npm run stack                   # clones the web app, builds, starts Postgres + Redis + API + web → http://localhost:18080
 npm run stack -- demo           # demo data (wipes the stack's database), or:
 npm run stack -- owner --org "Trust" --school "School" --name "Owner" --phone 98XXXXXXXX
+sh scripts/stack.sh update      # later, on a live server: backup, newest version, rebuild, restart
 ```
 
 Details, HTTPS and backups: [deployment](docs/deployment.md#docker).

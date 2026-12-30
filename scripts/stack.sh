@@ -2,6 +2,8 @@
 # Runs the whole Signal School (database, Redis, API, web app) with Docker Compose.
 #
 #   npm run stack                 clone/update the web app, build, start, wait until healthy
+#   npm run stack -- update       back up the database, get the newest version, rebuild and restart
+#   npm run stack -- backup       only the backup: backups/signal-<date>.dump (private, git-ignored)
 #   npm run stack -- demo         also load demo data (WIPES the stack's database)
 #   npm run stack -- qa           demo data plus the fixed children and logins of the manual QA pack (WIPES it too)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
@@ -28,6 +30,7 @@ WEB_PORT=18080
 WEB_ORIGIN=http://localhost:18080
 EOF
   echo "Created $ENV_FILE with new secrets."
+  FIRST_START=yes
 fi
 set -a
 . "./$ENV_FILE"
@@ -64,14 +67,41 @@ up() {
   compose up -d --build --wait
   echo
   echo "Signal School is running: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-18080}}"
+  # Not on a server in use: the demo wipes its data.
+  [ -n "${FIRST_START:-}" ] || return 0
   echo "First time? Create the owner account:  npm run stack -- owner --org \"…\" --school \"…\" --name \"…\" --phone 98XXXXXXXX"
   echo "Or try it with demo data:              npm run stack -- demo"
+}
+
+# The database as one file. Written under another name first, so that a half-written file never looks like a backup.
+backup() {
+  if [ -n "${EXTERNAL_DATABASE_URL:-}" ]; then
+    echo "Your database is outside this stack (EXTERNAL_DATABASE_URL): back it up there, then see docs/deployment.md." >&2
+    exit 1
+  fi
+  compose up -d --wait db
+  file=backups/signal-$(date +%Y-%m-%d-%H%M%S).dump
+  mkdir -p backups && chmod 700 backups
+  if (umask 077 && compose exec -T db pg_dump -U signal --format=custom signal > "$file.part") && [ -s "$file.part" ]; then
+    mv "$file.part" "$file"
+    echo "Backup: $PWD/$file"
+  else
+    rm -f "$file.part"
+    echo "The backup failed, so nothing was changed." >&2
+    exit 1
+  fi
 }
 
 cmd=${1:-up}
 [ $# -gt 0 ] && shift
 case "$cmd" in
   up) up ;;
+  backup) backup ;;
+  update)
+    backup
+    git pull --ff-only
+    exec sh scripts/stack.sh up # the script itself may be a new one now
+    ;;
   demo | qa)
     compose ps --status running --services | grep -qx api || up
     if [ "$cmd" = qa ]; then compose exec api node scripts/seed.js --force --qa; else compose exec api node scripts/seed.js --force; fi
@@ -85,7 +115,7 @@ case "$cmd" in
   ps) compose ps ;;
   down) compose down "$@" ;;
   *)
-    echo "Usage: npm run stack -- [up|demo|qa|owner …|thumbnails|logs|ps|down]" >&2
+    echo "Usage: npm run stack -- [up|update|backup|demo|qa|owner …|thumbnails|logs|ps|down]" >&2
     exit 1
     ;;
 esac

@@ -5,6 +5,9 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+- `sh scripts/stack.sh update` makes a live server newer in one go: backup of the database, newest version of both repositories,
+  rebuild, restart. `backup` makes only the backup.
+
 ### Found by using the app as owner, principal, clerk and teacher
 
 - **No child twice.** The import recognises children who left or are in another class, the same child twice in one file, and

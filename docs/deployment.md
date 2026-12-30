@@ -96,10 +96,10 @@ redis-cli -u "$REDIS_URL" FLUSHDB                       # only with Redis: drop 
 With Docker:
 
 ```bash
-docker compose --env-file .env.stack exec -T db pg_dump -U signal --format=custom signal > /backups/signal-$(date +%F).dump
+sh scripts/stack.sh backup                              # backups/signal-<date>.dump; old ones are kept until you delete them
 docker run --rm -v signal-school_uploads:/u -v /backups:/b alpine tar czf /b/uploads-$(date +%F).tgz -C /u .
 # restore
-docker compose --env-file .env.stack exec -T db pg_restore -U signal --clean --if-exists -d signal < /backups/signal-2026-10-01.dump
+docker compose --env-file .env.stack exec -T db pg_restore -U signal --clean --if-exists -d signal < backups/signal-2026-10-01-203000.dump
 docker compose --env-file .env.stack exec redis redis-cli FLUSHDB
 ```
 
@@ -113,7 +113,9 @@ Test a restore on a spare database once per term. Encrypt backups that leave the
 3. Restart the API, then deploy the new web `dist/`. Open tabs show "A new version is available"; old tabs that try to
    load removed code reload themselves once.
 
-With Docker: back up, `git pull`, `npm run stack` (migrations run when the API container starts).
+With Docker: `sh scripts/stack.sh update` (or `npm run stack -- update`). It backs up the database to `backups/`, pulls the newest
+version of both repositories, rebuilds and restarts; migrations run when the API container starts. When the backup fails, it stops
+before it changes anything.
 
 Photos uploaded before thumbnails existed (or imported from the old app): `npm run thumbnails` once
 (`npm run stack -- thumbnails` with Docker). Lists show initials until a thumbnail exists.
@@ -144,7 +146,8 @@ npm run stack -- owner --org "Samarth Bharat Vyaspeeth" --school "Signal Shala, 
 npm run stack -- demo            # or: the demo school instead (WIPES the stack's database; ~40 s)
 npm run stack -- qa              # or: the demo plus the fixed data of the web app's manual-qa/ pack (WIPES it too)
 npm run stack -- ps | logs | down
-npm run stack                    # later: pulls the latest web app, rebuilds, restarts what changed
+npm run stack -- update          # later: backup, newest version of API and web app, rebuild, restart
+npm run stack -- backup          # only the backup
 ```
 
 Options (environment variables or lines in `.env.stack`): `FRONTEND_REF` (branch/tag of the web app, default `main`),
