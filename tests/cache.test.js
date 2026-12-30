@@ -1,23 +1,17 @@
-// Response cache: enabled here (it is off by default in tests). Set TEST_REDIS_URL to run the same tests against Redis.
+// Response cache: enabled here (it is off by default in tests).
 process.env.CACHE_TTL = '60';
-if (process.env.TEST_REDIS_URL) process.env.REDIS_URL = process.env.TEST_REDIS_URL;
 const cache = require('../src/utils/cache');
 const { as, reset, close, makeSchool, today } = require('./helpers');
 
 let A;
 let B;
-beforeAll(async () => {
-  if (process.env.REDIS_URL) for (let i = 0; i < 50 && !cache.redisReady(); i += 1) await new Promise((r) => setTimeout(r, 100));
-});
 beforeEach(async () => {
-  await Promise.all([reset(), cache.clear()]);
+  await reset();
+  cache.clear();
   A = await makeSchool('A');
   B = await makeSchool('B');
 });
-afterAll(async () => {
-  await cache.close();
-  await close();
-});
+afterAll(close);
 
 const sheet = (status) => ({ rows: A.students.slice(0, 3).map((s) => ({ studentId: s.student.id, status })) });
 

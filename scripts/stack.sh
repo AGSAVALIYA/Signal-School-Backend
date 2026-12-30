@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the whole Signal School (database, Redis, API, web app) with Docker Compose.
+# Runs the whole Signal School (database, API, web app) with Docker Compose.
 #
 #   npm run stack                 clone/update the web app, build, start, wait until healthy
 #   npm run stack -- update       back up the database, get the newest version, rebuild and restart
@@ -64,7 +64,17 @@ fetch_frontend() {
 
 up() {
   fetch_frontend
-  compose up -d --build --wait
+  # An update also brings the newest patches of PostgreSQL, Node and nginx.
+  if [ -n "${NEWEST:-}" ]; then
+    compose pull --quiet --ignore-buildable
+    compose build --pull
+  fi
+  has() { docker volume inspect "${COMPOSE_PROJECT_NAME:-signal-school}_$1" >/dev/null 2>&1; }
+  if has db-data && ! has db-data-19; then
+    echo "PostgreSQL 19 starts with an empty database. The old one is kept: docs/deployment.md, \"Upgrades\", says how to take it over."
+    FIRST_START=yes
+  fi
+  compose up -d --build --wait --remove-orphans
   echo
   echo "Signal School is running: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-18080}}"
   # Not on a server in use: the demo wipes its data.
@@ -100,13 +110,13 @@ case "$cmd" in
   update)
     backup
     git pull --ff-only
-    exec sh scripts/stack.sh up # the script itself may be a new one now
+    NEWEST=yes exec sh scripts/stack.sh up # the script itself may be a new one now
     ;;
   demo | qa)
     compose ps --status running --services | grep -qx api || up
     if [ "$cmd" = qa ]; then compose exec api node scripts/seed.js --force --qa; else compose exec api node scripts/seed.js --force; fi
-    # Drop answers cached from the old data (with an outside Redis they expire within a minute).
-    compose exec redis redis-cli FLUSHDB >/dev/null 2>&1 || true
+    compose restart api >/dev/null 2>&1 # it remembers answers from the old data
+    compose up -d --wait >/dev/null 2>&1
     echo "Demo logins (password password123): owner@demo.test, principal@demo.test, clerk@demo.test, sunita@demo.test (teacher)"
     ;;
   owner) compose exec api node scripts/create-owner.js "$@" ;;

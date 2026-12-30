@@ -1,25 +1,17 @@
 const { MemoryStore, ipKeyGenerator } = require('express-rate-limit');
 const { AppError } = require('../utils/errors');
-const logger = require('../utils/logger');
 
 const MAX_WAITING = 200;
 
 // Limits wrong logins per IP address, not logins: forty teachers starting the day behind the school's one address must
 // all get in. A login that is still being checked might fail, so no more run at once than failures are left; the others
 // wait their turn (milliseconds) instead of being refused. A guesser gets `limit` tries per window, however fast they ask.
-module.exports = function loginGuard({ limit, windowMs, store }) {
-  const failures = store ?? new MemoryStore();
+module.exports = function loginGuard({ limit, windowMs }) {
+  const failures = new MemoryStore();
   failures.init({ windowMs });
   const busy = new Map(); // ip → { here, running, waiting: [resolve] }
 
-  const failed = async (key) => {
-    try {
-      return (await failures.get(key))?.totalHits ?? 0;
-    } catch (err) {
-      logger.warn({ err: err.message }, 'login limit not available'); // Redis away: accounts still lock after 10 failures
-      return 0;
-    }
-  };
+  const failed = async (key) => (await failures.get(key))?.totalHits ?? 0;
 
   return async function guardLogin(req, res, next) {
     const key = ipKeyGenerator(req.ip);
@@ -42,7 +34,7 @@ module.exports = function loginGuard({ limit, windowMs, store }) {
     }
     at.running += 1;
     res.once('close', async () => {
-      if (res.statusCode === 401) await Promise.resolve(failures.increment(key)).catch(() => {});
+      if (res.statusCode === 401) await failures.increment(key);
       at.running -= 1;
       leave();
     });

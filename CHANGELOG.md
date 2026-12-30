@@ -5,6 +5,14 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Lighter and newer
+
+- **No Redis any more.** One process is as fast as two with Redis were and needs 170 MB less; the response cache lives in it.
+  `REDIS_URL` and `WEB_CONCURRENCY` are gone, and `/health` has no `redis`.
+- **PostgreSQL 19, Node 26, nginx 1.30** and the newest version of every library. PostgreSQL 19 starts with an empty volume;
+  docs/deployment.md, "Upgrades", says how to take data over from 16.
+- **Both Docker images are built from nothing in 13 seconds instead of 44**, and a start waits for the services second by second.
+  `stack.sh update` also brings the newest patches of PostgreSQL, Node and nginx. Needs Docker 25 or newer.
 - `sh scripts/stack.sh update` makes a live server newer in one go: backup of the database, newest version of both repositories,
   rebuild, restart. `backup` makes only the backup.
 

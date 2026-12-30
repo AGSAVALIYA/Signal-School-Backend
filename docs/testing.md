@@ -43,7 +43,7 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `hardening.test.js` | Refresh-token reuse detection, `alg:none`/forged JWTs, uniform login errors, signed file links, fake images, staff contact privacy, request-id sanitising, rollover keys per school |
 | `auth.test.js` | Login, lockout, rotation, password change and deactivation end sessions, temp passwords, linking a teacher to a 2nd school |
 | `students.test.js` | Admission (teacher's own class, clerk any class), GR allocation and duplicates, import preview/commit, leave/readmit, history; list order, status filter, literal `%`/`_` search, paging totals; photo thumbnails (size, deleted with the photo) |
-| `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. Runs in-process; set `TEST_REDIS_URL=redis://localhost:6379` to run it against Redis |
+| `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. |
 | `attendance.test.js` | Sheets, edit window, future dates, holidays, newest-mark-wins for offline saves, closed/unlocked years, register, school timezone |
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `year-dates.test.js` | The dates decide: a prepared year starts by itself and closes the old one, an empty one does not; children move with changed dates; late children move up; discarding a prepared year; forgotten days and the calendar of a class |
@@ -76,7 +76,7 @@ Journeys: teacher takes attendance with one tap per child; language switch chang
 still fits a phone; clerk records a health check-up, marks a child as left and opens the leaving certificate; clerk is
 warned before admitting a child twice and sees the child's month; principal filters the activity log.
 
-Against the Docker stack instead (what users get: nginx, Redis cache, production build):
+Against the Docker stack instead (what users get: nginx, production build):
 
 ```bash
 npm run stack -- demo                                           # API repo; LOGIN_RATE_LIMIT=1000 in .env.stack for the run

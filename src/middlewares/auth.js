@@ -6,9 +6,8 @@ const { AppError, forbidden } = require('../utils/errors');
 
 const unauth = (code = 'UNAUTHENTICATED') => new AppError(401, code);
 
-// Who is asking (user + memberships), their school and its year were 3 of the ~5 queries of a typical request. This
-// process keeps them for 5 s as plain rows; anything this process changes drops them at once (model hooks below), and
-// other API processes see a change within 5 s. Revoked sessions (tokenVersion) are therefore refused within 5 s.
+// Who is asking (user + memberships), their school and its year were 3 of the ~5 queries of a typical request. They are
+// kept for 5 s as plain rows; whatever is changed through the models drops them at once (hooks below).
 const TTL = 5000;
 function memory() {
   const map = new Map();

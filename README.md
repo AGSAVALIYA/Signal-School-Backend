@@ -4,7 +4,7 @@ Student management for schools that teach under-privileged children — attendan
 student records with history across years, syllabus, marks, health check-ups, leaving certificates, and a principal's
 dashboard, in English, हिंदी, मराठी and ગુજરાતી. Web app: **Signal-School-Frontend**.
 
-Node.js 22 · Express 5 · PostgreSQL 16 (Sequelize, SQL migrations) · zod · JWT with rotating refresh tokens.
+Node.js 26 · Express 5 · PostgreSQL 19 (Sequelize, SQL migrations) · zod · JWT with rotating refresh tokens.
 
 ## Screenshots
 
@@ -27,7 +27,7 @@ web repo.
 ## Run with Docker (whole app, one command)
 
 ```bash
-npm run stack                   # clones the web app, builds, starts Postgres + Redis + API + web → http://localhost:18080
+npm run stack                   # clones the web app, builds, starts Postgres + API + web → http://localhost:18080
 npm run stack -- demo           # demo data (wipes the stack's database), or:
 npm run stack -- owner --org "Trust" --school "School" --name "Owner" --phone 98XXXXXXXX
 sh scripts/stack.sh update      # later, on a live server: backup, newest version, rebuild, restart
@@ -76,6 +76,6 @@ deployment.
 | `src/db/models` | models; associations only in `models/index.js` |
 | `src/middlewares` | `authenticate`, `schoolScope` (X-School-Id), `yearScope` (X-Academic-Year), `requirePerm`, `validate` (zod), uploads, errors |
 | `src/modules/<feature>` | routes (+ service): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard |
-| `src/utils` | errors (stable codes), scope checks, dates (school timezone), audit, storage (S3 or signed local files, thumbnails), cache (optional Redis) |
+| `src/utils` | errors (stable codes), scope checks, dates (school timezone), audit, storage (S3 or signed local files, thumbnails), cache (in memory) |
 | `scripts` | migrate, seed + `demo/` (demo school, dev only), create-owner, stack (Docker), thumbnails, perf-seed + bench + loadtest |
 | `tests` | Jest + supertest against Postgres, incl. an automatic cross-school scope matrix |

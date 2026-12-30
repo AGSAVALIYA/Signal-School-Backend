@@ -1,35 +1,28 @@
-# Whole Signal School on one machine: PostgreSQL, Redis, API and web app.
+# Whole Signal School on one machine: PostgreSQL, API and web app. Needs Docker 25 or newer.
 # Easiest start: `npm run stack` (clones the web app, creates secrets in .env.stack, builds and starts everything).
 # Then open http://localhost:18080 (WEB_PORT). Only the web app (and the API on 127.0.0.1:18081) are published on the host;
-# Postgres and Redis stay on the stack's private network, so their ports never clash with anything else on the server.
+# Postgres stays on the stack's private network, so its port never clashes with anything else on the server.
+# `start_interval`: asks every second while a service starts, so that nothing waits for the next slow round.
 name: signal-school
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: signal
       POSTGRES_USER: signal
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (npm run stack creates one)}
+    # A volume per major version: a newer PostgreSQL cannot read an older one's files (docs/deployment.md, Upgrades).
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data-19:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U signal -d signal']
-      interval: 5s
+      interval: 10s
       timeout: 3s
-      retries: 20
-
-  # Cache and rate-limit counters only (nothing to back up): no persistence, oldest keys evicted when full.
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '128mb', '--maxmemory-policy', 'allkeys-lru']
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
 
   api:
     build: .
@@ -46,14 +39,11 @@ services:
     ports:
       - '${API_BIND:-127.0.0.1}:${API_PORT:-18081}:3000'
     environment:
-      # Uses the "db" and "redis" services below unless EXTERNAL_DATABASE_URL / EXTERNAL_REDIS_URL
-      # point elsewhere (a managed database; then start only "api web" with --no-deps).
+      # Uses the "db" service above unless EXTERNAL_DATABASE_URL points elsewhere (a managed database; then start only
+      # "api web" with --no-deps).
       DATABASE_URL: ${EXTERNAL_DATABASE_URL:-postgres://signal:${POSTGRES_PASSWORD}@db:5432/signal}
       DATABASE_SSL: ${EXTERNAL_DATABASE_SSL:-false}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (npm run stack creates one)}
-      REDIS_URL: ${EXTERNAL_REDIS_URL:-redis://redis:6379}
-      # API processes sharing Redis ("auto" = one per CPU core, at most 4).
-      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
       CORS_ORIGINS: ${WEB_ORIGIN:-http://localhost:18080}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-20}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -65,9 +55,9 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     volumes:
       - uploads:/data/uploads
+    healthcheck: { start_interval: 1s, start_period: 60s }
     depends_on:
       db: { condition: service_healthy }
-      redis: { condition: service_healthy }
 
   web:
     build:
@@ -86,9 +76,10 @@ services:
     environment:
       REAL_IP_FROM: ${REAL_IP_FROM:-127.0.0.1}
       REAL_IP_HEADER: ${REAL_IP_HEADER:-X-Forwarded-For}
+    healthcheck: { start_interval: 1s, start_period: 30s }
     depends_on:
       api: { condition: service_healthy }
 
 volumes:
-  db-data:
+  db-data-19:
   uploads:

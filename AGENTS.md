@@ -5,7 +5,7 @@ Brief for anyone (human or AI coding agent) changing this repository. Read this 
 ## What this is
 REST API (`/api/v1`) for Signal School: student management for schools teaching under-privileged, often migrant,
 children. Users are mostly non-technical teachers on cheap phones. The web app is the sibling repo
-**Signal-School-Frontend** (React). Version 1.x, Node 22, Express 5, PostgreSQL 16, Sequelize 6, zod 4, Jest.
+**Signal-School-Frontend** (React). Version 1.x, Node 26, Express 5, PostgreSQL 19, Sequelize 6, zod 4, Jest.
 
 ## Commands
 ```bash
@@ -18,13 +18,13 @@ npm test                              # Jest, 4 workers; needs Postgres at TEST_
                                       # postgres://postgres:postgres@localhost:5432/signal_test). Drops and recreates that
                                       # database's schema and those of signal_test_2 … _4 (created when missing)
 npm run check                         # lint, format, audit (must stay at 0) and tests: run it before pushing, there is no CI
-npm run stack                         # whole app in Docker (db, redis, api, web on :18080); `-- demo` loads demo data (WIPES),
+npm run stack                         # whole app in Docker (db, api, web on :18080); `-- demo` loads demo data (WIPES),
                                       # `-- update` = backup, git pull, rebuild, restart on a live server
 npm run db:seed:perf && node scripts/bench.js   # 1,200-child benchmark per endpoint (see docs/performance.md)
 node scripts/loadtest.js                        # school-morning load test with rising users (see docs/performance.md)
 npm run thumbnails                    # create missing list thumbnails for existing photos
 ```
-Postgres for tests: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=signal_test postgres:16`.
+Postgres for tests: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=signal_test postgres:19`.
 Demo logins after seeding (password `password123`): `owner@demo.test`, `principal@demo.test`, `clerk@demo.test`,
 `sunita@demo.test` (class teacher Std 1 A), `rahul@demo.test`, `imran@demo.test` (second school). The seed
 (`scripts/seed.js` + `scripts/demo/`) is deterministic and is what the web app's e2e tests and screenshots run on.
@@ -40,8 +40,8 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache, Redis, rate-limit store), `once` (saves sent twice), `text`, `logger`, `passwords` |
-| `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, Redis, API, web via nginx); the script clones the web app into `.stack/frontend` |
+| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `text`, `logger`, `passwords` |
+| `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
 | `docs/` | user stories, user guide, architecture, API, security, testing, deployment |
 

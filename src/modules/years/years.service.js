@@ -3,7 +3,6 @@
 const { QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const cache = require('../../utils/cache');
-const logger = require('../../utils/logger');
 const { todayIn } = require('../../utils/dates');
 const { conflict } = require('../../utils/errors');
 const { applyPromotions, lockSchool, mapTarget } = require('./rollover.service');
@@ -55,7 +54,7 @@ async function settle(schoolId, transaction) {
 async function settleYears(schoolId) {
   const { current, was, started, placed } = await m.sequelize.transaction((transaction) => settle(schoolId, transaction));
   if (started) {
-    await cache.bump(schoolId).catch((err) => logger.warn({ err: err.message }, 'cache invalidation failed'));
+    cache.bump(schoolId);
     const after = { closed: was?.name, count: placed };
     await m.AuditLog.create({ schoolId, action: 'year.start', entityType: 'year', entityId: current.id, summary: current.name, after });
   }

@@ -76,7 +76,7 @@ the monthly register). Users never pause, so 10 of them load the API like a few 
 
 ```bash
 DATABASE_URL=postgres://…/signal_perf npm run db:seed:perf
-NODE_ENV=production PORT=3100 LOGIN_RATE_LIMIT=100000 API_RATE_LIMIT=10000000 npm start   # + WEB_CONCURRENCY/REDIS_URL
+NODE_ENV=production PORT=3100 LOGIN_RATE_LIMIT=100000 API_RATE_LIMIT=10000000 npm start
 LOAD_URL=http://localhost:3100 node scripts/loadtest.js 15 10,25,50,100
 ```
 
@@ -90,8 +90,21 @@ Measured on a 4-core machine that also runs Postgres and the load generator:
 | Dashboard p95 at 10 / 50 users | 135 / 442 ms | 79 / 364 ms | 76 / 249 ms |
 | Failed requests | 0 | 0 | 0 |
 
-With 2 processes the machine itself is the limit (≈ 90% CPU across API, Postgres and the load generator). A real
-school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
+(Two processes with a shared Redis were possible until the fifth round.) A real school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
+
+### Fifth round: one process, no Redis
+
+Is Redis worth its place? The same code and data (1,200 children, PostgreSQL 19), three ways:
+
+| | One process | Two processes + Redis | One process, no response cache |
+|---|---:|---:|---:|
+| Requests/s at 10 users | 241 | 215 | 179 |
+| Requests/s at 50 users | 234 | 238 | 198 |
+| Memory of the API | 277 MB | 448 MB + Redis | 240 MB |
+
+It is not: the second process and Redis bring no speed on a small server and cost 170 MB. The response cache in the API's own
+memory brings a fifth to a third more requests for 60 lines of code, so it stays. Redis and the start of several processes are gone. With
+the new code, Node 22 and PostgreSQL 19: 239–300 requests/s (old code in turn: 249–278), no request failed.
 
 ### Fourth round
 
@@ -179,16 +192,15 @@ What the profile (`node --cpu-prof`) and `pg_stat_statements` showed, and the fi
 | Bottleneck | Fix |
 |---|---|
 | Passwords hashed with bcryptjs **on the main thread**: a login burst took 16% of all CPU and stalled every other request | scrypt from Node's core (32 MiB, run on the libuv thread pool, so all cores share the work and other requests keep flowing); bcrypt hashes still log in and are upgraded (`src/utils/passwords.js`) |
-| Every request loaded the user with memberships, the school and the year as Sequelize models (3 queries, ~⅓ of CPU) | Plain rows cached for 5 s per process; model hooks drop them when this process changes them (`src/middlewares/auth.js`). A revoked session is refused within 5 s |
+| Every request loaded the user with memberships, the school and the year as Sequelize models (3 queries, ~⅓ of CPU) | Plain rows cached for 5 s; model hooks drop them when they change (`src/middlewares/auth.js`). A revoked session is refused within 5 s |
 | `jsonwebtoken` converted the secret string on every request, first trying it as a public key (an exception per call) | Key object made once (`src/config/jwtKey.js`) |
 | `Intl.DateTimeFormat` created for every "today" | One formatter per timezone |
 | Dashboard "often absent" list read 30 days of the school's attendance rows from the table (34 ms) | Counts per child from a covering index, then names (9 ms; migration `0004-attendance-cover`) |
-| One Node process uses one core | `WEB_CONCURRENCY` (number or `auto`, at most 4) starts several API processes when `REDIS_URL` is set, so cache and rate limits stay shared. Docker Compose uses 2 |
 
 During the attendance rush every save invalidates the school's cached dashboard (correctness first), so the numbers
 above are without cache hits; outside the rush the cached answers are ~17 ms.
 
-## Response cache and Redis
+## Response cache
 
 `src/utils/cache.js`. Cached: `/dashboard`, `/today` (per user), `/sections`, `/syllabus/progress`, `/attendance/today`.
 
@@ -196,11 +208,8 @@ above are without cache hits; outside the rush the cached answers are ~17 ms.
 - Every successful `POST/PUT/PATCH/DELETE` in a school increments its version **before the response is sent**, so the
   app's refetch after a save never sees the old answer. `CACHE_TTL` (default 60 s) bounds anything else (e.g. a
   teacher renaming themself, which is shown in other schools).
-- Without `REDIS_URL` the cache lives in the API process (right for one server). With `REDIS_URL` it is shared, and
-  so are the rate-limit counters, which is required when running more than one API container.
-- Redis down → the API answers from the database (no cache), rate limits let requests through, `/health` reports
-  `"redis": "down"`. Requests never wait for Redis to come back.
-- After restoring a database backup, run `redis-cli FLUSHDB` (or wait `CACHE_TTL` seconds).
+- It lives in the memory of the one API process. After restoring a database backup, restart the API (or wait `CACHE_TTL`
+  seconds).
 
 Adding a cached route: put `cacheResponse('name')` after `yearScope`, use `{ perUser: true }` if the answer depends on
 who asks, and make sure everything that changes its data is a write request in the same school.

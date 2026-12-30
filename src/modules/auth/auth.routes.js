@@ -7,7 +7,6 @@ const upload = require('../../middlewares/upload');
 const loginGuard = require('../../middlewares/loginGuard');
 const { UserSchool, sequelize } = require('../../db/models');
 const storage = require('../../utils/storage');
-const cache = require('../../utils/cache');
 const { forbidden } = require('../../utils/errors');
 const env = require('../../config/env');
 const { lookSchema } = require('../schools/look');
@@ -16,21 +15,19 @@ const svc = require('./auth.service');
 const LANGS = ['en', 'hi', 'mr', 'gu'];
 const password = z.string().min(8).max(100);
 
-const limiter = (name, limit) =>
+const limiter = (limit) =>
   rateLimit({
     windowMs: 15 * 60000,
     limit: env.NODE_ENV === 'test' ? 10000 : limit,
-    store: cache.rateLimitStore(name),
-    passOnStoreError: true,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment', requestId: req.id } }),
   });
-const refreshLimiter = limiter('refresh', 120);
+const refreshLimiter = limiter(120);
 
 router.post(
   '/auth/login',
-  loginGuard({ limit: env.NODE_ENV === 'test' ? 10000 : env.LOGIN_RATE_LIMIT, windowMs: 15 * 60000, store: cache.rateLimitStore('login') }),
+  loginGuard({ limit: env.NODE_ENV === 'test' ? 10000 : env.LOGIN_RATE_LIMIT, windowMs: 15 * 60000 }),
   validate({ body: z.object({ identifier: z.string().trim().min(3).max(200), password: z.string().min(1).max(100) }) }),
   async (req, res) => {
     res.json({ data: await svc.login(req.v.body.identifier, req.v.body.password) });

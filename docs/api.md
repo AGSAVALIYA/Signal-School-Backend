@@ -167,5 +167,5 @@ or subject takes the last `sortOrder` of its level or class.
 `thumbUrl`, `logoUrl`) and expire after 2–3 hours. `thumbUrl` (student and staff lists, attendance sheet, `/auth/me`)
 is a 160 × 160 JPEG for avatars; use `photoUrl` only where the photo is shown large.
 
-`GET /health` — `{ status: "ok", version, redis: "ok" | "down" | "off" }` or `503` when the database is unreachable
-(for load balancers/uptime checks). Redis is optional, so `"down"` does not fail the check.
+`GET /health` — `{ status: "ok", version }` or `503` when the database is unreachable
+(for load balancers/uptime checks).
