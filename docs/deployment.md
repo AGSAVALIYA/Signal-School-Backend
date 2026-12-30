@@ -153,6 +153,7 @@ npm run stack -- owner --org "Samarth Bharat Vyaspeeth" --school "Signal Shala, 
 npm run stack -- demo            # or: the demo school instead (WIPES the stack's database; ~40 s)
 npm run stack -- qa              # or: the demo plus the fixed data of the web app's manual-qa/ pack (WIPES it too)
 npm run stack -- ps | logs | down
+npm run stack -- down -v         # also deletes the database and the photos, for a fresh start (.env.stack and backups/ stay)
 npm run stack -- update          # later: backup, newest version of API and web app, rebuild, restart
 npm run stack -- backup          # only the backup
 ```

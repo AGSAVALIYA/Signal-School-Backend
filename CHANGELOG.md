@@ -13,6 +13,8 @@ All notable changes to the Signal School API. Dates are release dates; the forma
   docs/deployment.md, "Upgrades", says how to take data over from 16.
 - **Both Docker images are built from nothing in 13 seconds instead of 44**, and a start waits for the services second by second.
   `stack.sh update` also brings the newest patches of PostgreSQL, Node and nginx. Needs Docker 25 or newer.
+- `stack.sh demo` starts the current version first: after a `git pull` it filled the old database and then changed to the new, empty
+  one. `stack.sh down` also removes what an older version had started (Redis).
 - `sh scripts/stack.sh update` makes a live server newer in one go: backup of the database, newest version of both repositories,
   rebuild, restart. `backup` makes only the backup.
 

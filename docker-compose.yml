@@ -77,8 +77,9 @@ services:
       REAL_IP_FROM: ${REAL_IP_FROM:-127.0.0.1}
       REAL_IP_HEADER: ${REAL_IP_HEADER:-X-Forwarded-For}
     healthcheck: { start_interval: 1s, start_period: 30s }
+    # `restart`: nginx looks up the API's address only when it starts.
     depends_on:
-      api: { condition: service_healthy }
+      api: { condition: service_healthy, restart: true }
 
 volumes:
   db-data-19:

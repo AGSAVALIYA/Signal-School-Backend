@@ -8,6 +8,7 @@
 #   npm run stack -- qa           demo data plus the fixed children and logins of the manual QA pack (WIPES it too)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
 #   npm run stack -- logs | ps | down
+#   npm run stack -- down -v      also deletes the database and the photos, for a fresh start
 #
 # Settings (environment or .env.stack): FRONTEND_REPO, FRONTEND_REF (default main), FRONTEND_DIR (use your own
 # checkout instead of cloning), WEB_PORT (default 18080), WEB_BIND
@@ -78,7 +79,7 @@ up() {
   echo
   echo "Signal School is running: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-18080}}"
   # Not on a server in use: the demo wipes its data.
-  [ -n "${FIRST_START:-}" ] || return 0
+  [ -n "${FIRST_START:-}" ] && [ -z "${HINTS:-}" ] || return 0
   echo "First time? Create the owner account:  npm run stack -- owner --org \"…\" --school \"…\" --name \"…\" --phone 98XXXXXXXX"
   echo "Or try it with demo data:              npm run stack -- demo"
 }
@@ -113,17 +114,18 @@ case "$cmd" in
     NEWEST=yes exec sh scripts/stack.sh up # the script itself may be a new one now
     ;;
   demo | qa)
-    compose ps --status running --services | grep -qx api || up
+    HINTS=no
+    up # also when it runs already: the code may be newer than what runs
     if [ "$cmd" = qa ]; then compose exec api node scripts/seed.js --force --qa; else compose exec api node scripts/seed.js --force; fi
-    compose restart api >/dev/null 2>&1 # it remembers answers from the old data
-    compose up -d --wait >/dev/null 2>&1
+    compose restart api # it remembers answers from the old data
+    compose up -d --wait
     echo "Demo logins (password password123): owner@demo.test, principal@demo.test, clerk@demo.test, sunita@demo.test (teacher)"
     ;;
   owner) compose exec api node scripts/create-owner.js "$@" ;;
   thumbnails) compose exec api node scripts/make-thumbnails.js ;;
   logs) if [ -t 1 ]; then compose logs -f "$@"; else compose logs "$@"; fi ;; # follow only in a terminal
   ps) compose ps ;;
-  down) compose down "$@" ;;
+  down) compose down --remove-orphans "$@" ;; # also what an older version had started (Redis)
   *)
     echo "Usage: npm run stack -- [up|update|backup|demo|qa|owner …|thumbnails|logs|ps|down]" >&2
     exit 1
