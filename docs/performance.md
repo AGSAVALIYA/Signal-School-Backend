@@ -69,15 +69,19 @@ taking attendance at 9 a.m. produces a few requests per second).
 
 ## School-morning load test
 
-`scripts/loadtest.js` plays a school morning against the 1,200-child database: 40 staff log in at once, then 70% of
-the virtual users are teachers (home screen → attendance sheet → **save attendance** → class list → syllabus
-progress) and 30% are the office and principal (dashboard, today's attendance, search, a child's profile and history,
-the monthly register). Users never pause, so 10 of them load the API like a few hundred people using phones.
+`scripts/loadtest.js` plays a school day against the 1,200-child database: 40 staff log in at once, then of 10 virtual
+users 6 are teachers (home screen → attendance sheet → **save attendance** → class list → syllabus progress), 2 the office and
+principal (dashboard, today's attendance, student search, a child's profile, history and month), 1 opens registers (all classes,
+one class for a month and a year, their Excel files) and 1 types into the search box letter by letter. Users never pause, so 10
+of them load the API like a few hundred people using phones; with a third number they do pause, on average that long. The number
+of users `0` is a quiet school in which some people download big files, to see how long the others wait. (Until the fifth round
+7 of 10 were teachers and 3 the office, without files and search box: those numbers cannot be compared with newer ones.)
 
 ```bash
 DATABASE_URL=postgres://…/signal_perf npm run db:seed:perf
 NODE_ENV=production PORT=3100 LOGIN_RATE_LIMIT=100000 API_RATE_LIMIT=10000000 npm start
-LOAD_URL=http://localhost:3100 node scripts/loadtest.js 15 10,25,50,100
+LOAD_URL=http://localhost:3100 node scripts/loadtest.js 15 10,25,50,100,0
+LOAD_URL=http://localhost:3100 node scripts/loadtest.js 30 200,400,800 2000       # people who look at each screen for 1–3 s
 ```
 
 Measured on a 4-core machine that also runs Postgres and the load generator:
@@ -91,6 +95,88 @@ Measured on a 4-core machine that also runs Postgres and the load generator:
 | Failed requests | 0 | 0 | 0 |
 
 (Two processes with a shared Redis were possible until the fifth round.) A real school's busiest moment, 40 teachers saving attendance within a few minutes, is a few requests per second.
+
+### Sixth round: search box, registers for any time, Excel files (31 December 2026)
+
+The first measurement of `GET /search`, of the register for any time and of its Excel files. Old and new code in turn (old, new,
+new, old) on a quiet 4-core machine (for the first table other programs used up to a quarter of it) that also runs Postgres 16 and the
+load generator, Node 22, one API process, the 1,200-child
+data (with 40 more staff, 28 holidays and 4 activities added by hand, so that the search has something to find). The ranges are the
+lowest and highest of 2 runs. No request failed in any run, and the answers are the same.
+
+**A file for one person held up everybody.** ExcelJS builds the file on the one thread that answers requests: 0.25 s for the whole
+school's month, more than a second with five of them. Five people at work (home screen, saving attendance) while others download
+without a break:
+
+| Others wait, p95 (slowest), ms | Before | After |
+|---|---:|---:|
+| Nobody downloads | 30–45 (63) | 44–45 (82) |
+| 1 person: whole school, month | 264–341 (355) | 46 (79) |
+| 5 people: whole school, month | **1,166–1,307 (1,421)** | **40–46 (61)** |
+| 5 people: whole school, year | 270–371 (404) | 31–45 (75) |
+| 5 people: one class, year | 355–387 (438) | 86–111 (156) |
+| 5 people: `/students-export` | 366–380 (424) | 93–98 (132) |
+| Longest standstill of the API (event loop), ms | 666–1,030 | 37–44 |
+| Most memory of the API | 674–744 MB | 362–367 MB |
+
+| One after the other, median (ms) | Before | After |
+|---|---:|---:|
+| File: whole school, month (26 sheets, 58,000 cells) | 323–329 | 83 |
+| File: whole school, year (totals only) | 121–123 | 71 |
+| File: one class, month / year | 18 / 88 | 8 / 20 |
+| File: `/students-export` | 96–97 | 22 |
+
+| 10 clients at once, median (ms) | Before | After |
+|---|---:|---:|
+| Register of a class: month / year | 39–40 / 160–168 | 28–30 / 95–96 |
+| Register, all classes: month / year | 12 / 18 | 12 / 18 |
+| Student list (50) / by name | 28–32 / 25–28 | 19–20 / 16–18 |
+| Search: one letter / a name / nothing found | 27–32 / 25–27 / 22–24 | 25–26 / 24–26 / 22–24 |
+| Search: "maths 5" | 38–44 | 30–34 |
+
+| The school day | Users | Before | After |
+|---|---:|---:|---:|
+| Requests/s | 10 | 232–247 | 264–315 |
+| | 50 | 249–255 | **337–356** |
+| | 100 | 234–246 | **346–357** |
+| Save attendance p95 (ms) | 10 | 95–295 | 87–108 |
+| | 50 | 609–624 | 375–376 |
+| | 100 | 873–1,307 | 651–823 |
+| Search p95 (ms) | 10 | 60–67 | 47–57 |
+| | 50 | 313–329 | 164–175 |
+
+| Bottleneck | Fix |
+|---|---|
+| ExcelJS makes an object of every cell, works out its style, and packs the file with a zip written in JavaScript | `src/utils/xlsx.js` writes the few kinds of sheets we need as text, sheet by sheet, and zlib packs them outside the main thread, with other requests answered between the sheets: about 75 instead of 525 ms of CPU for the school's month, queries included. Compared cell by cell and setting by setting with the old files; valid by the ISO schema |
+| Five whole-school files at once took all database connections | They are made one after the other. Without this the others waited 206 instead of 56–59 ms (p95) |
+| The register fetched a row per mark: 31,000 for a school's month | One JSON object per child (1,200 rows) |
+| Every page of the student list looked up today's mark of all 1,200 children | A subquery, which Postgres runs for the 50 children on the page only: 7.1 → 3.2 ms |
+| Search put together the names of subject and class again for every topic | Once per subject (`WITH taught`): a word that many topics have ("ch", "topic 3") 25 → 11 ms in the database, others 7–10 ms. With 10 schools in one database Postgres reads only the school's own topics |
+
+**How many people at the same time?** With people who look at each screen for 1 to 3 s and all use the app without a break (p95, ms):
+
+| People | Requests/s | Home screen | Class list | Search | Save attendance | Slowest kind (whole school's file) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 200 | 44 | 13 | 11 | 22 | 31 | 145 |
+| 400 | 87 | 19 | 16 | 21 | 37 | 290 |
+| 600 | 142 | 66 | 66 | 62 | 202 | 646 |
+| 800 | 150 | 537 | 579 | 561 | 1,988 | 2,173 |
+
+So one process carries about 600 people who are all busy at once; a school of 1,200 children has 40. If 600 open the app within
+the same 3 seconds, saving takes up to 3.5 s in that first wave and is quick again after it. Pushed further without any pause (4 minutes, 25 to 1,600 users) the
+API stays at 280–350 requests/s and only gets slower: 0.9 s for saving attendance at 100 users, 6 s at 800, 11 s at 1,600, no request
+failed, never more than the 10 database connections of the pool. Memory was 370 MB up to 200 users and 590 MB after 1,600; after
+800 people with pauses it went back to 160 MB.
+
+Tried or weighed, and dropped:
+
+- **ExcelJS in a worker thread**: nobody else waits either, but a file takes 0.7 s and 1 s of CPU, as each worker loads ExcelJS first,
+  and about 110 MB more memory. A small server has neither to spare.
+- **Phone numbers without the regular expression** in the search: 2.0 → 1.7 ms.
+- **Latest class only for the page** in "Search all years" (about 15 ms in the database for 1,200 children): it needs a second form of the
+  query for something rarely used.
+- **The time zone of the database session** costs nothing measurable. It is set when a connection opens; the first request after
+  10 quiet seconds takes about 20 ms more, as the pool closes idle connections. Nobody notices 20 ms.
 
 ### Fifth round: one process, no Redis
 

@@ -1,7 +1,6 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const { Op, QueryTypes } = require('sequelize');
-const ExcelJS = require('exceljs');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
 const upload = require('../../middlewares/upload');
@@ -12,7 +11,8 @@ const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest, conflict } = require('../../utils/errors');
-const { page, likeSafe, searchTerms, safeName, sheetName } = require('../../utils/http');
+const { page, safeName } = require('../../utils/http');
+const xlsx = require('../../utils/xlsx');
 const { IN_CLASS, inClass } = require('../../utils/enrollment');
 const { isPhone } = require('../../utils/phone');
 const { sounds } = require('../../utils/names');
@@ -90,7 +90,16 @@ async function loadStudent(req, id) {
 
 // ---- List ----
 // Lean rows for list screens: raw SQL (no model building) and a thumbnail instead of the full photo.
-const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.photo_key AS "photoKey"`;
+const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.photo_key AS "photoKey",
+  s.guardian_name AS "guardianName"`; // no phone numbers: they are on the child's own page only (docs/security.md)
+// How the list can be ordered: a class like its register, names by the alphabet, register numbers by their size (SS-9 before SS-10).
+const ORDERS = {
+  class: { inYear: ['g.sort_order', 'cs.sort_order', 'cs.name', 'e.roll_number', 's.name'], allYears: ['le.section_name', 'le.roll_number', 's.name'] },
+  name: ['s.name'],
+  gr: ['length(s.gr_number)', 's.gr_number'],
+};
+const orderBy = (sort, dir, scope) =>
+  [...(ORDERS[sort][scope] ?? ORDERS[sort]).map((c) => `${c} ${dir === 'desc' ? 'DESC' : 'ASC'} NULLS LAST`), 's.id'].join(', ');
 const listDto = async ({
   photoKey,
   enrollmentId,
@@ -108,15 +117,6 @@ const listDto = async ({
   todayStatus: todayStatus ?? null,
   enrollment: enrollmentId ? { id: enrollmentId, academicYearId, classSectionId, sectionName, rollNumber, status: enrollmentStatus } : null,
 });
-const searchSql = (q) => {
-  const { words, digits } = searchTerms(q);
-  const name = words.map((_, i) => `s.name ILIKE :w${i}`).join(' AND ');
-  const digitsOf = (column) => `regexp_replace(${column}, '\\D', '', 'g') LIKE :digits`;
-  return {
-    sql: `((${name}) OR s.gr_number ILIKE :prefix${digits ? ` OR ${digitsOf('s.guardian_phone')} OR ${digitsOf('s.guardian_phone_2')}` : ''})`,
-    values: { ...Object.fromEntries(words.map((w, i) => [`w${i}`, w])), prefix: `${likeSafe(q)}%`, digits: `%${digits}%` },
-  };
-};
 
 router.get(
   '/students',
@@ -127,39 +127,41 @@ router.get(
       q: z.string().trim().max(100).optional(),
       status: z.enum(['active', 'left', 'graduated', 'all']).default('active'),
       allYears: z.enum(['true', 'false']).default('false'),
+      sort: z.enum(['class', 'name', 'gr']).optional(),
+      dir: z.enum(['asc', 'desc']).default('asc'),
       page: z.coerce.number().optional(),
       pageSize: z.coerce.number().optional(),
     }),
   }),
   async (req, res) => {
-    const { sectionId, q, status, allYears } = req.v.query;
+    const { sectionId, q, status, allYears, sort, dir } = req.v.query;
     const { limit, offset } = page(req.v.query);
     const r = { s: req.school.id, limit, offset, status, sec: sectionId };
     const where = ['s.school_id = :s'];
     if (q) {
-      const search = searchSql(q);
+      const search = svc.searchSql(q);
       Object.assign(r, search.values);
       where.push(search.sql);
     }
     const inYear = allYears === 'false' && req.year;
     let sql;
     if (inYear) {
-      // One enrollment per child per year: a flat join, ordered like the register (class level, class, roll number).
+      // One enrollment per child per year: a flat join, ordered like the register (class level, class, roll number). Today's
+      // mark is a subquery, not a join: Postgres then looks it up for the children on the page only, not for the whole school.
       Object.assign(r, { y: req.year.id, today: req.year.status === 'active' ? todayIn(req.school.timezone) : null });
       where.push('e.academic_year_id = :y');
       if (sectionId) where.push('e.class_section_id = :sec');
       if (status === 'active') where.push(inClass('e'));
       else if (status !== 'all') where.push('s.status = :status');
       sql = `SELECT ${LIST_COLUMNS}, e.id AS "enrollmentId", e.academic_year_id AS "academicYearId", e.class_section_id AS "classSectionId",
-                cs.name AS "sectionName", e.roll_number AS "rollNumber", e.status AS "enrollmentStatus", a.status AS "todayStatus",
-                count(*) OVER()::int AS total
+                cs.name AS "sectionName", e.roll_number AS "rollNumber", e.status AS "enrollmentStatus",
+                (SELECT a.status FROM attendance a WHERE a.student_id = s.id AND a.date = :today) AS "todayStatus", count(*) OVER()::int AS total
          FROM enrollments e
          JOIN students s ON s.id = e.student_id
          JOIN class_sections cs ON cs.id = e.class_section_id
          JOIN grades g ON g.id = cs.grade_id
-         LEFT JOIN attendance a ON a.student_id = s.id AND a.date = :today
          WHERE e.school_id = :s AND ${where.join(' AND ')}
-         ORDER BY g.sort_order, cs.sort_order, cs.name, e.roll_number NULLS LAST, s.name, s.id
+         ORDER BY ${orderBy(sort ?? 'class', dir, 'inYear')}
          LIMIT :limit OFFSET :offset`;
     } else {
       // All years: each child once, with their most recent class.
@@ -173,7 +175,7 @@ router.get(
            FROM enrollments e JOIN class_sections cs ON cs.id = e.class_section_id JOIN academic_years y ON y.id = e.academic_year_id
            WHERE e.student_id = s.id ORDER BY y.start_date DESC LIMIT 1) le ON true
          WHERE ${where.join(' AND ')}
-         ORDER BY s.name, s.id
+         ORDER BY ${orderBy(sort ?? 'name', dir, 'allYears')}
          LIMIT :limit OFFSET :offset`;
     }
     const rows = await m.sequelize.query(sql, { replacements: r, type: QueryTypes.SELECT });
@@ -498,7 +500,7 @@ router.get(
   }),
   async (req, res) => {
     const { sectionId, q, status } = req.v.query;
-    const search = q && searchSql(q);
+    const search = q && svc.searchSql(q);
     const where = [
       sectionId && 'cs.id = :sec',
       status === 'active' && inClass('e'),
@@ -513,16 +515,12 @@ router.get(
      ORDER BY g.sort_order, cs.sort_order, cs.name, e.roll_number NULLS LAST, s.name`,
       { replacements: { y: req.year.id, sc: req.school.id, sec: sectionId, status, ...search?.values }, type: QueryTypes.SELECT },
     );
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(sheetName(req.year.name));
     const cols = Object.keys(rows[0] || { gr_number: 1, name: 1, class: 1 });
-    ws.columns = cols.map((key) => ({ header: key, key, width: 18 }));
-    ws.getRow(1).font = { bold: true };
-    ws.addRows(rows);
+    const body = await xlsx([{ name: req.year.name, columns: cols.map((c) => [c, 18]), rows: rows.map((r) => cols.map((c) => r[c])) }]);
     res
       .attachment(`students-${safeName(req.year.name)}.xlsx`)
       .type('xlsx')
-      .send(Buffer.from(await wb.xlsx.writeBuffer()));
+      .send(body);
   },
 );
 

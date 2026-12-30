@@ -158,10 +158,10 @@ describe('attendance', () => {
     await as(S.admin).post('/holidays').send({ date: d2, name: 'Diwali' }).expect(201);
     await as(S.admin).post('/holidays').send({ date: d3, name: 'Unit test', type: 'exam' }).expect(201);
     const reg = (await as(S.admin).get(`/attendance/register?sectionId=${S.s1.id}&month=${d1.slice(0, 7)}`)).body.data;
-    expect(reg.students[0].totals).toEqual({ present: 2, absent: 0, leave: 0, percent: 100 });
+    expect(reg.students[0].totals).toEqual({ present: 2, absent: 0, leave: 0, late: 0, percent: 100 });
     expect(reg.days.slice(0, 3).map((d) => d.off)).toEqual([false, true, false]);
     const month = (await as(S.admin).get(`/students/${S.students[0].student.id}/attendance?month=${d1.slice(0, 7)}`)).body.data;
-    expect(month.totals).toEqual({ ...reg.students[0].totals, late: 0 });
+    expect(month.totals).toEqual(reg.students[0].totals);
   });
 });
 

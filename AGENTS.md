@@ -37,10 +37,10 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/app.js` | Express app: helmet, CORS, request id, pino, rate limit, `/health`, signed `/files`, `/api/v1` |
 | `src/routes.js` | Mounts modules. Everything after `auth` runs through `authenticate` + `schoolScope` |
 | `src/config/permissions.js` | **The** role → permission matrix (mirrored in the web app's `shared/utils/permissions.js`) |
-| `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
+| `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, search, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `text`, `logger`, `passwords` |
+| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `xlsx` (writes our Excel files; ExcelJS only reads the import), `text`, `logger`, `passwords` |
 | `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
 | `docs/` | user stories, user guide, architecture, API, security, testing, deployment |

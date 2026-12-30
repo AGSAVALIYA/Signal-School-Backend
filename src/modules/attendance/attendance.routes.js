@@ -1,17 +1,16 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const { Op } = require('sequelize');
-const ExcelJS = require('exceljs');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
 const { cacheResponse } = require('../../utils/cache');
 const m = require('../../db/models');
 const svc = require('./attendance.service');
+const register = require('./register.service');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable } = require('../../utils/scope');
-const { sheetName, safeName } = require('../../utils/http');
 const { zDate, zMonth, addDays } = require('../../utils/dates');
-const { badRequest, conflict, notFound } = require('../../utils/errors');
+const { AppError, badRequest, conflict, notFound } = require('../../utils/errors');
 
 const params = z.object({ sectionId: z.coerce.number().int(), date: zDate });
 
@@ -56,39 +55,31 @@ router.get('/attendance/calendar', validate({ query: z.object({ sectionId: z.coe
   res.json({ data: await svc.classMonth(req, section, req.v.query.month) });
 });
 
+// The register of a class, or without `sectionId` one line per class of the year, for a month or any days from … to.
 router.get(
   '/attendance/register',
   requirePerm('reports.view'),
+  yearScope({ required: false }),
   validate({
-    query: z.object({ sectionId: z.coerce.number().int(), month: zMonth, format: z.enum(['json', 'xlsx']).default('json') }).passthrough(),
+    query: z
+      .object({
+        sectionId: z.coerce.number().int().optional(),
+        month: zMonth.optional(),
+        from: zDate.optional(),
+        to: zDate.optional(),
+        format: z.enum(['json', 'xlsx']).default('json'),
+      })
+      .passthrough(),
   }),
   async (req, res) => {
-    const section = await findInSchool(m.ClassSection, req.v.query.sectionId, req);
-    const data = await svc.register(req, section, req.v.query.month);
-    if (req.v.query.format === 'json') return res.json({ data });
-
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(sheetName(`${data.month} ${section.name}`));
-    ws.addRow(['Roll', 'GR', 'Name', ...data.days.map((d) => Number(d.date.slice(8))), 'P', 'A', 'L', '%']);
-    ws.getRow(1).font = { bold: true };
-    data.students.forEach((s) =>
-      ws.addRow([
-        s.rollNumber,
-        s.grNumber,
-        s.name,
-        ...data.days.map((d) => (d.off ? 'H' : s.statuses[d.date] || '')),
-        s.totals.present,
-        s.totals.absent,
-        s.totals.leave,
-        s.totals.percent,
-      ]),
-    );
-    ws.addRow(['', '', 'Present', ...data.days.map((d) => (d.off ? '' : data.dayTotals[d.date]))]);
-    ws.getColumn(3).width = 28;
-    return res
-      .attachment(`attendance-${safeName(section.name)}-${data.month}.xlsx`)
-      .type('xlsx')
-      .send(Buffer.from(await wb.xlsx.writeBuffer()));
+    const { sectionId, format } = req.v.query;
+    const frame = register.frameOf(req.v.query);
+    const section = sectionId ? await findInSchool(m.ClassSection, sectionId, req) : null;
+    if (!section && !req.year) throw new AppError(409, 'NO_ACTIVE_YEAR');
+    if (format === 'json')
+      return res.json({ data: section ? (await register.registers(req, [section], frame))[0] : await register.overview(req, req.year, frame) });
+    const { name, body } = section ? await register.sectionFile(req, section, frame) : await register.schoolFile(req, req.year, frame);
+    return res.attachment(name).type('xlsx').send(body);
   },
 );
 

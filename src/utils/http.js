@@ -22,8 +22,8 @@ function searchTerms(q) {
 const safeName = (name) => String(name).replace(/[\\/?*[\]:<>|"]/g, '-');
 const sheetName = (name) =>
   safeName(name)
-    .replace(/^'+|'+$/g, '')
-    .slice(0, 31) || 'Sheet1';
+    .slice(0, 31)
+    .replace(/^'+|'+$/g, '') || 'Sheet1';
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 

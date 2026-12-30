@@ -134,65 +134,6 @@ async function saveSheet(req, section, date, input, clientMarkedAt) {
   return rows;
 }
 
-// Monthly register: students × days with totals; holidays and weekly offs are excluded from percentages.
-async function register(req, section, month) {
-  const days = daysInMonth(month);
-  const [from, to] = [days[0], days[days.length - 1]];
-  // Independent reads in parallel; marks as plain rows (a class-month is ~1,000 of them).
-  const [enrollments, marks, holidays] = await Promise.all([
-    m.Enrollment.findAll({
-      where: {
-        classSectionId: section.id,
-        [Op.and]: [{ [Op.or]: [{ enrolledOn: null }, { enrolledOn: { [Op.lte]: to } }] }, { [Op.or]: [{ exitedOn: null }, { exitedOn: { [Op.gte]: from } }] }],
-      },
-      include: [{ model: m.Student, attributes: ['name', 'grNumber'] }],
-      order: [
-        ['rollNumber', 'ASC NULLS LAST'],
-        [m.Student, 'name', 'ASC'],
-      ],
-      attributes: ['studentId', 'rollNumber'],
-      raw: true,
-      nest: true,
-    }),
-    m.Attendance.findAll({
-      where: { classSectionId: section.id, date: { [Op.between]: [from, to] } },
-      attributes: ['studentId', 'date', 'status'],
-      raw: true,
-    }),
-    m.Holiday.findAll({ where: { schoolId: req.school.id, date: { [Op.between]: [from, to] } }, attributes: ['date', 'name', 'type'], raw: true }),
-  ]);
-  const holidayMap = Object.fromEntries(holidays.map((h) => [h.date, h]));
-  const off = (d) => holidayMap[d]?.type === 'holiday' || req.school.weeklyOffs.includes(weekday(d));
-  const cell = {};
-  marks.forEach((a) => {
-    cell[`${a.studentId}|${a.date}`] = a.status;
-  });
-
-  const students = enrollments.map((e) => {
-    const statuses = Object.fromEntries(days.map((d) => [d, cell[`${e.studentId}|${d}`] ?? null]));
-    const vals = days.filter((d) => !off(d) && statuses[d]).map((d) => statuses[d]);
-    const present = vals.filter((s) => PRESENT.includes(s)).length;
-    const absent = vals.filter((s) => s === 'A').length;
-    const leave = vals.filter((s) => s === 'L').length;
-    return {
-      studentId: e.studentId,
-      name: e.Student.name,
-      grNumber: e.Student.grNumber,
-      rollNumber: e.rollNumber,
-      statuses,
-      totals: { present, absent, leave, percent: present + absent + leave ? Math.round((100 * present) / (present + absent + leave)) : null },
-    };
-  });
-  const dayTotals = Object.fromEntries(days.map((d) => [d, students.filter((s) => PRESENT.includes(s.statuses[d])).length]));
-  return {
-    section: { id: section.id, name: section.name },
-    month,
-    days: days.map((d) => ({ date: d, off: off(d), holiday: holidayMap[d]?.name ?? null })),
-    students,
-    dayTotals,
-  };
-}
-
 // One class, one month: how many came each day, and which school days nobody took attendance. A class counts as forgotten
 // only after its first attendance, so a school that starts in the middle of the year does not see months of gaps.
 async function classMonth(req, section, month) {
@@ -266,4 +207,4 @@ async function today(req, year) {
   return { date, holiday, sections, absentees: await storage.withThumbs(absentees) };
 }
 
-module.exports = { getSheet, saveSheet, register, classMonth, today, holidayOn, lockReason, WITH_GAPS, MISSED, missedDays, PRESENT };
+module.exports = { getSheet, saveSheet, classMonth, today, holidayOn, lockReason, WITH_GAPS, MISSED, missedDays, PRESENT };

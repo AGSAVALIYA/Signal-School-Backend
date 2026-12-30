@@ -16,8 +16,8 @@ your language on the login screen or under **Me**. Everything below works the sa
    top right opens **Me** (language, password, log out). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
-1. **Today** starts with the card of your class. In the morning it has one big button: tap **Take attendance**. When it is done, the
-   card is green with a tick.
+1. **Today** greets you with the date and says what is still to do. In the morning it has one big button: tap **Take attendance**.
+   When it is done, the card of your class is green with a tick.
 2. Everyone starts as **P (Present)**. Next to each child there are three buttons: tap **A** for a child who did not
    come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. Above the list you
    see how many are present, on leave and absent, and a line in green, orange and red like a traffic light. (**Mark everyone present**, below the last child, starts over.)
@@ -31,6 +31,12 @@ forgot a day of the last week.
 **No internet?** Save anyway. If you have not opened the class today, the app shows the children of the last day. The button says "Saved on this phone" and the app uploads by itself later. Do not log out until it
 has uploaded — the app warns you if something is still waiting. If the school did not accept it (for example the date
 was locked), a red message on top tells you which class and date to take again.
+
+### Find anything
+Tap the **magnifying glass** at the top (on a computer the long search field, or press **Ctrl** and **K**) and type a few letters.
+It finds children (also by the parent's phone number or the register number), teachers, classes, subjects, topics and holidays, and
+also the pages, tabs and settings of the app: "password", "logo", "report card". Tap a line and you are there. A name and a
+word together go straight to the tab: **Asha health**.
 
 ### Bigger letters
 **Me** → **Text size** → **Large** or **Extra large**. The whole app gets bigger on this phone.
@@ -105,7 +111,9 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 **Re-admit**. A place already given in next year's class comes back too.
 
 ### Reports to print
-- **Attendance → Monthly register**: print or download Excel.
+- **Attendance → Attendance register**: choose **Day**, **Week**, **Month** or **Other dates** and one class or **All classes**. The
+  arrows go to the time before and after. **Download Excel** gives the whole of it as a file, **Print / Save PDF** prints it; a
+  month of one class fits on one page (A4, lying).
 - **Students → Download Excel**: the children that the list shows at that moment (one class, a search, or all).
 - Child's page → **Open report card** → choose the term → **Print**.
 
@@ -126,10 +134,15 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 Later, **Today** says when a class has no class teacher or no subjects.
 
 ### Every day
-**Today** starts with two numbers: **children who came** and **children absent** ("so far" until every class is done). Then
+**Today** greets you and says how many classes have not taken attendance yet. The coloured numbers below are the school at one
+look: who came, who is absent, which classes are missing, how many children there are, who should see the doctor again, and the topics taught; tap one to open its page. Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
 come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and the topics taught. Tap a line to open the page
 behind it.
+
+### On a computer
+The lists are tables: click anywhere on a line to open it, click **Name**, **Class** or **GR** at the top of the children's table to order it. **New**, above the menu,
+adds a child, a teacher, a holiday or a class from every page. The button with the lines at the top left makes the menu small.
 
 ### New academic year (once a year)
 **Academic years** → **Start new academic year** and follow the 4 steps: name and dates → classes → children → check and
@@ -172,6 +185,7 @@ If the person also works in another school of the trust, only the trust owner ca
 **Teachers & staff** → the person → **Reset password** → **Copy message**, and give it to that person. The new password is shown only once.
 
 ### Several schools (trust owner)
+Tap the **name of the school** at the top to work in another one.
 **School settings → All schools** shows every school of the trust. **Work in this school** opens another one; schools can be
 added, closed (nothing is deleted) and opened again.
 

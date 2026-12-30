@@ -44,7 +44,9 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `auth.test.js` | Login, lockout, rotation, password change and deactivation end sessions, temp passwords, linking a teacher to a 2nd school |
 | `students.test.js` | Admission (teacher's own class, clerk any class), GR allocation and duplicates, import preview/commit, leave/readmit, history; list order, status filter, literal `%`/`_` search, paging totals; photo thumbnails (size, deleted with the photo) |
 | `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. |
-| `attendance.test.js` | Sheets, edit window, future dates, holidays, newest-mark-wins for offline saves, closed/unlocked years, register, school timezone |
+| `attendance.test.js` | Sheets, edit window, future dates, holidays, newest-mark-wins for offline saves, closed/unlocked years, register (month, any dates, all classes, Excel), school timezone |
+| `search.test.js` | The one search: what each role finds, words in any order and language, order of the answers, other schools stay unseen |
+| `xlsx.test.js` | Our Excel files, read again with ExcelJS: cells, header, printing, odd names of sheets |
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `year-dates.test.js` | The dates decide: a prepared year starts by itself and closes the old one, an empty one does not; children move with changed dates; late children move up; discarding a prepared year; forgotten days and the calendar of a class |
 | `syllabus.test.js` | Tree edits keep ticks, taught topics cannot be removed, teacher may untick only own, progress, marks → report card, dashboard, class diary |
@@ -95,7 +97,7 @@ child's and a person's page, the page of a class and the attendance sheet; it mu
 
 ## 6. Manual checks before a release
 
-- [ ] Print the monthly register (landscape), a report card and a leaving certificate (portrait) in **Marathi and
+- [ ] Print the attendance register of a month (landscape, one page), a report card and a leaving certificate (portrait) in **Marathi and
       Gujarati** — characters must join correctly.
 - [ ] Airplane mode: take attendance, see "waiting for internet", reconnect, see it upload.
 - [ ] Install as an app (Add to home screen); open offline; update prompt appears after a deploy.

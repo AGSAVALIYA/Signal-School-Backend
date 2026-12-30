@@ -14,7 +14,11 @@ Node.js 26 · Express 5 · PostgreSQL 19 (Sequelize, SQL migrations) · zod · J
 
 | Principal's day | Child's profile | New academic year wizard |
 |---|---|---|
-| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: how many children came, how many are absent, and one line per class"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page: this month's calendar beside the year's attendance and marks"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="New academic year wizard with four steps"> |
+| <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: a greeting that says what is missing, the school in six numbers, and a table of the classes"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page: this month's calendar beside the year's attendance and marks"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="New academic year wizard with four steps"> |
+
+| Children as a table | Attendance register of a month | Search finds everything |
+| --- | --- | --- |
+| <img src="docs/screenshots/desktop-students.png" width="300" alt="Table of the children with photo, GR number, class, roll number and parent"> | <img src="docs/screenshots/desktop-register.png" width="300" alt="Attendance register: children by days with totals"> | <img src="docs/screenshots/desktop-search.png" width="300" alt="Search with a child, its health tab and pages"> |
 
 The design is Material 3 Expressive. The school chooses **one colour** (a tap, a slider, or taken from its logo) and the app works
 out all others so that everything stays readable; everybody can also have their own colours, and an "easier to read" switch.
@@ -75,7 +79,7 @@ deployment.
 | `src/db/migrations` | `NNNN-name.up.sql` / `.down.sql` pairs (never `sync`) |
 | `src/db/models` | models; associations only in `models/index.js` |
 | `src/middlewares` | `authenticate`, `schoolScope` (X-School-Id), `yearScope` (X-Academic-Year), `requirePerm`, `validate` (zod), uploads, errors |
-| `src/modules/<feature>` | routes (+ service): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, dashboard |
+| `src/modules/<feature>` | routes (+ service): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, search, dashboard |
 | `src/utils` | errors (stable codes), scope checks, dates (school timezone), audit, storage (S3 or signed local files, thumbnails), cache (in memory) |
 | `scripts` | migrate, seed + `demo/` (demo school, dev only), create-owner, stack (Docker), thumbnails, perf-seed + bench + loadtest |
 | `tests` | Jest + supertest against Postgres, incl. an automatic cross-school scope matrix |

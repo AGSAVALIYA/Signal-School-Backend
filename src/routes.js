@@ -7,7 +7,7 @@ router.use(require('./modules/auth/auth.routes'));
 
 // Everything below runs as an authenticated member of one school.
 router.use(authenticate, schoolScope, invalidateOnWrite);
-for (const mod of ['schools', 'users', 'structure', 'years', 'students', 'attendance', 'diary', 'syllabus', 'marks', 'health', 'dashboard']) {
+for (const mod of ['schools', 'users', 'structure', 'years', 'students', 'attendance', 'diary', 'syllabus', 'marks', 'health', 'dashboard', 'search']) {
   router.use(require(`./modules/${mod}/${mod}.routes`));
 }
 

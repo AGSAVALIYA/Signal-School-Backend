@@ -1,9 +1,11 @@
-// Benchmarks the busiest read endpoints against a running API (use with `npm run db:seed:perf`).
-// Usage: BENCH_URL=http://localhost:3100 node scripts/bench.js [seconds]
+// Benchmarks the busiest read endpoints against a running API (use with `npm run db:seed:perf`): 10 clients at the same
+// time, for files one after the other.
+// Usage: BENCH_URL=http://localhost:3100 node scripts/bench.js [seconds] [only endpoints whose name holds these words]
 const autocannon = require('autocannon');
 
 const BASE = process.env.BENCH_URL || 'http://localhost:3000';
 const SECONDS = Number(process.argv[2] || 6);
+const ONLY = process.argv.slice(3).join(' ');
 
 async function main() {
   const login = await fetch(`${BASE}/api/v1/auth/login`, {
@@ -18,9 +20,17 @@ async function main() {
   const subject = sections[0].Subjects[0];
   const year = (await get('/academic-years')).data.find((y) => y.status === 'active');
   const month = new Date().toISOString().slice(0, 7);
+  const days = `from=${year.startDate}&to=${year.endDate}`;
   const paths = {
     'students list (50)': '/students?pageSize=50',
+    'students by name': '/students?sort=name&pageSize=50',
+    'students by GR, all years': '/students?sort=gr&dir=desc&allYears=true&pageSize=50',
     'student search': '/students?q=Pawar&pageSize=50',
+    'search: one letter': '/search?q=p',
+    'search: a name': '/search?q=pawar',
+    'search: subject + class': '/search?q=maths%205',
+    'search: a phone number': '/search?q=98000%2000123',
+    'search: nothing found': '/search?q=xylophone',
     'is this child here?': '/students/possible-duplicates?name=Aarav%20Pawar&guardianPhone=9876543210',
     'student profile': `/students/${student.id}`,
     'student history': `/students/${student.id}/history`,
@@ -29,6 +39,9 @@ async function main() {
     'attendance today': '/attendance/today',
     'class calendar (month)': `/attendance/calendar?sectionId=${sections[0].id}&month=${month}`,
     'register (month)': `/attendance/register?sectionId=${sections[0].id}&month=${month}`,
+    'register (year)': `/attendance/register?sectionId=${sections[0].id}&${days}`,
+    'register (month, all classes)': `/attendance/register?month=${month}`,
+    'register (year, all classes)': `/attendance/register?${days}`,
     dashboard: '/dashboard',
     'teacher home': '/today',
     'syllabus progress': '/syllabus/progress',
@@ -38,12 +51,18 @@ async function main() {
     sections: '/sections',
     'academic years': '/academic-years',
     'children without a class': `/academic-years/${year.id}/unplaced`,
+    'file: class, month': `/attendance/register?sectionId=${sections[0].id}&month=${month}&format=xlsx`,
+    'file: class, year': `/attendance/register?sectionId=${sections[0].id}&${days}&format=xlsx`,
+    'file: school, month': `/attendance/register?month=${month}&format=xlsx`,
+    'file: school, year': `/attendance/register?${days}&format=xlsx`,
+    'file: children': '/students-export',
   };
   const rows = [];
   for (const [name, path] of Object.entries(paths)) {
+    if (!name.includes(ONLY)) continue;
     const r = await autocannon({
       url: `${BASE}/api/v1${path}`,
-      connections: 10,
+      connections: name.startsWith('file') ? 1 : 10,
       duration: SECONDS,
       headers: { Authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip' },
     });

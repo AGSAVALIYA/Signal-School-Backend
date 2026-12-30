@@ -4,6 +4,7 @@ const storage = require('../../utils/storage');
 const { conflict } = require('../../utils/errors');
 const { daysInMonth, weekday, addDays } = require('../../utils/dates');
 const { countedDay } = require('../../utils/enrollment');
+const { likeSafe, searchTerms } = require('../../utils/http');
 
 // Everybody who takes a register number, typed or automatic, holds the school's row first. Two admissions at the same
 // moment then never want the same number, and never wait for each other in a circle. NO KEY: children, marks and
@@ -138,7 +139,20 @@ function dateErrors({ dob, admissionDate }, today) {
   return errors;
 }
 
+// What somebody typed about a child, as SQL for a query over students s: words of the name in any order, the start of the
+// register number, or a part of a guardian's phone.
+const searchSql = (q) => {
+  const { words, digits } = searchTerms(q);
+  const name = words.map((_, i) => `s.name ILIKE :w${i}`).join(' AND ');
+  const digitsOf = (column) => `regexp_replace(${column}, '\\D', '', 'g') LIKE :digits`;
+  return {
+    sql: `((${name}) OR s.gr_number ILIKE :prefix${digits ? ` OR ${digitsOf('s.guardian_phone')} OR ${digitsOf('s.guardian_phone_2')}` : ''})`,
+    values: { ...Object.fromEntries(words.map((w, i) => [`w${i}`, w])), prefix: `${likeSafe(q)}%`, digits: `%${digits}%` },
+  };
+};
+
 module.exports = {
+  searchSql,
   dateErrors,
   lockGr,
   allocateGr,

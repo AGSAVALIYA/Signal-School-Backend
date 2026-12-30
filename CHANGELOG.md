@@ -5,6 +5,19 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Search, register, order
+
+- `GET /search?q=`: children, staff, classes, subjects, topics, holidays, activities and years in one answer, with one query.
+- `GET /attendance/register` takes `from` and `to` (up to a year) besides `month`. Without `sectionId` it gives one line per class, and as Excel the
+  whole school: all classes, all children, and up to a month a sheet per class. The sheets have a header that stays in sight, print on
+  one page's width with lines, and say "Present" or "Absent" in full for a single day.
+- `GET /students` can be ordered: `sort=class|name|gr`, `dir=asc|desc`; rows have `guardianName`.
+- **The database counts days in India's time.** From midnight to 5:30 in the morning a child who had left that day was still in class.
+- **Downloading a big Excel file no longer holds up everybody else.** The register of the whole school stopped the API for 0.25 s, five at
+  once for more than a second; now nobody waits longer than without them. `src/utils/xlsx.js` writes the files instead of ExcelJS (four times as fast, half the memory, the same
+  to the reader). Registers, the student list and the search also ask the database for less. The load test plays searching, registers and
+  downloads too: a third more requests per second, and about 600 people can use one server at the same moment (`docs/performance.md`).
+
 ### Lighter and newer
 
 - **No Redis any more.** One process is as fast as two with Redis were and needs 170 MB less; the response cache lives in it.

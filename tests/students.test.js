@@ -236,3 +236,21 @@ test('a student photo gets a small square thumbnail for lists', async () => {
   expect((await api().get(row.thumbUrl)).status).toBe(404);
   expect((await api().get(full.photoUrl)).status).toBe(404);
 });
+
+test('the list can be ordered by class, name or register number, both ways', async () => {
+  await A.students[0].student.update({ name: 'Zoya', grNumber: 'A-10', guardianName: 'Sita' });
+  await A.students[1].student.update({ name: 'Aman', grNumber: 'A-9' });
+  const list = async (query) => (await as(A.admin).get(`/students?${query}`).expect(200)).body.data;
+  const names = (await list('sort=name')).map((s) => s.name);
+  expect(names[0]).toBe('Aman');
+  expect(names.at(-1)).toBe('Zoya');
+  expect((await list('sort=name&dir=desc'))[0]).toMatchObject({ name: 'Zoya', guardianName: 'Sita' });
+  const gr = (await list('sort=gr')).map((s) => s.grNumber);
+  expect(gr.indexOf('A-9')).toBe(gr.indexOf('A-10') - 1); // by size, not letter by letter
+  expect(await list('sort=class')).toEqual(await list(''));
+  expect((await list('allYears=true&sort=gr&dir=desc'))[0].grNumber).toBe('A-10');
+  // The pages of a sorted list fit together.
+  const pages = await Promise.all([1, 2, 3].map((p) => list(`sort=name&page=${p}&pageSize=2`)));
+  expect(pages.flat().map((s) => s.name)).toEqual(names);
+  expect((await as(A.admin).get('/students?sort=phone')).status).toBe(400);
+});

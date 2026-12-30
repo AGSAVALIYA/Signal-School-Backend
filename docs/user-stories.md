@@ -71,13 +71,15 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students; the next step stands on top with the button **Do this** | ✅ |
-| US-41 | As a principal I see **today at a glance** | How many children came and how many are absent, then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
+| US-41 | As a principal I see **today at a glance** | A greeting that says what is still missing; the school in six numbers (came, absent, classes without attendance, children, doctor, topics taught), each opens its page; then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
 | US-41b | As a principal I see **which classes forgot attendance** | Today counts them; Attendance lists class, dates and teacher | ✅ |
 | US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; every class has its own page for teacher and subjects, classes without a class teacher or subjects are marked, also on Today; deleting a class with children is refused | ✅ |
 | US-43 | As an admin I **add staff** with a role (teacher / clerk / admin; owner only by owners) | Teacher in two schools of the same trust is linked, not duplicated; their login can then be changed only by an owner or the admin of all their schools | ✅ |
 | US-44 | As an admin I **assign teachers** to classes and subjects per year | One class teacher per class; teachers can only write to their own classes | ✅ |
 | US-45 | As an admin I mark **holidays and weekly offs** | A vacation is entered with first and last day and deleted as one; excluded from attendance %, also when attendance had been taken (the app says so); shown on Today and attendance sheet; the calendar of a closed year cannot change | ✅ |
-| US-46 | As an admin I print the **monthly attendance register** and download Excel | Students × days, totals, % below 75 highlighted | ✅ |
+| US-46 | As an admin I see, print and download the **attendance register** for the time I choose | A day, a week, a month or any dates of the year; one class (children × days, totals, % below 75 highlighted) or all classes (one line each); Excel of one class or the whole school; a month of a class prints on one A4 page | ✅ |
+| US-46b | As anyone I **search for anything** from every page | Children, staff, classes, subjects, topics, holidays, pages, tabs and settings; only what I may see; the place opens and is marked for a moment; a name with a word ("asha health") opens that tab | ✅ |
+| US-46c | As the office I read **lists as tables** on a computer | Header in sight, lines between rows and columns, children ordered by name, class or GR number, a click on a row opens it; rows on a phone | ✅ |
 | US-47 | As a principal I print **report cards** | One page per child per term, A4 portrait, signatures | ✅ |
 | US-48 | As an admin I see an **activity log** | Who did what and when, with dates, numbers and reasons in the reader's language (2-year retention); filter by person and kind of change; page through history | ✅ |
 

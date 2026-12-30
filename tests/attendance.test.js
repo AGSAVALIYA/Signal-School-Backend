@@ -158,3 +158,73 @@ test('holidays are listed on the sheet', async () => {
   await as(A.admin).post('/holidays').send({ date: today(), name: 'Diwali' });
   expect((await as(A.teacher).get(url())).body.data.holiday).toMatchObject({ name: 'Diwali' });
 });
+
+describe('the register for any time', () => {
+  const ExcelJS = require('exceljs');
+  const file = async (path) => {
+    const res = await as(A.admin)
+      .get(path)
+      .buffer(true)
+      .parse((r, done) => {
+        const parts = [];
+        r.on('data', (d) => parts.push(d)).on('end', () => done(null, Buffer.concat(parts)));
+      });
+    expect(res.status).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.body);
+    return { wb, name: res.headers['content-disposition'] };
+  };
+  const days = (from, to) => `from=${addDays(today(), from)}&to=${addDays(today(), to)}`;
+  beforeEach(async () => {
+    await A.school.update({ weeklyOffs: [] });
+    await as(A.teacher).put(url()).send({ rows });
+  });
+
+  test('a day, a week or any dates of a class', async () => {
+    const day = (await as(A.admin).get(`/attendance/register?sectionId=${A.s1.id}&${days(0, 0)}`)).body.data;
+    expect(day).toMatchObject({ from: today(), to: today(), month: null });
+    expect(day.days).toHaveLength(1);
+    expect(day.students[1].statuses[today()]).toBe('A');
+    const week = (await as(A.admin).get(`/attendance/register?sectionId=${A.s1.id}&${days(-6, 0)}`)).body.data;
+    expect(week.days).toHaveLength(7);
+    expect(week.students[1].totals).toMatchObject({ absent: 1 });
+  });
+
+  test('refuses dates that are missing, turned round, or longer than a year', async () => {
+    for (const q of ['', `from=${today()}`, days(0, -1), days(-400, 0), 'from=2026-02-31&to=2026-03-01'])
+      expect((await as(A.admin).get(`/attendance/register?sectionId=${A.s1.id}&${q}`)).status).toBe(400);
+  });
+
+  test('without a class: every class in one line, holidays left out', async () => {
+    const { sections } = (await as(A.admin).get(`/attendance/register?${days(-3, 0)}`)).body.data;
+    expect(sections.find((s) => s.id === A.s1.id)).toMatchObject({ name: A.s1.name, children: 3, days: 1, present: 2, absent: 1, percent: 67 });
+    expect(sections.find((s) => s.id === A.s2.id)).toMatchObject({ days: 0, percent: null });
+    await m.Holiday.create({ schoolId: A.school.id, date: today(), name: 'Rain', type: 'holiday' });
+    const after = (await as(A.admin).get(`/attendance/register?${days(-3, 0)}`)).body.data;
+    expect(after.sections.find((s) => s.id === A.s1.id)).toMatchObject({ days: 0, present: 0 });
+  });
+
+  test('Excel: one day says the word, the whole school has all classes, all children and a sheet per class', async () => {
+    const day = await file(`/attendance/register?sectionId=${A.s1.id}&${days(0, 0)}&format=xlsx`);
+    expect(day.name).toContain(`${today()}.xlsx`);
+    expect(day.wb.worksheets[0].getColumn(4).values.slice(2)).toEqual(['Present', 'Absent', 'Present']);
+    const all = await file(`/attendance/register?${days(-6, 0)}&format=xlsx`);
+    expect(all.wb.worksheets.map((w) => w.name).slice(0, 3)).toEqual(['Classes', 'Children', A.s1.name]);
+    expect(all.wb.getWorksheet('Children').rowCount).toBe(6);
+    const long = await file(`/attendance/register?${days(-60, 0)}&format=xlsx`);
+    expect(long.wb.worksheets.map((w) => w.name)).toEqual(['Classes', 'Children']);
+  });
+
+  test('files asked for at the same moment: each gets its own', async () => {
+    const files = await Promise.all([0, -1, -2, -40].map((from) => file(`/attendance/register?${days(from, 0)}&format=xlsx`)));
+    expect(files.map(({ name }) => name.includes(`${today()}.xlsx`))).toEqual([true, true, true, true]);
+    const daysOf = ({ wb }) => (wb.worksheets[2] ? wb.worksheets[2].columnCount : null);
+    expect(files.map(daysOf)).toEqual([4, 3 + 2 + 4, 3 + 3 + 4, null]);
+  });
+
+  test('another school sees nothing of it', async () => {
+    const B = await makeSchool('B');
+    expect((await as(B.admin).get(`/attendance/register?sectionId=${A.s1.id}&${days(0, 0)}`)).status).toBe(404);
+    expect((await as(B.admin).get(`/attendance/register?${days(0, 0)}`)).body.data.sections.map((s) => s.id)).not.toContain(A.s1.id);
+  });
+});
