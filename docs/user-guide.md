@@ -16,7 +16,7 @@ your language on the login screen or under **Me**. Everything below works the sa
    top right opens **Me** (language, password, log out). On a computer the same list is on the left.
 
 ### Take attendance (every morning)
-1. **Today** starts with a blue block for what to do now. In the morning that is your class: tap **Take attendance**.
+1. **Today** starts with what to do now, on one big button. In the morning that is your class: tap **Take attendance**.
 2. Everyone starts as **P (Present)**. Next to each child there are three buttons: tap **A** for a child who did not
    come (it turns red) or **L** for a child on leave. Tapped the wrong one? Just tap the right letter. Above the list you
    see how many are present, on leave and absent, and a line in green, orange and red like a traffic light. (**Mark everyone present**, below the last child, starts over.)
@@ -52,7 +52,7 @@ A button you tap opens into its page, and folds back when you go back. If you do
 - You have one note per day. Choosing a day that already has your note opens it, so you can add to it or change it.
 
 ### Syllabus
-- **Syllabus** → your subject. The blue block shows the topic that comes next: tap **Mark as taught** when it is done. The
+- **Syllabus** → your subject. The topic that comes next stands on top: tap **Mark as taught** when it is done. The
   other topics are in the list below. Pick another date first if you taught it earlier.
 - In the line under each subject every piece is one topic; the filled ones are taught. **Show the other classes** lists the
   rest of the school.
@@ -111,7 +111,7 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 ## For the principal / admin
 
 ### Setting up a new school (once)
-**Today** shows the next step in a blue block; tap **Do this**. The steps in order:
+**Today** shows the next step on top; tap **Do this**. The steps in order:
 1. **Academic year** (e.g. 2026-27, June to April).
 2. **Class levels** (Balwadi, Std 1, Std 2 …) in order, and what comes after each one. For the last one choose
    **Nothing, it is the last class**.

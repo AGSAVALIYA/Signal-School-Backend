@@ -28,14 +28,14 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-10 | As a teacher my **home screen shows today's classes** | The class whose attendance is missing is the one blue block of the screen; afterwards a line says "16 of 17 came"; children, class diary and topics taught are below; holidays and weekly offs are shown | ✅ |
+| US-10 | As a teacher my **home screen shows today's classes** | The class whose attendance is missing comes first, with the one big button of the screen; afterwards a line says "16 of 17 came"; children, class diary and topics taught are below; holidays and weekly offs are shown | ✅ |
 | US-11 | As a teacher I **take attendance in a few taps** | Everyone starts Present; each child has P / A / L buttons, so any status is one tap; one big Save; colour **and** letter for each status | ✅ |
 | US-12 | As a teacher I take attendance **without internet** | Saved on the phone, uploaded automatically later; the newest mark wins; a class whose sheet was not opened yet that day appears with its last list of children; refused uploads (e.g. date locked) are shown, never silently lost | ✅ |
 | US-13 | As a teacher I **correct attendance** for recent days | Allowed for N days (school setting, default 7); older dates locked for teachers, open for admins | ✅ |
 | US-13b | As a teacher I see **which days I forgot** | Today shows earlier school days without attendance that can still be filled in; the date on the sheet opens the month of the class: how many came on each day, forgotten days and holidays marked; one tap opens a day | ✅ |
 | US-14 | As a teacher I am **warned before losing unsaved marks** | Leaving the page with changes asks first; screen says changes are not saved yet | ✅ |
 | US-15 | As a teacher I write a **diary note with a photo** for the class or one child | Photo compressed on the phone (~200 KB); class notes appear in each present child's diary | ✅ |
-| US-16 | As a teacher I **tick syllabus topics taught** | The next topic stands in a blue block with one button; own subjects come first, other classes on request; tick with date; untick only my own (admins any) | ✅ |
+| US-16 | As a teacher I **tick syllabus topics taught** | The next topic stands on top with one big button; own subjects come first, other classes on request; tick with date; untick only my own (admins any) | ✅ |
 | US-17 | As a teacher I **enter marks** for my subjects only | Only my subjects listed; grade or marks/max; marks above maximum blocked | ✅ |
 
 ## Children's records
@@ -70,7 +70,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students; the next step is the blue block with **Do this** | ✅ |
+| US-40 | As a principal I see a **setup checklist** on a new school | Year → class levels → classes → subjects → teachers → students; the next step stands on top with the button **Do this** | ✅ |
 | US-41 | As a principal I see **today at a glance** | How many children came and how many are absent, then one line per class: waiting ones first with the teacher to ask, the others with a green/orange/red bar and "16 of 17"; then 2-week trend, follow-ups, birthdays, topics taught | ✅ |
 | US-41b | As a principal I see **which classes forgot attendance** | Today counts them; Attendance lists class, dates and teacher | ✅ |
 | US-42 | As an admin I **set up classes, subjects and class teachers** | Class levels ordered (Balwadi, Std 1, …) everywhere; every class has its own page for teacher and subjects, classes without a class teacher or subjects are marked, also on Today; deleting a class with children is refused | ✅ |
@@ -86,7 +86,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
 | US-50 | As an admin I **prepare the new year with a wizard** | 4 steps: suggested name/dates; classes; children (move up / stay / left / completed); check. Subjects, syllabus (without ticks) and teachers are taken over unless switched off; one transaction; safe to click twice; can be discarded and done again until it begins | ✅ |
-| US-50b | As an admin I need **no button to switch the year** | The prepared year starts by itself on its first day and the old one closes; between two years the app says so and asks nobody for attendance; from 45 days before the end Today reminds the principal, after it a blue block does | ✅ |
+| US-50b | As an admin I need **no button to switch the year** | The prepared year starts by itself on its first day and the old one closes; between two years the app says so and asks nobody for attendance; from 45 days before the end Today reminds the principal, after it a big button does | ✅ |
 | US-50c | As an admin I **place the children who have no class** in the new year | Who came late moves up alone when the next class is clear; the others are counted on Today and placed child by child, in as many rounds as needed | ✅ |
 | US-50d | As a teacher I enter **last year's marks in the first weeks** of the new one | The old year stays open for 30 days; Marks has a line that leads there | ✅ |
 | US-51 | As anyone I **look at a past year** read-only | Opened under Academic years or on a child's Past years tab, not from a box on every screen; a line on every screen says which year is open and leads back; starting the app anew starts in the current year; writes refused by the server | ✅ |
@@ -114,7 +114,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | UQ-9 | Usable with a screen reader and keyboard | Automated WCAG 2.1 AA scan of every screen reports no violations | ✅ (e2e) |
 | UQ-10 | The app is on my phone like any other app, always the newest version | One-tap **Install** (Today, Me); no app store; new versions take over when the app is opened or after a break, never over unsaved work | ✅ (e2e, unit) |
 | UQ-11 | I always see where I went and that my tap was heard | A tapped button opens into its page or dialog and Back folds it up; springy, still after half a second, never delays a tap, smooth on a cheap phone, off with "remove animations" | ✅ (e2e) |
-| UQ-12 | One look tells me what to do | Material 3 Expressive: big words, joined white rows on a pale page, one strong block or filled button for what to do now; whole words; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
+| UQ-12 | One look tells me what to do | Material 3 Expressive: big words, joined white rows on a pale page, one filled button for what to do now; whole words; what waits is amber and comes first; red only for absent and mistakes; help texts behind "?" | ✅ |
 | UQ-8 | Indian names display correctly | Avatar initials keep Devanagari/Gujarati syllables whole | ✅ (unit) |
 
 ## Later (not in v1)
