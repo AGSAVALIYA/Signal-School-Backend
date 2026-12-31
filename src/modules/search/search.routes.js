@@ -9,6 +9,7 @@ const { can } = require('../../config/permissions');
 const { likeSafe, searchTerms } = require('../../utils/http');
 const { todayIn } = require('../../utils/dates');
 const { searchSql } = require('../students/students.service');
+const { childName } = require('../../utils/language');
 
 const EACH = 6; // of every kind: more are found by typing more
 
@@ -42,8 +43,8 @@ router.get(
     const kinds = {
       // Those whose name starts so first, and those still at school before those who left.
       students: `SELECT x.*, le.name AS "sectionName" FROM (
-                 SELECT s.id, s.name, s.gr_number AS "grNumber", s.status, s.photo_key AS "photoKey" FROM students s
-                 WHERE s.school_id = :s AND ${child.sql} ORDER BY s.status <> 'active', s.name NOT ILIKE :start, s.name, s.id LIMIT ${EACH}) x
+                 SELECT s.id, ${childName('s')} AS name, s.gr_number AS "grNumber", s.status, s.photo_key AS "photoKey" FROM students s
+                 WHERE s.school_id = :s AND ${child.sql} ORDER BY s.status <> 'active', ${childName('s')} NOT ILIKE :start, s.name, s.id LIMIT ${EACH}) x
                LEFT JOIN LATERAL (
                  SELECT cs.name FROM enrollments e JOIN class_sections cs ON cs.id = e.class_section_id JOIN academic_years y ON y.id = e.academic_year_id
                  WHERE e.student_id = x.id ORDER BY y.start_date DESC LIMIT 1) le ON true

@@ -235,6 +235,8 @@ Keep the file in `data/` (git-ignored); it holds names and phone numbers.
 
 - `role`: `owner`, `admin`, `clerk`, `teacher` or `support` (does not teach and never logs in). All but `support` need a `username` (3–40 of a–z, 0–9,
   `.`, `_`, `-`), a `phone` or an `email` to log in with.
+- `childNames`: names of children in other languages, `[ { "name": "Asha Example", "mr": "आशा …", "hi": "…", "gu": "…" } ]`. They go to every child with exactly this
+  name, and only where that language is still empty: what somebody wrote in the app stays.
 - Somebody with the same login, or with the same name in the organization, is not made again and keeps role, login and password. Only a school of the
   list in which they are not yet is added.
 - `classTeacherOf`: classes of the present year by their name, or by their level when it has one class. A class that has a class teacher keeps

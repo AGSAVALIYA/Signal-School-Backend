@@ -6,6 +6,7 @@ const { wholeSchool, assertYearWritable } = require('../../utils/scope');
 const { can } = require('../../config/permissions');
 const storage = require('../../utils/storage');
 const { IN_CLASS, inClass, countedDays } = require('../../utils/enrollment');
+const { childName, childNameAttribute } = require('../../utils/language');
 
 const PRESENT = ['P', 'LATE'];
 
@@ -41,7 +42,7 @@ async function getSheet(req, section, date) {
     yearOf(section),
     m.Enrollment.findAll({
       where: activeOn(section.id, date),
-      include: [{ model: m.Student, attributes: ['name', 'grNumber', 'photoKey'] }],
+      include: [{ model: m.Student, attributes: [childNameAttribute(), 'grNumber', 'photoKey'] }],
       order: [
         ['rollNumber', 'ASC NULLS LAST'],
         [m.Student, 'name', 'ASC'],
@@ -198,7 +199,7 @@ async function today(req, year) {
     { replacements: { date, y: year.id, ...missedDays(req.school, year, date) }, type: QueryTypes.SELECT },
   );
   const absenteesQuery = m.sequelize.query(
-    `SELECT st.id, st.name, cs.name AS "sectionName", st.photo_key AS "photoKey"
+    `SELECT st.id, ${childName('st')} AS name, cs.name AS "sectionName", st.photo_key AS "photoKey"
      FROM attendance a JOIN students st ON st.id = a.student_id JOIN class_sections cs ON cs.id = a.class_section_id
      WHERE a.school_id = :s AND a.academic_year_id = :y AND a.date = :date AND a.status = 'A' ORDER BY cs.name, st.name`,
     { replacements: { s: req.school.id, y: year.id, date }, type: QueryTypes.SELECT },

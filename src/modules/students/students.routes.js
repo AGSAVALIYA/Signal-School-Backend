@@ -3,6 +3,7 @@ const { z } = require('zod');
 const { Op, QueryTypes } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
+const { can } = require('../../config/permissions');
 const upload = require('../../middlewares/upload');
 const m = require('../../db/models');
 const svc = require('./students.service');
@@ -21,6 +22,7 @@ const once = require('../../utils/once');
 const { firstDay } = require('../years/years.service');
 const { nextRoll } = require('../../utils/rollNumbers');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
+const { childName, childNameAttribute, translationsOf } = require('../../utils/language');
 
 const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
 const str = (max = 200) => opt(z.string().trim().max(max));
@@ -33,6 +35,7 @@ const phone = opt(z.string().trim().refine(isPhone));
 
 const profile = {
   name: z.string().trim().min(1).max(150),
+  nameTranslations: translationsOf(150),
   gender: opt(z.enum(['F', 'M', 'O'])),
   dob: date,
   dobIsApproximate: z.boolean().optional(),
@@ -84,7 +87,7 @@ const assertDates = (req, { dob, admissionDate }) => {
 const rollOwner = (classSectionId, rollNumber, exceptId = 0) =>
   m.Enrollment.findOne({
     where: { classSectionId, rollNumber, id: { [Op.ne]: exceptId }, [Op.and]: IN_CLASS },
-    include: [{ model: m.Student, attributes: ['name'] }],
+    include: [{ model: m.Student, attributes: [childNameAttribute()] }],
   });
 const rollTaken = (rollNumber, owner) =>
   conflict('ROLL_TAKEN', { params: { roll: rollNumber, name: owner.Student.name }, fields: { rollNumber: 'DUPLICATE' } });
@@ -98,7 +101,7 @@ async function loadStudent(req, id) {
 
 // ---- List ----
 // Lean rows for list screens: raw SQL (no model building) and a thumbnail instead of the full photo.
-const LIST_COLUMNS = `s.id, s.name, s.gr_number AS "grNumber", s.status, s.gender, s.photo_key AS "photoKey",
+const listColumns = () => `s.id, ${childName('s')} AS name, s.gr_number AS "grNumber", s.status, s.gender, s.photo_key AS "photoKey",
   s.guardian_name AS "guardianName"`; // no phone numbers: they are on the child's own page only (docs/security.md)
 // How the list can be ordered: a class like its register, names by the alphabet, register numbers by their size (SS-9 before SS-10).
 const ORDERS = {
@@ -161,7 +164,7 @@ router.get(
       if (sectionId) where.push('e.class_section_id = :sec');
       if (status === 'active') where.push(inClass('e'));
       else if (status !== 'all') where.push('s.status = :status');
-      sql = `SELECT ${LIST_COLUMNS}, e.id AS "enrollmentId", e.academic_year_id AS "academicYearId", e.class_section_id AS "classSectionId",
+      sql = `SELECT ${listColumns()}, e.id AS "enrollmentId", e.academic_year_id AS "academicYearId", e.class_section_id AS "classSectionId",
                 cs.name AS "sectionName", e.roll_number AS "rollNumber", e.status AS "enrollmentStatus",
                 (SELECT a.status FROM attendance a WHERE a.student_id = s.id AND a.date = :today) AS "todayStatus", count(*) OVER()::int AS total
          FROM enrollments e
@@ -174,7 +177,7 @@ router.get(
     } else {
       // All years: each child once, with their most recent class.
       if (status !== 'all') where.push('s.status = :status');
-      sql = `SELECT ${LIST_COLUMNS}, le.id AS "enrollmentId", le.academic_year_id AS "academicYearId", le.class_section_id AS "classSectionId",
+      sql = `SELECT ${listColumns()}, le.id AS "enrollmentId", le.academic_year_id AS "academicYearId", le.class_section_id AS "classSectionId",
                 le.section_name AS "sectionName", le.roll_number AS "rollNumber", le.status AS "enrollmentStatus", NULL AS "todayStatus",
                 count(*) OVER()::int AS total
          FROM students s
@@ -246,12 +249,12 @@ router.get(
     const phone = req.v.query.guardianPhone.replace(/\D/g, '');
     if (name.length < 3 && phone.length < 8) return res.json({ data: [] });
     // Names are compared here and not by Postgres: its measure takes every child with the same surname for a double.
-    const known = await m.Student.findAll({ where: { schoolId: req.school.id }, attributes: ['id', 'name', 'guardianPhone'], raw: true });
+    const known = await m.Student.findAll({ where: { schoolId: req.school.id }, attributes: ['id', 'name', 'nameTranslations', 'guardianPhone'], raw: true });
     const similar = name.length >= 3 ? sounds(name) : () => false;
     const last10 = (n) => (n ?? '').replace(/\D/g, '').slice(-10);
     const same = (s) => phone.length >= 8 && last10(s.guardianPhone) === phone.slice(-10);
     const found = known.flatMap((s) => {
-      const [samePhone, alike] = [same(s), similar(s.name)];
+      const [samePhone, alike] = [same(s), [s.name, ...Object.values(s.nameTranslations)].some(similar)];
       return samePhone || alike ? [{ id: s.id, samePhone, rank: (samePhone ? 2 : 0) + (alike ? 1 : 0) }] : [];
     });
     const first = new Map(
@@ -262,7 +265,7 @@ router.get(
     );
     if (!first.size) return res.json({ data: [] });
     const rows = await m.sequelize.query(
-      `SELECT s.id, s.name, s.gr_number AS "grNumber", s.status, s.guardian_name AS "guardianName", s.guardian_phone AS "guardianPhone",
+      `SELECT s.id, ${childName('s')} AS name, s.gr_number AS "grNumber", s.status, s.guardian_name AS "guardianName", s.guardian_phone AS "guardianPhone",
               (SELECT cs.name FROM enrollments e JOIN class_sections cs ON cs.id = e.class_section_id JOIN academic_years y ON y.id = e.academic_year_id
                 WHERE e.student_id = s.id ORDER BY y.start_date DESC LIMIT 1) AS "lastClass"
        FROM students s
@@ -310,6 +313,7 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   const { classSectionId, rollNumber, activityIds, ...fields } = req.v.body;
   if (enrollment) await assertSectionWrite(req, enrollment.classSectionId);
   else if (!wholeSchool(req)) throw badRequest('VALIDATION');
+  if (fields.grNumber && fields.grNumber !== student.grNumber && !can(req, 'students.gr')) throw forbidden();
   // Only what changes is checked, together with what stays: a mistake of years ago must not block a new phone number.
   if (['dob', 'admissionDate'].some((k) => fields[k] && fields[k] !== student[k])) assertDates(req, { ...student.toJSON(), ...fields });
   // Everything that may refuse the change comes before the transaction (which should hold its connection only briefly).

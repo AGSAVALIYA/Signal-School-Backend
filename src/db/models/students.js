@@ -5,6 +5,7 @@ module.exports = (sequelize, DT) => {
       schoolId: { type: DT.INTEGER, allowNull: false },
       grNumber: { type: DT.TEXT, allowNull: false },
       name: { type: DT.TEXT, allowNull: false },
+      nameTranslations: { type: DT.JSONB, defaultValue: {} },
       gender: DT.TEXT,
       dob: DT.DATEONLY,
       dobIsApproximate: { type: DT.BOOLEAN, defaultValue: false },
@@ -82,5 +83,20 @@ module.exports = (sequelize, DT) => {
     { tableName: 'health_files' },
   );
 
-  return { Student, Enrollment, HealthCheck, HealthFile };
+  const StudentDocument = sequelize.define(
+    'StudentDocument',
+    {
+      schoolId: { type: DT.INTEGER, allowNull: false },
+      studentId: { type: DT.INTEGER, allowNull: false },
+      type: { type: DT.TEXT, allowNull: false },
+      title: DT.TEXT,
+      kind: { type: DT.TEXT, allowNull: false },
+      name: { type: DT.TEXT, allowNull: false },
+      key: { type: DT.TEXT, allowNull: false },
+      createdBy: DT.INTEGER,
+    },
+    { tableName: 'student_documents' },
+  );
+
+  return { Student, Enrollment, HealthCheck, HealthFile, StudentDocument };
 };

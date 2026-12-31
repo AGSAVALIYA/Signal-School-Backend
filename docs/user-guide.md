@@ -92,6 +92,8 @@ A button you tap opens into its page, and folds back when you go back. If you do
 - **All report cards** opens the cards of the class, one page for each child; **Print / Save PDF** prints them in one go. **Print the list** prints
   the table on one page, **Download Excel** gives it as a file.
 
+**Comments on the school's own report card:** tap the speech bubble beside अ, ब, क and write a few words. They are printed in the same box, smaller when they are long.
+
 ### Roll numbers
 **Students** → choose the class → **Give roll numbers** below the list. Usually only the children without a number get one, after the last. You can also
 number everybody anew: by name, girls first or boys first. A new child gets the next number by itself, and so does every class when a new year begins.
@@ -121,6 +123,16 @@ number everybody anew: by name, girls first or boys first. A new child gets the 
 **Aadhaar number:** under **More details**, all 12 digits. The app says when a digit is wrong or when another child already has the number. On the child's page
 (**Details**) it is hidden as XXXX XXXX 1234. **Show** opens it for a minute; who looked is in the activity log. The trust owner, principal and office can do
 this. For others, tick **See whole Aadhaar numbers** under **Teachers & staff → Roles**. Teachers can enter it for their own class.
+
+### A child's details, name and papers
+
+- Open the child and tap **Details**: everything stands there and can be changed on the spot. **Save student** comes up as soon as something is different.
+- **Name in other languages** suggests the name in Marathi, Hindi and Gujarati. Read it before you save. Lists and search then use the name in the language of
+  each person's app, and the printed report card always the Marathi one.
+- **Documents**: **Add document**, choose what it is (Aadhaar card, birth certificate, ration card, …), take a photo or choose a PDF. Teachers can add an Aadhaar
+  card for their class; only the office, the principal and the owner open it.
+- **Register number (GR)**: the office, principal and owner can change it. If another child has the number, the app says who. For others, tick **Change
+  register (GR) numbers** under **Roles**.
 
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)

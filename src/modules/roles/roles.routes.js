@@ -5,7 +5,8 @@ const { requirePerm } = require('../../middlewares/auth');
 const { StaffRole, UserSchool, School, sequelize } = require('../../db/models');
 const { BASE, EDITABLE, OFFERED, scopeOf, standard, permissionsOf, mayManage } = require('../../config/permissions');
 const { rolesOf } = require('./roles.service');
-const { LANGUAGES, suggest } = require('./translate.service');
+const { suggest } = require('./translate.service');
+const { LANGUAGES, translationsOf } = require('../../utils/language');
 const audit = require('../../utils/audit');
 const once = require('../../utils/once');
 const { bump } = require('../../utils/cache');
@@ -63,11 +64,7 @@ router.get('/roles', requirePerm('users.manage'), async (req, res) => res.json({
 
 const permissions = z.array(z.enum(OFFERED.school)).max(50).default([]);
 const name = z.string().trim().min(1).max(60);
-// Empty ones are left out: there the name itself is shown.
-const nameTranslations = z
-  .partialRecord(z.enum(LANGUAGES), z.string().trim().max(60).nullable())
-  .transform((all) => Object.fromEntries(Object.entries(all).filter(([, s]) => s)))
-  .optional();
+const nameTranslations = translationsOf(60);
 const scope = z.enum(['classes', 'school', 'trust']);
 const fits = (b) => !b.scope || !b.permissions || b.permissions.every((p) => OFFERED[b.scope].includes(p));
 // A role 'trust' has every right by itself.

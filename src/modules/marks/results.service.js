@@ -6,6 +6,7 @@ const { PRESENT } = require('../attendance/attendance.service');
 const { inClass, countedDay } = require('../../utils/enrollment');
 const { safeName } = require('../../utils/http');
 const forms = require('./forms');
+const { childName } = require('../../utils/language');
 
 // Results: what the marks of a term, or of all terms together (YEAR), come to for a child, a class and the whole school.
 const TERMS = ['S1', 'S2', 'ANNUAL'];
@@ -69,7 +70,7 @@ async function childrenOf(req, who, values, term) {
   const r = { ...values, s: req.school.id, terms: termsOf(term), present: PRESENT };
   const [children, results, attendance] = await Promise.all([
     q(
-      `SELECT e.id AS "enrollmentId", e.class_section_id AS "sectionId", e.student_id AS "studentId", e.roll_number AS "rollNumber", st.name, st.gr_number AS "grNumber",
+      `SELECT e.id AS "enrollmentId", e.class_section_id AS "sectionId", e.student_id AS "studentId", e.roll_number AS "rollNumber", ${childName('st')} AS name, st.name_translations->>'mr' AS "marathiName", st.gr_number AS "grNumber",
               st.dob, st.estimated_birth_year AS "estimatedBirthYear", coalesce(nullif(st.guardian_name, ''), nullif(st.father_name, ''), st.mother_name) AS "guardianName"
        FROM enrollments e JOIN students st ON st.id = e.student_id
        WHERE e.school_id = :s AND ${who} ORDER BY e.roll_number NULLS LAST, st.name, st.id`,

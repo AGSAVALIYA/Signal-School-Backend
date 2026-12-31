@@ -25,5 +25,6 @@ for (const mod of [
 ]) {
   router.use(require(`./modules/${mod}/${mod}.routes`));
 }
+router.use(require('./modules/students/documents.routes'));
 
 module.exports = router;

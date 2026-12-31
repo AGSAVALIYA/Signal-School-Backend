@@ -9,6 +9,7 @@ const { AppError, badRequest } = require('../../utils/errors');
 const { IN_CLASS } = require('../../utils/enrollment');
 const results = require('./results.service');
 const forms = require('./forms');
+const { childNameAttribute } = require('../../utils/language');
 
 // Postgres returns NUMERIC as text ("42.50"); screens and calculations need a number.
 const num = (v) => (v === null || v === undefined ? null : Number(v));
@@ -20,7 +21,7 @@ router.get('/marks', validate({ query: z.object({ subjectId: z.coerce.number().i
   const subject = await findInSchool(m.Subject, req.v.query.subjectId, req);
   const enrollments = await m.Enrollment.findAll({
     where: { classSectionId: subject.classSectionId, ...IN_CLASS },
-    include: [{ model: m.Student, attributes: ['id', 'name', 'grNumber'] }],
+    include: [{ model: m.Student, attributes: ['id', childNameAttribute(), 'grNumber'] }],
     order: [
       ['rollNumber', 'ASC NULLS LAST'],
       [m.Student, 'name', 'ASC'],
@@ -125,7 +126,7 @@ router.put(
       answers: z
         .record(z.string(), z.string().trim().nullable())
         .transform((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v || null])))
-        .refine((o) => Object.keys(o).length <= 500 && Object.entries(o).every(([place, value]) => forms.fits(place, value))),
+        .refine((o) => Object.keys(o).length <= 1200 && Object.entries(o).every(([place, value]) => forms.fits(place, value))),
     }),
   }),
   async (req, res) => {

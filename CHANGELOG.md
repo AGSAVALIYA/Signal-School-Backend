@@ -5,6 +5,14 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Names, papers and comments
+
+- **Names of children in every language** (`nameTranslations`, migration `0019-child-names-documents`): lists answer in the language of `Accept-Language`, search finds all
+  names. `db:add` takes `childNames` for children who are there already.
+- **Documents of a child** (`/students/:id/documents`, `/documents/:id`): photos and PDFs, opened one by one, audited.
+- **Comments** beside the grades of the printed card (`<place>.note`).
+- The new right **`students.gr`** to change a register number; capital letters make no difference any more when one is compared.
+
 ### Aadhaar numbers
 
 - **The whole Aadhaar number** of a child is stored, encrypted (migration `0018-aadhaar`, `AADHAAR_KEY`; `scripts/stack.sh update` creates the key). Checked by

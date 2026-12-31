@@ -1,5 +1,6 @@
 const env = require('../../config/env');
 const logger = require('../../utils/logger');
+const { LANGUAGES } = require('../../utils/language');
 
 // Suggestions for the name of a role in the other languages of the app. Somebody reads them before they are saved.
 //  1. Titles that schools use often, from this list: right, and without asking anybody.
@@ -8,7 +9,6 @@ const logger = require('../../utils/logger');
 //     page for robots instead.
 //  4. MyMemory: free and without a key, some 5,000 characters a day for each server.
 // Only the name of a role is ever sent, nothing about a person or a school.
-const LANGUAGES = ['en', 'hi', 'mr', 'gu'];
 const TITLES = [
   { en: 'Project Head', mr: 'प्रकल्प प्रमुख', hi: 'परियोजना प्रमुख', gu: 'પ્રોજેક્ટ વડા' },
   { en: 'Project Coordinator', mr: 'प्रकल्प समन्वयक', hi: 'परियोजना समन्वयक', gu: 'પ્રોજેક્ટ સંયોજક' },
@@ -88,4 +88,4 @@ async function suggest(text, reads) {
   return Object.fromEntries(found.filter(([, s]) => s));
 }
 
-module.exports = { LANGUAGES, languageOf, suggest };
+module.exports = { suggest };

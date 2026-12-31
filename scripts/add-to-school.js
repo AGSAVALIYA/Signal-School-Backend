@@ -44,6 +44,10 @@ const schema = z.strictObject({
   format: formatIs(FORMAT),
   organization: text(300).nullish(), // needed only when the server has several
   staff: named(person).default([]),
+  // Names of children in other languages: for everybody with exactly this name, and only where there is none yet.
+  childNames: named(
+    z.strictObject({ name: text(150), mr: text(150).nullish(), hi: text(150).nullish(), gu: text(150).nullish(), en: text(150).nullish() }),
+  ).default([]),
   books: named(
     z
       .strictObject({
@@ -244,6 +248,32 @@ async function addBook(book, folder, { organization, schools, check, transaction
   return line;
 }
 
+async function addChildNames(list, schools, transaction) {
+  if (!list.length) return null;
+  const children = await m.Student.findAll({
+    where: { schoolId: schools.map((s) => s.id) },
+    attributes: ['id', 'schoolId', 'name', 'nameTranslations'],
+    transaction,
+  });
+  const byName = Map.groupBy(children, (c) => key(c.name));
+  const perSchool = new Map(schools.map((s) => [s, 0]));
+  const unknown = [];
+  for (const { name, ...names } of list) {
+    const theirs = byName.get(key(name)) ?? [];
+    if (!theirs.length) unknown.push(name);
+    for (const child of theirs) {
+      const missing = Object.entries(names).filter(([language, s]) => s && !child.nameTranslations[language]);
+      if (!missing.length) continue;
+      await child.update({ nameTranslations: { ...child.nameTranslations, ...Object.fromEntries(missing) } }, { transaction });
+      const school = schools.find((s) => s.id === child.schoolId);
+      perSchool.set(school, perSchool.get(school) + 1);
+    }
+  }
+  for (const [school, count] of perSchool) if (count) await audit({ school }, 'student.names', { entityType: 'student', after: { count } }, transaction);
+  const lines = [...perSchool].map(([s, count]) => `  ${s.name}: ${count} children`);
+  return unknown.length ? [...lines, `  Not found, so left out: ${unknown.join(', ')}`] : lines;
+}
+
 const CHECKED = Symbol('checked');
 
 async function add(folder, data, check) {
@@ -258,7 +288,8 @@ async function add(folder, data, check) {
       for (const p of staff) people.push(await addPerson(p, organization.id, { check, transaction }));
       const books = [];
       for (const book of data.books) books.push(await addBook(book, folder, { organization, schools, check, transaction, made }));
-      Object.assign(result, { people: people.map((p) => p.line), logins: people.map((p) => p.login).filter(Boolean), books });
+      const names = await addChildNames(data.childNames, schools, transaction);
+      Object.assign(result, { people: people.map((p) => p.line), logins: people.map((p) => p.login).filter(Boolean), books, names });
       if (check) throw CHECKED; // takes everything back
     });
   } catch (e) {
@@ -275,10 +306,11 @@ async function run(argv) {
   const { values, positionals } = parseArgs({ args: argv, options: { check: { type: 'boolean', default: false } }, allowPositionals: true });
   if (positionals.length !== 1) throw new Error('Usage: npm run db:add -- <folder> [--check]');
   const { folder, data } = await readFolder(positionals[0]);
-  const { people, logins, books } = await add(folder, data, values.check);
+  const { people, logins, books, names } = await add(folder, data, values.check);
   const lines = [values.check ? 'The folder is fine. This would be added:' : 'Added:'];
   if (people.length) lines.push('Staff', ...people);
   if (books.length) lines.push('Books, for all schools', ...books);
+  if (names) lines.push('Names of children in other languages', ...names);
   if (values.check) return [...lines, 'Nothing was changed.'].join('\n');
   if (logins.length) {
     const wide = (of) => Math.max(...logins.map((l) => of(l).length));

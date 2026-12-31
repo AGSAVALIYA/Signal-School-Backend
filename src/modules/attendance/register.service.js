@@ -5,6 +5,7 @@ const { badRequest } = require('../../utils/errors');
 const { addDays, daysInMonth, weekday } = require('../../utils/dates');
 const { countedDays } = require('../../utils/enrollment');
 const { safeName } = require('../../utils/http');
+const { childName } = require('../../utils/language');
 
 const q = (sql, replacements) => m.sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
 const PRESENT = ['P', 'LATE'];
@@ -31,7 +32,7 @@ async function registers(req, sections, frame) {
   const r = { s: req.school.id, ids: sections.map((s) => s.id), from, to };
   const [children, marks, holidays] = await Promise.all([
     q(
-      `SELECT e.class_section_id AS "sectionId", e.student_id AS "studentId", e.roll_number AS "rollNumber", s.name, s.gr_number AS "grNumber"
+      `SELECT e.class_section_id AS "sectionId", e.student_id AS "studentId", e.roll_number AS "rollNumber", ${childName('s')} AS name, s.gr_number AS "grNumber"
        FROM enrollments e JOIN students s ON s.id = e.student_id
        WHERE e.class_section_id IN (:ids) AND e.school_id = :s
          AND (e.enrolled_on IS NULL OR e.enrolled_on <= :to) AND (e.exited_on IS NULL OR e.exited_on >= :from)
@@ -105,7 +106,7 @@ const childTotals = (req, year, { from, to }) =>
               count(*) FILTER (WHERE status = 'A')::int AS absent, count(*) FILTER (WHERE status = 'L')::int AS leave
        FROM attendance WHERE school_id = :s AND academic_year_id = :y AND date = ANY (ARRAY(${countedDays})) GROUP BY 1, 2
      )
-     SELECT cs.name AS section, e.roll_number AS "rollNumber", st.gr_number AS "grNumber", st.name, coalesce(c.present, 0) AS present, coalesce(c.late, 0) AS late,
+     SELECT cs.name AS section, e.roll_number AS "rollNumber", st.gr_number AS "grNumber", ${childName('st')} AS name, coalesce(c.present, 0) AS present, coalesce(c.late, 0) AS late,
             coalesce(c.absent, 0) AS absent, coalesce(c.leave, 0) AS leave
      FROM enrollments e JOIN students st ON st.id = e.student_id JOIN class_sections cs ON cs.id = e.class_section_id JOIN grades g ON g.id = cs.grade_id
      LEFT JOIN counts c ON c.student_id = e.student_id AND c.class_section_id = e.class_section_id

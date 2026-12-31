@@ -7,6 +7,7 @@ const { todayIn } = require('../../utils/dates');
 const { conflict } = require('../../utils/errors');
 const { giveRolls } = require('../../utils/rollNumbers');
 const { applyPromotions, lockSchool, mapTarget } = require('./rollover.service');
+const { childName } = require('../../utils/language');
 
 // So long the results and the last attendance of a year that has just ended can still be entered.
 const AFTER_WORK_DAYS = 30;
@@ -101,7 +102,7 @@ async function unplaced(year, transaction) {
   const sections = await classesOf(year, transaction);
   const grades = await m.Grade.findAll({ where: { schoolId: year.schoolId }, transaction });
   const children = await select(
-    `SELECT last.id AS "enrollmentId", s.id AS "studentId", s.name AS "studentName", s.gr_number AS "grNumber",
+    `SELECT last.id AS "enrollmentId", s.id AS "studentId", ${childName('s')} AS "studentName", s.gr_number AS "grNumber",
               c.id AS "fromSectionId", c.name AS "fromSectionName", c.grade_id AS "gradeId",
               last.enrolled_on > last.year_end AS "forNextYear"
        FROM students s

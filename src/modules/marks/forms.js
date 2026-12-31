@@ -3,6 +3,7 @@ const m = require('../../db/models');
 const storage = require('../../utils/storage');
 const { inClass, countedDay } = require('../../utils/enrollment');
 const { PRESENT } = require('../attendance/attendance.service');
+const { childName } = require('../../utils/language');
 
 // The printed cards of the school (गुणपत्रिका): six pages with skills graded A, B or C in four terms. Which class has which card is
 // decided here, by the name of its level; what stands on a card, and where, is in the web app (features/cards).
@@ -22,6 +23,9 @@ const PLACES = [
   [/^meet\.[1-3]\.topic$/, /^.{1,80}$/su],
   [/^(about\.[12]|skills)$/, /^.{1,180}$/su],
   [/^remark\.[12]$/, GRADE],
+  // A few words beside a grade.
+  [/^(\d{1,2}\.\d{1,2}\.[1-4]|(care|home)\.[1-4]\.[12])\.note$/, /^.{1,60}$/su],
+  [/^remark\.[12]\.note$/, /^.{1,120}$/su],
 ];
 const fits = (place, value) => PLACES.some(([name, allowed]) => name.test(place) && (value === null || allowed.test(value)));
 
@@ -30,7 +34,7 @@ const q = (sql, replacements) => m.sequelize.query(sql, { replacements, type: Qu
 // The children of a class with what is filled in.
 async function sheet(req, section, form) {
   const rows = await q(
-    `SELECT e.id AS "enrollmentId", e.student_id AS "studentId", e.roll_number AS "rollNumber", st.name, st.photo_key AS "photoKey",
+    `SELECT e.id AS "enrollmentId", e.student_id AS "studentId", e.roll_number AS "rollNumber", ${childName('st')} AS name, st.photo_key AS "photoKey",
             coalesce(f.answers, '{}') AS answers
      FROM enrollments e JOIN students st ON st.id = e.student_id LEFT JOIN report_forms f ON f.enrollment_id = e.id
      WHERE e.school_id = :s AND e.class_section_id = :id AND ${inClass('e')} ORDER BY e.roll_number NULLS LAST, st.name, st.id`,

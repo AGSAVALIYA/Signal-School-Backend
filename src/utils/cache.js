@@ -4,6 +4,7 @@
 // date changing, a teacher renaming themself in another school). One process serves the whole API, so nothing is shared.
 const env = require('../config/env');
 const { todayIn } = require('./dates');
+const { language } = require('./language');
 
 const MOST = 500; // answers; the oldest are dropped first
 const answers = new Map();
@@ -18,14 +19,14 @@ const known = (key) => {
 // Called after every successful write in a school: makes all its cached responses obsolete.
 const bump = (schoolId) => versions.set(schoolId, (versions.get(schoolId) || 0) + 1);
 
-// Route middleware (after yearScope): answers from the cache for this school, year, school-local date and route, or
+// Route middleware (after yearScope): answers from the cache for this school, year, school-local date, language and route, or
 // lets the handler run and stores its JSON. `perUser` for answers that depend on who asks.
 const cacheResponse =
   (name, { perUser = false } = {}) =>
   (req, res, next) => {
     if (!env.CACHE_TTL) return next();
     const { id, timezone } = req.school;
-    const key = [id, versions.get(id) || 0, req.year?.id ?? '-', todayIn(timezone), name, req.originalUrl, perUser ? req.user.id : '-'].join(':');
+    const key = [id, versions.get(id) || 0, req.year?.id ?? '-', todayIn(timezone), name, language(), req.originalUrl, perUser ? req.user.id : '-'].join(':');
     const hit = known(key);
     if (hit) return res.set('X-Cache', 'HIT').type('json').send(hit);
     const json = res.json.bind(res);

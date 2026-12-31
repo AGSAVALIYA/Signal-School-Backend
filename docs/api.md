@@ -152,6 +152,10 @@ which the book itself prints 1. The web app finds the page for a topic by itself
 | GET | `/students` | any | `sectionId`, `q` (words of the name in any order, GR prefix or part of a guardian's phone however it is written), `status` (`active`, `left`, `graduated`, `all`), `allYears`, `sort` (`class` like the register: level, class, roll number; `name`; `gr`) and `dir` (`asc`, `desc`); paged. Lean rows: `id, name, grNumber, status, gender, guardianName, thumbUrl, todayStatus, enrollment { id, academicYearId, classSectionId, sectionName, rollNumber, status }`. Ordered by `class`, with `allYears=true` (each child once with their latest class) by `name` |
 | POST | `/students` | teacher (own class), clerk (any class), admin, owner | GR auto if empty; `guardianRelation` is one of `father`, `mother`, `grandfather`, `grandmother`, `uncle`, `aunt`, `sibling`, `other`. Refused: a roll number somebody in the class has, a birth date in the future or more than 30 years ago, an admission before birth or more than a year ahead |
 | GET | `/students/possible-duplicates?name&guardianPhone` | teacher, clerk, admin, owner | ≤ 5 children of this school with a name that sounds the same (`utils/names.js`: Deepak = Dipak, "Sonu" = "Sonu Pawar"; a shared surname alone is not enough) or the same guardian phone, incl. those who left; for "Is this the same child?" |
+| GET | `/students/:id/documents` | any | the papers of a child: `{ id, type, title, kind, name, createdAt, author, canOpen, canDelete }`, without links; `meta.most` |
+| POST | `/students/:id/documents` | `students.write` (teachers: own classes) | multipart `type`, `title` (for `other`), `file`: a photo or a PDF, up to 8 MB, at most 30 for a child |
+| GET | `/documents/:id` | `students.write` or `students.aadhaar` (teachers: own classes); an Aadhaar card: `students.aadhaar` | `{ kind, name, url }`, a link that expires. Audited |
+| DELETE | `/documents/:id` | `students.write`; teachers only what they added | |
 | GET | `/students/:id/aadhaar` | `students.aadhaar` (teachers: own classes) | `{ aadhaar }`, all 12 digits; 404 without one, 409 `AADHAAR_UNREADABLE` after a change of the key. Audited, never cached. Elsewhere a child has `aadhaarLast4` and `hasAadhaar`. Written as `aadhaar` in `POST`/`PATCH /students` and the import (null removes it); 409 `AADHAAR_TAKEN` when another child of the school has it |
 | GET | `/students/:id`, `/students/:id/history` | any | history: one row per year, newest first, with `yearStatus` and `yearStart` (a child admitted for next year has a row of a `planned` year) |
 | GET | `/students/:id/attendance?month=YYYY-MM` | any | every day of the month: `status`, `remark`, `sectionId` (where it was marked), `holiday`, `off` (holiday or weekly off); totals (`late` is part of `present`) and % |
@@ -211,3 +215,13 @@ is a 160 × 160 JPEG for avatars; use `photoUrl` only where the photo is shown l
 
 `GET /health` — `{ status: "ok", version }` or `503` when the database is unreachable
 (for load balancers/uptime checks).
+
+## Names of children in other languages
+
+A child has `name`, as it was entered, and `nameTranslations` (`{ mr, hi, gu, en }`, in `POST`/`PATCH /students`). `GET /students/:id` gives both. Everywhere else
+`name` is the one in the language of `Accept-Language` (`en`, `hi`, `mr`, `gu`), or the entered one. Search finds a child by any of them.
+A changed `grNumber` needs `students.gr`; one that another child has is refused with `GR_DUPLICATE` and `params: { gr, name }`.
+
+## Comments on the printed card
+
+`PUT /report-forms` also takes a few words beside a grade, under the place of the grade with `.note`: `3.2.1.note`, `care.1.2.note`, `home.1.2.note` (60 letters), `remark.2.note` (120).

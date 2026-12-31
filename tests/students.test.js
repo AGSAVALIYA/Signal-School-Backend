@@ -254,3 +254,22 @@ test('the list can be ordered by class, name or register number, both ways', asy
   expect(pages.flat().map((s) => s.name)).toEqual(names);
   expect((await as(A.admin).get('/students?sort=phone')).status).toBe(400);
 });
+
+test('the register number: changed by the office, refused when another child has it, a right that the trust can give', async () => {
+  const clerk = await makeUser(A.org, A.school, 'clerk', 'Clerk GR');
+  const [one, two] = A.students.map((x) => x.student);
+  const change = (who, grNumber) => as(who).patch(`/students/${one.id}`).send({ name: one.name, grNumber });
+  expect((await change(clerk, 'A-77').expect(200)).body.data.grNumber).toBe('A-77');
+  for (const taken of [two.grNumber, two.grNumber.toLowerCase(), ` ${two.grNumber} `]) {
+    const { error } = (await change(clerk, taken).expect(409)).body;
+    expect(error).toMatchObject({ code: 'GR_DUPLICATE', params: { gr: two.grNumber, name: two.name }, fields: { grNumber: 'DUPLICATE' } });
+  }
+  expect((await m.Student.findByPk(one.id)).grNumber).toBe('A-77');
+  // A teacher changes the rest; the same number, which older apps send along, is no change.
+  await change(A.teacher, 'A-78').expect(403);
+  await change(A.teacher, 'A-77').expect(200);
+  const { roles } = (await as(A.owner).get('/roles')).body.data;
+  const permissions = [...roles.find((r) => r.role === 'teacher').permissions, 'students.gr'];
+  await as(A.owner).put('/roles/teacher').send({ permissions }).expect(200);
+  await change(A.teacher, 'A-78').expect(200);
+});

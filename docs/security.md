@@ -73,10 +73,16 @@ Pages are painted (canvas), never shown as pictures or files with an address: no
 somebody who is logged in, with `no-store`. Copies on a phone are encrypted (AES-GCM) with a key that the browser does not give out. This keeps
 people from passing files on; it cannot stop a photo or a screenshot of the screen.
 
+## Papers of children
+
+Documents (Aadhaar card, birth certificate, …) are stored under `documents/<school>/`. Lists hold no links: each paper is opened one by one through a link that
+expires, and who opened it is in the audit log. An Aadhaar card opens only for those with `students.aadhaar`, also when a teacher took the photo.
+
 ## Services outside
 
 When an owner asks for the name of a role in other languages, that name (at most 60 letters, no person, no school) is sent by the server to Google or
-MyMemory, unless it is a usual title that the app knows. The key of Google stays on the server. Nothing else of the app goes to a service for translation.
+MyMemory, unless it is a usual title that the app knows. The key of Google stays on the server. Names of children never do: the web app writes them in the other
+letters itself (`src/shared/utils/transliterate.js` there).
 
 ## Files of health check-ups
 

@@ -13,6 +13,7 @@ const P = {
   'students.leave': ['owner', 'admin', 'clerk'],
   'students.import': ['owner', 'admin', 'clerk'],
   'students.aadhaar': ['owner', 'admin', 'clerk'], // read the whole number; to enter it, students.write is enough
+  'students.gr': ['owner', 'admin', 'clerk'], // change the register (GR) number of a child who is there already
   'attendance.write': ['owner', 'admin', 'teacher'],
   'attendance.override': ['owner', 'admin'],
   'diary.write': ['owner', 'admin', 'teacher'],
@@ -36,6 +37,7 @@ const OFFERED = {
   classes: [
     'students.write',
     'students.aadhaar',
+    'students.gr',
     'attendance.write',
     'diary.write',
     'health.write',

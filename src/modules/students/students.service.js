@@ -6,6 +6,7 @@ const { daysInMonth, weekday, addDays } = require('../../utils/dates');
 const { countedDay } = require('../../utils/enrollment');
 const { columnsOf, lookupOf } = require('../../utils/aadhaar');
 const { likeSafe, searchTerms } = require('../../utils/http');
+const { childNames, childNameAttribute } = require('../../utils/language');
 
 // Everybody who takes a register number, typed or automatic, holds the school's row first. Two admissions at the same
 // moment then never want the same number, and never wait for each other in a circle. NO KEY: children, marks and
@@ -33,9 +34,14 @@ async function allocateGr(school, count, transaction, reserved = []) {
 
 async function assertGrFree(schoolId, grNumber, transaction, exceptId) {
   await lockGr(schoolId, transaction);
-  const existing = await m.Student.findOne({ where: { schoolId, grNumber }, transaction });
-  if (existing && existing.id !== exceptId)
-    throw conflict('GR_DUPLICATE', { params: { gr: grNumber, name: existing.name }, fields: { grNumber: 'DUPLICATE' } });
+  // "ss-12" is the same number as "SS-12".
+  const same = m.sequelize.where(m.sequelize.fn('lower', m.sequelize.col('gr_number')), grNumber.toLowerCase());
+  const existing = await m.Student.findOne({
+    where: { [Op.and]: [{ schoolId, id: { [Op.ne]: exceptId ?? 0 } }, same] },
+    attributes: [childNameAttribute(), 'grNumber'],
+    transaction,
+  });
+  if (existing) throw conflict('GR_DUPLICATE', { params: { gr: existing.grNumber, name: existing.name }, fields: { grNumber: 'DUPLICATE' } });
 }
 
 const ageOf = (s, today = new Date()) => {
@@ -62,7 +68,7 @@ async function assertAadhaarFree(schoolId, numbers, transaction, exceptId = 0) {
     numbers.length &&
     (await m.Student.findOne({
       where: { schoolId, aadhaarLookup: numbers.map((n) => lookupOf(schoolId, n)), id: { [Op.ne]: exceptId } },
-      attributes: ['name', 'grNumber'],
+      attributes: [childNameAttribute(), 'grNumber'],
       transaction,
     }));
   if (owner) throw conflict('AADHAAR_TAKEN', { params: { name: owner.name, gr: owner.grNumber }, fields: { aadhaar: 'DUPLICATE' } });
@@ -160,11 +166,11 @@ function dateErrors({ dob, admissionDate }, today) {
   return errors;
 }
 
-// What somebody typed about a child, as SQL for a query over students s: words of the name in any order, the start of the
+// What somebody typed about a child, as SQL for a query over students s: words of the name in any language and order, the start of the
 // register number, or a part of a guardian's phone.
 const searchSql = (q) => {
   const { words, digits } = searchTerms(q);
-  const name = words.map((_, i) => `s.name ILIKE :w${i}`).join(' AND ');
+  const name = words.map((_, i) => `${childNames('s')} ILIKE :w${i}`).join(' AND ');
   const digitsOf = (column) => `regexp_replace(${column}, '\\D', '', 'g') LIKE :digits`;
   return {
     sql: `((${name}) OR s.gr_number ILIKE :prefix${digits ? ` OR ${digitsOf('s.guardian_phone')} OR ${digitsOf('s.guardian_phone_2')}` : ''})`,

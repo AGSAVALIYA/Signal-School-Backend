@@ -9,6 +9,7 @@ const env = require('./config/env');
 const logger = require('./utils/logger');
 const storage = require('./utils/storage');
 const sequelize = require('./config/db');
+const { languageOfRequest } = require('./utils/language');
 const errorHandler = require('./middlewares/errorHandler');
 const { AppError } = require('./utils/errors');
 
@@ -42,6 +43,7 @@ function createApp() {
     next();
   });
   app.use(pinoHttp({ logger, serializers: logger.serializers, genReqId: (req) => req.id, autoLogging: env.NODE_ENV !== 'test' }));
+  app.use(languageOfRequest);
   // JSON shrinks ~85% with gzip: the difference between seconds and instant on 2G/3G school phones.
   app.use(compression({ threshold: 1024 }));
   app.use('/api/v1/students-import', express.json({ limit: '5mb' })); // 2,000 children in Devanagari or Gujarati: up to 3 bytes a letter

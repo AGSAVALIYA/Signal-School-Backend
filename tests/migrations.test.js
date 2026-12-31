@@ -28,6 +28,7 @@ const RELEASED = {
   '0016-health-files': '7ea67bf8e6720cf1',
   '0017-role-names': '520a19f53461205a',
   '0018-aadhaar': 'c162365bf4a7aaf2',
+  '0019-child-names-documents': '71522c8a66e2eaa2',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {

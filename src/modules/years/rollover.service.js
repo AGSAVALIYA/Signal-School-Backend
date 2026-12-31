@@ -4,6 +4,7 @@ const { conflict, badRequest, notFound } = require('../../utils/errors');
 const { inClass } = require('../../utils/enrollment');
 const { yearsWork } = require('../marks/results.service');
 const { copySubjects } = require('../syllabus/syllabus.service');
+const { childNameAttribute } = require('../../utils/language');
 
 const suffixOf = (section, grade) => (section.name.startsWith(grade.name) ? section.name.slice(grade.name.length).trim() : section.name);
 
@@ -29,7 +30,7 @@ async function buildPlan(schoolId, sourceYearId, { name, startDate, endDate }) {
   });
   const enrollments = await m.Enrollment.findAll({
     where: { academicYearId: source.id, status: 'active' },
-    include: [{ model: m.Student, attributes: ['id', 'name', 'grNumber'] }],
+    include: [{ model: m.Student, attributes: ['id', childNameAttribute(), 'grNumber'] }],
     order: [[m.Student, 'name', 'ASC']],
   });
 

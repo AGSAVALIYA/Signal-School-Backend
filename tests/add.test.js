@@ -202,3 +202,24 @@ describe('changes nothing', () => {
     expect(stderr).toMatch(/^This is not a data file/);
   });
 });
+
+test('names of children in other languages: only for that name, and never over one that is there', async () => {
+  const [one, two] = A.students.map((x) => x.student);
+  await one.update({ nameTranslations: { mr: 'माझे नाव' } });
+  const other = await m.Student.create({ schoolId: second.id, name: one.name.toUpperCase(), grNumber: 'X-1' });
+  await write({
+    format: 'signal-school-additions/1',
+    childNames: [
+      { name: one.name, mr: 'एक', gu: 'એક' },
+      { name: 'Nobody Test', mr: 'कोणी नाही' },
+    ],
+  });
+  expect(await add('--check')).toContain('Nothing was changed');
+  expect((await m.Student.findByPk(one.id)).nameTranslations).toEqual({ mr: 'माझे नाव' });
+  const said = await add();
+  expect(said).toContain('School A: 1 children');
+  expect(said).toContain('Not found, so left out: Nobody Test');
+  const names = async (id) => (await m.Student.findByPk(id)).nameTranslations;
+  expect([await names(one.id), await names(other.id), await names(two.id)]).toEqual([{ mr: 'माझे नाव', gu: 'એક' }, { mr: 'एक', gu: 'એક' }, {}]);
+  expect(await add()).toContain('School A: 0 children'); // a second time changes nothing
+});

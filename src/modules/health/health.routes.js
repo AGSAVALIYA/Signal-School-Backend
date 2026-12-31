@@ -13,6 +13,7 @@ const storage = require('../../utils/storage');
 const { zDate, todayIn } = require('../../utils/dates');
 const upload = require('../../middlewares/upload');
 const { originalName } = require('../../utils/http');
+const { childName } = require('../../utils/language');
 
 const MOST = 6; // files of one check-up
 
@@ -118,7 +119,7 @@ router.delete('/health/:id', requirePerm('health.write'), async (req, res) => {
 router.get('/health/follow-ups', yearScope({ required: false }), async (req, res) => {
   const { limit, offset } = page(req.query);
   const rows = await m.sequelize.query(
-    `SELECT latest."studentId", st.name, st.photo_key AS "photoKey", latest."checkedOn", latest.notes, cs.name AS "sectionName",
+    `SELECT latest."studentId", ${childName('st')} AS name, st.photo_key AS "photoKey", latest."checkedOn", latest.notes, cs.name AS "sectionName",
             count(*) OVER()::int AS total
      FROM (SELECT DISTINCT ON (h.student_id) h.student_id AS "studentId", h.checked_on AS "checkedOn", h.notes, h.needs_follow_up
            FROM health_checks h WHERE h.school_id = :s ORDER BY h.student_id, h.checked_on DESC, h.id DESC) latest

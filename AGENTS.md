@@ -41,7 +41,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, books, search, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
-| `src/utils/` | `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `rollNumbers` (the next one, or a whole class), `xlsx` (writes our Excel files; ExcelJS only reads the import), `text`, `logger`, `passwords` |
+| `src/utils/` | `language` (the language that asks, names of children in it), `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `rollNumbers` (the next one, or a whole class), `xlsx` (writes our Excel files; ExcelJS only reads the import), `text`, `logger`, `passwords` |
 | `scripts/load-school.js`, `scripts/add-to-school.js` | A file with a school's own data: for a new server / staff and books for one in use (only adds). Shared checks in `scripts/lib/dataFile.js` |
 | `Dockerfile`, `docker-compose.yml`, `scripts/stack.sh` | API image; full stack (Postgres, API, web via nginx); the script clones the web app into `.stack/frontend` |
 | `tests/` | API tests; `helpers.js` → `makeSchool()` builds a full school; `security.test.js` auto-tests every route |
@@ -103,6 +103,8 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
     Tests, docs and the seed use made-up names.
 20. **The places of the school's printed card** (`src/modules/marks/forms.js`, web app `src/features/cards/forms.js`) are numbers that saved answers belong to:
     never renumber or reorder lines. A changed design is a new form with a name of its own.
+21. **Names of children in lists** come from `childName(alias)` / `childNameAttribute()` (`src/utils/language.js`), never `st.name` alone; sort by `st.name`. Only `GET /students/:id`
+    gives `name` as entered, so that a form never saves a translation. Never send a child's name to a service outside.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).

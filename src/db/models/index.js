@@ -33,6 +33,7 @@ m.Student.hasMany(m.Enrollment, { foreignKey: 'studentId' });
 m.Student.hasMany(m.HealthCheck, { foreignKey: 'studentId' });
 m.HealthCheck.belongsTo(m.User, { foreignKey: 'createdBy', as: 'author' });
 m.HealthCheck.hasMany(m.HealthFile, { foreignKey: 'healthCheckId', as: 'files' });
+m.StudentDocument.belongsTo(m.User, { foreignKey: 'createdBy', as: 'author' });
 m.Enrollment.belongsTo(m.Student, { foreignKey: 'studentId' });
 m.Enrollment.belongsTo(m.ClassSection, { foreignKey: 'classSectionId' });
 m.Enrollment.belongsTo(m.AcademicYear, { foreignKey: 'academicYearId' });
