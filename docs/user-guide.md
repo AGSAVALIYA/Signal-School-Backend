@@ -60,12 +60,17 @@ A button you tap opens into its page, and folds back when you go back. If you do
 
 ### Syllabus
 - **Syllabus** shows the school year at the top, one box per month, and below it the topics of this month in your subjects.
-  **Tap a topic when it is taught.** Tapped by mistake? Tap it again. Taught on an earlier day? Change **Taught on** first.
-- Do you teach several classes together? The topic stands there once: a tap counts for all of them, and the small button with
+  **Tap a topic when it is taught** and add a photo (see below). Taught on an earlier day? Change **Taught on** in the same window.
+- Do you teach several classes together? The topic stands there once: a tap is for all of them, and the small button with
   the name of a class for that one only.
 - **Green** month: everything is taught. **Orange** month: some topics are still open; tap the month to see them. **Whole year** opens the plan of
   one subject from the first month to the last.
 - The field **Class** shows other classes too. There you can look, but not tick.
+
+### Mark a topic as done
+Tap the topic in **Syllabus**, then **Take a photo** or choose some from the phone: at least one, at most three, of what the children did. With several classes, choose for which
+ones it is done. Write a line about it if you like, then **Mark as done**. A tap on a topic that is done shows its photos; there you can add one, or say **Not done after all**.
+Everything you did is under **Me → My work**.
 
 ### Books
 - **In the syllabus every topic has a small book beside it.** A tap opens the textbook at the page about that topic; **Back** leads to the topic again.
@@ -242,6 +247,16 @@ Give them a **login name** such as `rekha.patil` instead; it works at the login 
   person under **Teachers & staff** and choose it as **Role**. Owners can also choose it for themselves.
 - A change counts at once. Everybody can see children and classes; the ticks are about what can be changed, printed or managed.
 - The trust owner may always do everything, so that nobody is locked out. A principal can give roles, but none with more rights than they have.
+
+### The work of the teachers
+**Teachers' work** shows for a month (or day, week, other dates) what each teacher marked as done, how many photos there are and what is still to rate. Tap a teacher:
+
+- The numbers: planned topics done, activities, photos, attendance taken, diary notes, and the days at school from the attendance machine.
+- Every activity with its photos. Give one to five stars and write a remark; both are saved by themselves. The same for the month as a whole.
+- **Print** makes a report with all photos, also to save as PDF. Without **Print ratings and remarks** it can be given to the teacher. **Excel** has everything as a table.
+
+**Teachers never see stars and remarks.** The report also stands on the page of a person under **Teachers & staff**. Topics that were marked before photos were asked for are
+there too, as "No photo". The principal can mark a topic for somebody else without a photo.
 
 ### When teachers and staff come and go (attendance machine)
 **Staff attendance** in the menu shows the times from the machine at the door. Children's attendance has nothing to do with it.

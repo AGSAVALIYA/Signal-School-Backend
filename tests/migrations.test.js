@@ -30,6 +30,7 @@ const RELEASED = {
   '0018-aadhaar': 'c162365bf4a7aaf2',
   '0019-child-names-documents': '71522c8a66e2eaa2',
   '0020-staff-machines': 'e4ce42c7b11dc7d3',
+  '0021-teacher-work': '1c01a8b468b78988',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {
@@ -56,6 +57,25 @@ test('0017 gives a trust that is there the role of the project head, once, and t
   await migrator.up();
   expect(await m.UserSchool.findOne({ where: { userId: A.owner.user.id }, raw: true })).toMatchObject({ role: 'owner', staffRoleId: null });
   await reset();
+});
+
+test('0021 makes a work of everything that was ticked before', async () => {
+  await reset();
+  const A = await makeSchool('A');
+  const second = await m.Subject.create({ schoolId: A.school.id, academicYearId: A.year.id, classSectionId: A.s2.id, name: 'maths' });
+  const add = (subject, content) => m.Topic.create({ schoolId: A.school.id, subjectId: subject.id, month: 6, content });
+  const topics = [A.topic, await add(second, 'counting'), await add(second, 'Adding')];
+  const rows = topics.map((t) => ({ schoolId: A.school.id, topicId: t.id, completedBy: A.teacher.user.id, completedOn: A.year.startDate }));
+  await m.TopicCompletion.bulkCreate(rows);
+  while ((await migrator.down()) !== '0021-teacher-work');
+  await migrator.up();
+  const works = await m.TaughtWork.findAll({ order: ['content'], raw: true });
+  expect(works.map((w) => [w.content, w.classNames, w.userId, w.taughtOn])).toEqual([
+    ['Adding', ['Std 2 A'], A.teacher.user.id, A.year.startDate],
+    ['Counting', ['Std 1 A', 'Std 2 A'], A.teacher.user.id, A.year.startDate],
+  ]);
+  const ticks = await m.TopicCompletion.findAll({ order: ['topicId'], raw: true });
+  expect(ticks.map((t) => t.workId)).toEqual([works[1].id, works[1].id, works[0].id]);
 });
 
 test('0012 keeps every topic and tick of a school that planned by chapters', async () => {

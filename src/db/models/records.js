@@ -82,6 +82,7 @@ module.exports = (sequelize, DT) => {
       topicId: { type: DT.INTEGER, allowNull: false },
       completedBy: DT.INTEGER,
       completedOn: { type: DT.DATEONLY, allowNull: false },
+      workId: DT.INTEGER,
     },
     { tableName: 'topic_completions' },
   );

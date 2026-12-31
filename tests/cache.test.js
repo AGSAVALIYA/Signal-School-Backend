@@ -1,7 +1,7 @@
 // Response cache: enabled here (it is off by default in tests).
 process.env.CACHE_TTL = '60';
 const cache = require('../src/utils/cache');
-const { as, reset, close, makeSchool, today } = require('./helpers');
+const { as, reset, close, makeSchool, today, photoIds } = require('./helpers');
 
 let A;
 let B;
@@ -65,7 +65,10 @@ test('a tick shows on the next look at the plan, the progress and the dashboard,
   // The plan of somebody else is not theirs.
   expect((await as(A.teacher2).get('/syllabus/plan')).body.data.subjects).toEqual([]);
   const topicIds = [A.topic.id];
-  await as(A.teacher).post('/syllabus/taught').send({ topicIds }).expect(200);
+  await as(A.teacher)
+    .post('/syllabus/taught')
+    .send({ topicIds, photoIds: await photoIds(A.teacher) })
+    .expect(200);
   expect(await look()).toEqual([today(), today(), 1, 1, 1]);
   await as(A.teacher).post('/syllabus/not-taught').send({ topicIds }).expect(200);
   expect(await look()).toEqual([null, null, 0, 0, 0]);

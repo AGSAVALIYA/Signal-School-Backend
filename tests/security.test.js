@@ -33,7 +33,25 @@ beforeAll(async () => {
   });
   const book = await m.Book.create({ organizationId: A.org.id, title: 'Reader', pageCount: 1, folder: 'none', ready: true });
   const machine = await m.StaffMachine.create({ schoolId: A.school.id, name: 'Door', serial: 'SEC0001' });
-  ids = { machine: machine.id, holiday: holiday.id, activity: activity.id, assignment: assignment.id, log: log.id, book: book.id };
+  const work = await m.TaughtWork.create({
+    schoolId: A.school.id,
+    academicYearId: A.year.id,
+    userId: A.teacher.user.id,
+    taughtOn: today(),
+    subjectName: 'Maths',
+    content: 'Counting',
+  });
+  const photo = await m.WorkPhoto.create({ schoolId: A.school.id, workId: work.id, key: 'work/none.jpg', createdBy: A.teacher.user.id });
+  ids = {
+    work: work.id,
+    photo: photo.id,
+    machine: machine.id,
+    holiday: holiday.id,
+    activity: activity.id,
+    assignment: assignment.id,
+    log: log.id,
+    book: book.id,
+  };
 });
 afterAll(close);
 
@@ -58,11 +76,16 @@ function fill(path) {
     ['/holidays', ids.holiday],
     ['/books', ids.book],
     ['/staff-attendance/machines', ids.machine],
+    ['/teacher-work/works', ids.work],
+    ['/teacher-work', A.teacher.user.id],
+    ['/syllabus/works', ids.work],
+    ['/syllabus/photos', ids.photo],
   ];
   const id = (byPrefix.find(([p]) => path.startsWith(p)) || [null, 1])[1];
   return path
     .replace(':kind', 'student')
     .replace(':date', today())
+    .replace(':month', today().slice(0, 7))
     .replace(':n', '1')
     .replace(/:[a-zA-Z]+/g, String(id));
 }

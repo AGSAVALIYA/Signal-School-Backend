@@ -80,4 +80,13 @@ async function makeSchool(label = 'A') {
   return { org, school, owner, admin, teacher, teacher2, g1, g2, year, s1, s2, maths, students, topic };
 }
 
-module.exports = { api, as, reset, close, makeSchool, makeUser, today, m };
+// Photos that somebody has uploaded, ready to be used when a topic is marked as taught (teachers need at least one).
+let photos = 0;
+const photoIds = async (who, count = 1) =>
+  (
+    await m.WorkPhoto.bulkCreate(
+      Array.from({ length: count }, () => ({ schoolId: who.schoolId, createdBy: who.user.id, key: `work/test/${process.pid}-${(photos += 1)}.jpg` })),
+    )
+  ).map((p) => p.id);
+
+module.exports = { photoIds, api, as, reset, close, makeSchool, makeUser, today, m };

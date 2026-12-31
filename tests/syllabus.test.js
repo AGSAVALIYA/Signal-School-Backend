@@ -1,4 +1,4 @@
-const { as, reset, close, makeSchool, today, m } = require('./helpers');
+const { as, reset, close, makeSchool, today, m, photoIds } = require('./helpers');
 const { addDays } = require('../src/utils/dates');
 
 let A;
@@ -35,10 +35,22 @@ const assign = (who, section, subject) =>
     subjectId: subject?.id,
     role: subject ? 'subject_teacher' : 'class_teacher',
   });
-const tick = (who, topics, more) =>
-  as(who)
-    .post('/syllabus/taught')
-    .send({ topicIds: topics.map((t) => t.id), ...more });
+// Teachers send a photo with it; more about that in teacher-work.test.js.
+const tick = (who, topics, more) => ({
+  expect: async (status) => {
+    const res = await tick(who, topics, more);
+    expect([res.status, res.body.error?.code]).toEqual([status, status < 400 ? undefined : expect.any(String)]);
+    return res;
+  },
+  then: (done, failed) =>
+    (who === A.admin ? Promise.resolve([]) : photoIds(who))
+      .then((ids) =>
+        as(who)
+          .post('/syllabus/taught')
+          .send({ topicIds: topics.map((t) => t.id), photoIds: ids, ...more }),
+      )
+      .then(done, failed),
+});
 const untick = (who, topics) =>
   as(who)
     .post('/syllabus/not-taught')
@@ -67,7 +79,15 @@ describe('the plan of a month', () => {
       ['Std 1 A', 'Maths', true, ['Counting']],
     ]);
     expect(subjects[1].topics).toEqual([
-      { id: A.topic.id, content: 'Counting', completedOn: today(), completedBy: A.teacher.user.id, teacherName: 'Teacher A' },
+      {
+        id: A.topic.id,
+        content: 'Counting',
+        completedOn: today(),
+        completedBy: A.teacher.user.id,
+        teacherName: 'Teacher A',
+        workId: expect.any(Number),
+        photos: 1,
+      },
     ]);
     // Another month: a subject without topics is there too, so that nobody looks for it.
     expect((await planOf(A.teacher, `?month=${month(1)}`)).subjects.map((s) => s.topics.map((t) => t.content))).toEqual([['Copy writing'], []]);
@@ -104,7 +124,7 @@ describe('the plan of a month', () => {
       ['Next', 2],
     ])
       await addTopic(A.maths, content, shift);
-    await tick(A.teacher, [old, A.topic]).expect(200);
+    await tick(A.admin, [old, A.topic]).expect(200);
 
     const { months } = await planOf(A.teacher);
     expect(months.map((x) => x.month)).toEqual(Array.from({ length: 12 }, (_, i) => month(i - 3)));
@@ -141,18 +161,19 @@ describe('the plan of a month', () => {
 });
 
 describe('what was taught', () => {
-  test('topics of two classes are ticked in one go, and ticking again corrects the day', async () => {
+  test('a topic of two classes is ticked in one go, and ticking again corrects the day', async () => {
     const maths2 = await addSubject(A.s2, 'Maths');
     const topics = [A.topic, await addTopic(A.maths, 'Adding'), await addTopic(maths2, 'Adding')];
     await assign(A.teacher, A.s2, maths2);
     const yesterday = addDays(today(), -1);
-    const res = await tick(A.teacher, topics, { date: yesterday }).expect(200);
-    expect(res.body.data).toEqual({ count: 3, date: yesterday });
+    const res = await tick(A.teacher, topics.slice(1), { date: yesterday }).expect(200);
+    expect(res.body.data).toEqual({ count: 2, date: yesterday });
+    await tick(A.teacher, [A.topic], { date: yesterday }).expect(200);
     await tick(A.teacher, [topics[2], topics[2]]).expect(200);
     const done = await m.TopicCompletion.findAll({ order: ['topicId'], raw: true });
     expect(done.map((x) => [x.topicId, x.completedBy, x.completedOn])).toEqual(topics.map((t, i) => [t.id, A.teacher.user.id, i === 2 ? today() : yesterday]));
     const log = await m.AuditLog.findOne({ where: { action: 'syllabus.complete' }, order: ['id'] });
-    expect(log).toMatchObject({ summary: 'Counting (+1), Std 1 A, Std 2 A', after: { count: 3, date: yesterday } });
+    expect(log).toMatchObject({ summary: 'Adding, Std 1 A, Std 2 A', after: { count: 2, date: yesterday } });
   });
 
   test('not in the future, not outside the year, not in a closed year', async () => {
@@ -222,7 +243,8 @@ describe('saving the plan of a subject', () => {
   test('a topic that is renamed or moved to another month stays taught', async () => {
     await A.year.update({ startDate: firstDay(-3), endDate: addDays(firstDay(8), -1) });
     const [adding, shapes] = [await addTopic(A.maths, 'Adding'), await addTopic(A.maths, 'Shapes', 1)];
-    await tick(A.teacher, [A.topic, adding]).expect(200);
+    await tick(A.teacher, [A.topic]).expect(200);
+    await tick(A.teacher, [adding]).expect(200);
     const { data } = (
       await save(A.admin, A.maths, [
         { id: shapes.id, month: month(), content: 'Shapes' },
@@ -395,7 +417,7 @@ describe('how far the classes are', () => {
     await addTopic(A.maths, 'Later', 1);
     const hindi = await addSubject(A.s2, 'Hindi');
     await addTopic(hindi, 'संज्ञा', -2);
-    await tick(A.teacher, [first, second], { date: firstDay(-1) }).expect(200);
+    await tick(A.admin, [first, second], { date: firstDay(-1) }).expect(200);
     await tick(A.teacher, [adding]).expect(200);
 
     const progress = async (query = '') => (await as(A.teacher2).get(`/syllabus/progress${query}`).expect(200)).body;

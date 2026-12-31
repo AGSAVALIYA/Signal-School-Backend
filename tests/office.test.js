@@ -1,6 +1,6 @@
 // Slips of the office and of a new school that hand tests found: what the server refuses, notices or puts right.
 const sharp = require('sharp');
-const { api, as, reset, close, makeSchool, today, m } = require('./helpers');
+const { api, as, reset, close, makeSchool, today, m, photoIds } = require('./helpers');
 const { addDays } = require('../src/utils/dates');
 
 beforeAll(reset);
@@ -256,10 +256,11 @@ describe('numbers and notes', () => {
   });
 
   test('a topic is taught within the school year', async () => {
+    const ids = await photoIds(S.teacher);
     const taught = (date) =>
       as(S.teacher)
         .post('/syllabus/taught')
-        .send({ topicIds: [S.topic.id], date });
+        .send({ topicIds: [S.topic.id], date, photoIds: ids });
     expect((await taught('2001-01-01')).body.error.code).toBe('DATE_OUTSIDE_YEAR');
     await taught(today()).expect(200);
   });

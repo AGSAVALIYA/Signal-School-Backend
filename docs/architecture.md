@@ -78,6 +78,7 @@ organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     │       ├─< report_entries (subject × term)            health_checks ─< health_files
                     ├─< books (pages in the file storage; without a school: of all schools of the organization)
                     ├─< holidays, activity_groups ─< activity_members
+                    ├─< taught_works (what a teacher did, rating, remark) ─< work_photos;  topic_completions.work_id;  teacher_reviews (per month)
                     ├─< staff_machines ─< machine_people (who of the staff), machine_punches
                     └─< audit_logs, rollover_runs, request_keys (idempotency)
 ```
@@ -95,6 +96,9 @@ Key decisions:
   child who is added twice is noticed without a readable number in the database.
 - **Tenancy.** Every table carries `school_id`; queries always filter by the request's school. Users belong to one
   organization; a teacher in two schools of the same trust has two memberships.
+- **Work of a teacher.** Marking topics as taught makes one `taught_works` row per activity, however many classes, with the photos and the words as they were on that day.
+  `src/modules/teacher-work/works.service.js` is what teachers see (`plain`, never a rating), `report.service.js` what the school sees. Taking a tick back deletes the work
+  and its photos, unless it was rated: then it stays for those who rated it, marked as taken back.
 - **Books** are pictures of their pages in three sizes, because a PDF of a textbook is 20–100 MB and slow on a cheap phone. The pictures come
   through the API and not by signed links: their address never changes, so a phone keeps them for good, also for reading offline.
   A book of all schools is matched to a class by the name of its level, and its contents to the plan by the text of the topics, so they

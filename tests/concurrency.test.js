@@ -124,7 +124,7 @@ describe('two people in the office', () => {
       const { month } = S.topic;
       const topic = await m.Topic.create({ schoolId: S.school.id, subjectId: S.maths.id, month, content: `T${i}` });
       const [tick, save] = await Promise.all([
-        as(S.teacher)
+        as(S.admin)
           .post('/syllabus/taught')
           .send({ topicIds: [S.topic.id, topic.id] }),
         as(S.admin)

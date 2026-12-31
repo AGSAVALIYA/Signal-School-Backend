@@ -19,6 +19,7 @@ const { addWholeBook } = require('../src/modules/books/books.service');
 const avatars = require('./demo/avatars');
 const demoBooks = require('./demo/books');
 const { addMachine } = require('./demo/machine');
+const { addWork } = require('./demo/work');
 const C = require('./demo/content');
 const QA_DATA = require('./demo/qa');
 
@@ -648,6 +649,7 @@ async function seed() {
     `SELECT u.id, u.name FROM users u JOIN user_schools us ON us.user_id = u.id WHERE us.school_id = ${thane.id} AND us.role <> 'owner' AND u.status = 'active' ORDER BY u.id`,
   );
   await addMachine(thane, atThane);
+  await addWork(thane, [users.sunita, users.rahul, users.kavita]);
   const small = await buildSchool({
     school: nerul,
     users,
@@ -659,6 +661,8 @@ async function seed() {
     subjectTeachers: [],
     photoSeed: 5003,
   });
+
+  await addWork(nerul, []);
 
   // For all schools of the organization.
   for (const { title, levels, pages, contents, frontPages, ...drawn } of demoBooks.BOOKS)

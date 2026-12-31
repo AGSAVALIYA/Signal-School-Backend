@@ -3,6 +3,8 @@ const m = require('../../db/models');
 const { inClass } = require('../../utils/enrollment');
 const { assertSectionWrite, isStaff, wholeSchool } = require('../../utils/scope');
 const { conflict, badRequest, forbidden, notFound } = require('../../utils/errors');
+const storage = require('../../utils/storage');
+const { addWorks, tidy } = require('../teacher-work/works.service');
 
 // The syllabus is a plan by month: subject → month of the school year → topics. "Place" is where a month stands in the
 // school year: 0 for the month in which the year begins.
@@ -63,6 +65,9 @@ async function glance(year, today, which = 'true', args = {}) {
   return monthsOf(year).map((x, i) => ({ total: 0, done: 0, late: 0, ...counted.get(x), month: x, when: i < now ? 'past' : i === now ? 'now' : 'later' }));
 }
 
+// The work a tick belongs to, and how many photos show it.
+const WORK = `tc.work_id AS "workId", (SELECT count(*) FROM work_photos wp WHERE wp.work_id = tc.work_id)::int AS photos`;
+
 // The plan of one month: of a class, or of all subjects somebody teaches.
 async function plan(req, year, today, { month = monthNow(year, today), sectionId } = {}) {
   const which = sectionId ? 'sb.class_section_id = :section' : MINE;
@@ -72,7 +77,7 @@ async function plan(req, year, today, { month = monthNow(year, today), sectionId
     q(
       `WITH ${CLASSES}
        SELECT sb.id AS "subjectId", sb.name, cs.id AS "sectionId", cs.name AS "sectionName", ${MINE} AS mine,
-              t.id, t.content, tc.completed_on AS "completedOn", tc.completed_by AS "completedBy", u.name AS "teacherName"
+              t.id, t.content, tc.completed_on AS "completedOn", tc.completed_by AS "completedBy", u.name AS "teacherName", ${WORK}
        FROM subjects sb JOIN classes cs ON cs.id = sb.class_section_id
        LEFT JOIN topics t ON t.subject_id = sb.id AND t.month = :month LEFT JOIN topic_completions tc ON tc.topic_id = t.id LEFT JOIN users u ON u.id = tc.completed_by
        WHERE sb.academic_year_id = :y AND ${which}
@@ -95,7 +100,7 @@ async function subjectPlan(subject, year) {
   const args = { id: subject.id, y: year.id, s: year.schoolId, first: firstMonth(year) };
   const [topics, others] = await Promise.all([
     q(
-      `SELECT t.id, t.month, t.content, tc.completed_on AS "completedOn", tc.completed_by AS "completedBy", u.name AS "teacherName"
+      `SELECT t.id, t.month, t.content, tc.completed_on AS "completedOn", tc.completed_by AS "completedBy", u.name AS "teacherName", ${WORK}
        FROM topics t LEFT JOIN topic_completions tc ON tc.topic_id = t.id LEFT JOIN users u ON u.id = tc.completed_by
        WHERE t.subject_id = :id ORDER BY ${TOPIC_ORDER}`,
       args,
@@ -172,7 +177,7 @@ async function save(subject, others, topics) {
 async function topicsToTick(req, ids) {
   const topics = await q(
     `SELECT t.id, t.content, sb.id AS "subjectId", sb.name AS "subjectName", sb.class_section_id AS "sectionId", cs.name AS "sectionName",
-            sb.academic_year_id AS "yearId", tc.completed_by AS "completedBy", tc.id IS NOT NULL AS taught
+            sb.academic_year_id AS "yearId", tc.completed_by AS "completedBy", tc.work_id AS "workId", tc.id IS NOT NULL AS taught
      FROM topics t JOIN subjects sb ON sb.id = t.subject_id JOIN class_sections cs ON cs.id = sb.class_section_id LEFT JOIN topic_completions tc ON tc.topic_id = t.id
      WHERE t.id IN (:ids) AND t.school_id = :s ORDER BY t.id`,
     { ids, s: req.school.id },
@@ -183,7 +188,9 @@ async function topicsToTick(req, ids) {
   return topics;
 }
 
-async function markTaught(req, topics, { date, completedBy }) {
+// Marks topics as taught. New ones become a work of the teacher, with its photos (works.service.js). One that is marked already keeps its
+// photos: only the day changes, and for the principal who it was; a colleague's stays theirs.
+async function markTaught(req, topics, { date, completedBy, photoIds = [], note }) {
   const ids = topics.map((t) => t.id);
   await m.sequelize.transaction(async (transaction) => {
     // Waits for somebody saving the plan, who may just have removed one of these; otherwise the tick would go with it.
@@ -193,20 +200,44 @@ async function markTaught(req, topics, { date, completedBy }) {
       transaction,
     );
     if ((await m.Topic.count({ where: { id: ids }, transaction })) !== ids.length) throw notFound();
-    await run(
+    const added = await q(
       `INSERT INTO topic_completions (school_id, topic_id, completed_by, completed_on) SELECT school_id, id, :by, :date FROM topics WHERE id IN (:ids)
-       ON CONFLICT (topic_id) DO UPDATE SET completed_by = excluded.completed_by, completed_on = excluded.completed_on, updated_at = now()
-       WHERE :staff OR topic_completions.completed_by = :by`, // a colleague's tick stays theirs
-      { ids, by: completedBy, date, staff: isStaff(req) },
+       ON CONFLICT (topic_id) DO NOTHING RETURNING topic_id AS id`,
+      { ids, by: completedBy, date },
       transaction,
     );
+    const fresh = new Set(added.map((t) => t.id));
+    const known = ids.filter((id) => !fresh.has(id));
+    if (known.length)
+      await run(
+        `WITH changed AS (
+           UPDATE topic_completions SET completed_by = :by, completed_on = :date, updated_at = now()
+           WHERE topic_id IN (:known) AND (:staff OR completed_by = :by) RETURNING work_id)
+         UPDATE taught_works SET user_id = :by, taught_on = :date, updated_at = now() WHERE id IN (SELECT work_id FROM changed)`,
+        { known, by: completedBy, date, staff: isStaff(req) },
+        transaction,
+      );
+    if (fresh.size)
+      await addWorks(
+        req,
+        topics.filter((t) => fresh.has(t.id)),
+        { date, completedBy, photoIds, note },
+        transaction,
+      );
   });
 }
 
-// Teachers take back their own ticks only, the principal every one.
+// Teachers take back their own ticks only, the principal every one. The photos go too (works.service.js).
 async function unmark(req, topics) {
   if (!isStaff(req) && topics.some((t) => t.taught && t.completedBy !== req.user.id)) throw forbidden();
-  await m.TopicCompletion.destroy({ where: { topicId: topics.map((t) => t.id) } });
+  const keys = await m.sequelize.transaction(async (transaction) => {
+    await m.TopicCompletion.destroy({ where: { topicId: topics.map((t) => t.id) }, transaction });
+    return tidy(
+      topics.map((t) => t.workId),
+      transaction,
+    );
+  });
+  await Promise.all(keys.map(storage.remove));
 }
 
 // Copies the subjects of classes into other classes, with their plan (what was taught is never copied):

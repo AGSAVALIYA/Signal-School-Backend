@@ -41,6 +41,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, books, search, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
+| `src/modules/teacher-work/` | What teachers did, with photos: `works.service.js` (made when topics are ticked), `report.service.js` (for owner and principal) |
 | `src/modules/staff-attendance/` | Attendance of the staff from the machine at the door: `machine.js` (its protocol), `iclock.routes.js` (where it calls: `/iclock`, outside `/api/v1`, no login), `staffAttendance.service.js` (in, out, absent) |
 | `src/utils/` | `language` (the language that asks, names of children in it), `names` (do two names sound the same), `errors` (codes), `scope` (tenant/teacher/closed-year checks), `dates` (school timezone, `zDate`), `enrollment` (who is in a class, which days count), `http` (`page`, `likeSafe`, file names), `phone` (one spelling per number), `audit`, `storage` (photos + thumbnails), `cache` (response cache), `once` (saves sent twice), `rollNumbers` (the next one, or a whole class), `xlsx` (writes our Excel files; ExcelJS only reads the import), `text`, `logger`, `passwords` |
 | `scripts/load-school.js`, `scripts/add-to-school.js` | A file with a school's own data: for a new server / staff and books for one in use (only adds). Shared checks in `scripts/lib/dataFile.js` |
@@ -109,6 +110,10 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 
 22. **`/iclock` is spoken to by machines, not people**: plain text, no redirect, an answer to everything (what gets an error is sent again for ever), and nothing about
     anybody is told there. Punches are the machine's own times without a timezone; never delete them, also not with their machine.
+
+23. **Teachers never learn what the school thinks of their work.** `rating`, `remark` and `reviewed_at` of `taught_works`, and `teacher_reviews`, are read only behind
+    `requirePerm('work.review')`. Whatever else answers with a work goes through `plain()` (`works.service.js`). Ticks are only written by `markTaught` and `unmark`, which keep
+    works, photos and ticks together.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).

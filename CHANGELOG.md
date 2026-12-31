@@ -5,6 +5,14 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Work of the teachers
+
+- **Teachers need one to three photos to mark a topic as taught** (`POST /syllabus/photos`, then `photoIds` with `/syllabus/taught`), one activity at a time. Phones with the web
+  app of before get `PHOTOS_NEEDED` until they load the new one. Owner and principal may leave them out.
+- **Reports** (`/teacher-work`): what each teacher did, with photos, numbers and Excel; ratings and remarks for an activity and for a month, which teachers never see. New right
+  `work.review` (owner, principal). `/my-work` for the teachers themselves.
+- Migration `0021-teacher-work` adds three tables and a column, and makes a work of everything that was ticked before.
+
 ### Attendance of the staff
 
 - **Attendance machines** (ZKTeco/eSSL "ADMS" push) send punches to `/iclock/…`. `/staff-attendance`: in, out and between by day, month or person, as Excel too; linking the

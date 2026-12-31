@@ -8,6 +8,7 @@ const m = {
   ...require('./records')(sequelize, DataTypes),
   ...require('./books')(sequelize, DataTypes),
   ...require('./machines')(sequelize, DataTypes),
+  ...require('./work')(sequelize, DataTypes),
 };
 
 // All associations live here, defined once.
@@ -47,6 +48,9 @@ m.TopicCompletion.belongsTo(m.User, { foreignKey: 'completedBy', as: 'teacher' }
 m.ReportEntry.belongsTo(m.Subject, { foreignKey: 'subjectId' });
 m.ReportEntry.belongsTo(m.Enrollment, { foreignKey: 'enrollmentId' });
 m.AuditLog.belongsTo(m.User, { foreignKey: 'userId' });
+m.TaughtWork.hasMany(m.WorkPhoto, { foreignKey: 'workId', as: 'photos' });
+m.TaughtWork.belongsTo(m.User, { foreignKey: 'userId', as: 'teacher' });
+m.TaughtWork.belongsTo(m.User, { foreignKey: 'reviewedBy', as: 'reviewer' });
 m.StaffMachine.belongsTo(m.School, { foreignKey: 'schoolId' });
 
 // Canonical class order everywhere (Balwadi, Std 1, Std 2 …): by class level, then section.

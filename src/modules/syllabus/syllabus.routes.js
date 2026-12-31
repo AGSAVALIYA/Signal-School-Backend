@@ -8,6 +8,7 @@ const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest } = require('../../utils/errors');
 const { zDate, todayIn } = require('../../utils/dates');
+const works = require('../teacher-work/works.service');
 const svc = require('./syllabus.service');
 
 const zMonthNumber = z.coerce.number().int().min(1).max(12);
@@ -88,9 +89,23 @@ const summaryOf = (topics) => {
 router.post(
   '/syllabus/taught',
   requirePerm('syllabus.complete'),
-  validate({ body: z.object({ topicIds, date: zDate.optional(), teacherId: z.number().int().optional() }) }),
+  validate({
+    body: z.object({
+      topicIds,
+      date: zDate.optional(),
+      teacherId: z.number().int().optional(),
+      photoIds: z.array(z.number().int()).max(works.MOST).default([]),
+      note: z.string().trim().max(1000).nullish(),
+    }),
+  }),
   async (req, res) => {
+    const { photoIds, note } = req.v.body;
     const topics = await svc.topicsToTick(req, req.v.body.topicIds);
+    const fresh = topics.filter((t) => !t.taught);
+    const activities = new Set(fresh.map(works.keyOf)).size;
+    // Photos belong to one activity. Teachers have to add them; a principal who fills in for somebody may not have any.
+    if (photoIds.length && activities > 1) throw badRequest('VALIDATION', { fields: { photoIds: 'INVALID' } });
+    if (activities && !isStaff(req) && !photoIds.length) throw badRequest('PHOTOS_NEEDED', { fields: { photoIds: 'REQUIRED' } });
     const year = await m.AcademicYear.findByPk(topics[0].yearId);
     assertYearWritable(year);
     const date = req.v.body.date || today(req);
@@ -102,7 +117,7 @@ router.post(
       if (!member) throw badRequest('VALIDATION', { fields: { teacherId: 'INVALID' } });
       completedBy = member.userId;
     }
-    await svc.markTaught(req, topics, { date, completedBy });
+    await svc.markTaught(req, topics, { date, completedBy, photoIds, note });
     await audit(req, 'syllabus.complete', { entityType: 'topic', entityId: topics[0].id, summary: summaryOf(topics), after: { count: topics.length, date } });
     res.json({ data: { count: topics.length, date } });
   },

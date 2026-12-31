@@ -10,6 +10,7 @@ const P = {
   'structure.manage': ['owner', 'admin'],
   'users.manage': ['owner', 'admin'],
   'staff.attendance': ['owner', 'admin'], // see when the staff came, and connect the machine at the door
+  'work.review': ['owner', 'admin'], // see and judge the work of the teachers; they never see what is written there
   'students.write': ['owner', 'admin', 'clerk', 'teacher'],
   'students.leave': ['owner', 'admin', 'clerk'],
   'students.import': ['owner', 'admin', 'clerk'],

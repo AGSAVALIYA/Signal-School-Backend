@@ -73,6 +73,12 @@ Pages are painted (canvas), never shown as pictures or files with an address: no
 somebody who is logged in, with `no-store`. Copies on a phone are encrypted (AES-GCM) with a key that the browser does not give out. This keeps
 people from passing files on; it cannot stop a photo or a screenshot of the screen.
 
+## What the school thinks of a teacher's work
+
+Ratings and remarks are for those with the right `work.review` (owner and principal at first; it cannot be given to roles for the own classes). No answer that a teacher can
+get holds them, or says that there is one, and the activity log says only that somebody rated, not what. A test reads everything a teacher can open and looks for them.
+Photos of activities show children: they are stored under `work/<school>/`, without location data, and opened through links that expire.
+
 ## Papers of children
 
 Documents (Aadhaar card, birth certificate, …) are stored under `documents/<school>/`. Lists hold no links: each paper is opened one by one through a link that
