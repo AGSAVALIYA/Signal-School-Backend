@@ -10,6 +10,7 @@ router.use(authenticate, schoolScope, invalidateOnWrite);
 for (const mod of [
   'schools',
   'users',
+  'roles',
   'structure',
   'years',
   'students',

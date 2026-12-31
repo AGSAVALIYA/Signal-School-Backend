@@ -10,6 +10,7 @@ least access their job needs.
 |---|---|---|
 | Another school/trust reading data | Admin of trust B guesses student ids of trust A | Every query filtered by `school_id`; other schools' ids return 404; automated **scope-matrix test** hits every route with another trust's token |
 | A teacher acting beyond their class | Teacher edits attendance of a class they don't teach | Role matrix + `assertSectionWrite` on every write; tests |
+| Somebody who manages staff making themselves principal | They give a stronger role, or reset the password of a principal and log in as them | `mayManage` (`config/permissions.js`): nobody gives a role, or changes the account of somebody, with a right to run the school that they do not have; nobody changes their own role; roles are changed only by owners; `roles.test.js` |
 | Stolen phone / shared phone | Next user opens the app | 15-min access tokens; logout revokes the refresh token and clears the user's offline queue and cached API data; cached answers and waiting attendance are kept apart per user, school and year; admins deactivate users (sessions end within 5 s) |
 | Stolen refresh token | Copied from a phone backup | Tokens stored only as SHA-256 hashes; rotation on every use; a rotated token works again only for 60 s (the answer got lost on a flaky network), later replays **revoke all sessions** of that user. Tokens ended by logout, a password change or a reset get no grace |
 | Password guessing | Script tries passwords | Login rate limit (20 failed logins / 15 min / IP, so a school behind one address can still log in), account lock after 10 failures (15 min), scrypt hashes (32 MiB, Node core; older bcrypt hashes upgraded at login), same answer and similar timing for unknown users |
@@ -68,3 +69,9 @@ children's data.
 Pages are painted (canvas), never shown as pictures or files with an address: nothing to save, drag or hold, no printing. They are sent only to
 somebody who is logged in, with `no-store`. Copies on a phone are encrypted (AES-GCM) with a key that the browser does not give out. This keeps
 people from passing files on; it cannot stop a photo or a screenshot of the screen.
+
+## Files of health check-ups
+
+Photos and PDFs of check-ups are the most private files of the app. They are stored under `health/<school>/`, opened only through links that expire (like
+photos), and everybody of the school's staff can open them, as they can read the check-up. Photos are re-encoded; a PDF is kept as it is, is accepted only when
+its first bytes say that it is one, and is sent with its type and `nosniff`. They are deleted with their check-up.

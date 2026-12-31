@@ -10,7 +10,7 @@ const attendance = require('../attendance/attendance.service');
 const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
 const { page } = require('../../utils/http');
-const { isStaff } = require('../../utils/scope');
+const { wholeSchool } = require('../../utils/scope');
 const { inClass, atSchool, countedDay, countedDays } = require('../../utils/enrollment');
 
 const AUDIT_AREAS = [
@@ -150,7 +150,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
 router.get('/today', yearScope({ required: false }), cacheResponse('today', { perUser: true }), async (req, res) => {
   if (!req.year) return res.json({ data: { year: null, sections: [], subjects: [], holiday: null } });
   const date = todayIn(req.school.timezone);
-  const mine = !isStaff(req);
+  const mine = !wholeSchool(req);
   const sectionsQuery = q(
     `${attendance.WITH_GAPS} SELECT cs.id, cs.name, bool_or(ta.role = 'class_teacher') AS "isClassTeacher", ${attendance.MISSED} AS missed,
             s.present_count + s.late_count AS present, s.absent_count AS absent, s.leave_count AS leave, s.submitted_at AS "submittedAt",

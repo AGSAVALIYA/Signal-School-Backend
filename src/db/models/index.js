@@ -15,6 +15,7 @@ m.School.belongsTo(m.Organization, { foreignKey: 'organizationId' });
 m.User.hasMany(m.UserSchool, { foreignKey: 'userId', as: 'memberships' });
 m.UserSchool.belongsTo(m.User, { foreignKey: 'userId' });
 m.UserSchool.belongsTo(m.School, { foreignKey: 'schoolId' });
+m.UserSchool.belongsTo(m.StaffRole, { foreignKey: 'staffRoleId' });
 
 m.Grade.belongsTo(m.Grade, { foreignKey: 'nextGradeId', as: 'nextGrade' });
 m.ClassSection.belongsTo(m.Grade, { foreignKey: 'gradeId' });
@@ -31,6 +32,7 @@ m.TeacherAssignment.belongsTo(m.Subject, { foreignKey: 'subjectId' });
 m.Student.hasMany(m.Enrollment, { foreignKey: 'studentId' });
 m.Student.hasMany(m.HealthCheck, { foreignKey: 'studentId' });
 m.HealthCheck.belongsTo(m.User, { foreignKey: 'createdBy', as: 'author' });
+m.HealthCheck.hasMany(m.HealthFile, { foreignKey: 'healthCheckId', as: 'files' });
 m.Enrollment.belongsTo(m.Student, { foreignKey: 'studentId' });
 m.Enrollment.belongsTo(m.ClassSection, { foreignKey: 'classSectionId' });
 m.Enrollment.belongsTo(m.AcademicYear, { foreignKey: 'academicYearId' });

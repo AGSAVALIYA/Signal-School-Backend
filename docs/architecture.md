@@ -34,7 +34,7 @@ so browser and API share one origin.
 src/
   app.js             express app: helmet, CORS, request id, logging, rate limit, /health, /files, /api/v1
   routes.js          mounts every module; everything after auth runs as one member of one school
-  config/            env (validated), db, permissions.js (the single permission matrix)
+  config/            env (validated), db, permissions.js (the standard of every role; `staff_roles` holds what a trust changed or added)
   db/migrations/     NNNN-name.up.sql / .down.sql
   db/models/         people, structure, students, records + associations in index.js
   middlewares/       authenticate, schoolScope (X-School-Id), yearScope (X-Academic-Year), requirePerm, validate, upload, errorHandler
@@ -75,7 +75,7 @@ organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     ├─< students ─< enrollments (one per year: section, roll no, status, previous enrollment)
                     │       ├─< attendance (one per child per day)        attendance_sessions (per class per day, counts)
                     │       ├─< daily_logs (child diary)                   class_daily_logs (class diary)
-                    │       ├─< report_entries (subject × term)            health_checks
+                    │       ├─< report_entries (subject × term)            health_checks ─< health_files
                     ├─< books (pages in the file storage; without a school: of all schools of the organization)
                     ├─< holidays, activity_groups ─< activity_members
                     └─< audit_logs, rollover_runs, request_keys (idempotency)

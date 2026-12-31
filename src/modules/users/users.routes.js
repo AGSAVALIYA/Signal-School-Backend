@@ -3,8 +3,8 @@ const { z } = require('zod');
 const { Op } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
-const { can, ROLES } = require('../../config/permissions');
-const { User, UserSchool, TeacherAssignment, ClassSection, Subject, AuditLog, sequelize } = require('../../db/models');
+const { can, mayManage, permissionsOf, ROLES } = require('../../config/permissions');
+const { User, UserSchool, StaffRole, TeacherAssignment, ClassSection, Subject, AuditLog, sequelize } = require('../../db/models');
 const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
@@ -14,6 +14,7 @@ const { AppError, badRequest, conflict, forbidden, notFound } = require('../../u
 const { page, likeSafe, searchTerms } = require('../../utils/http');
 const { phoneVariants, isPhone } = require('../../utils/phone');
 const { USERNAME } = require('./users.service');
+const { rolesOf, withPermissions } = require('../roles/roles.service');
 
 const ROLE = z.enum(ROLES);
 // What somebody logs in with: one of these. The login name is for staff without a phone or email of their own.
@@ -24,19 +25,33 @@ const contact = {
   username: z.string().trim().toLowerCase().regex(USERNAME).nullish(),
 };
 
-// Admins may manage clerks/teachers/admins; only owners may grant owner.
-const assertCanGrant = (req, role) => {
-  if (role === 'owner' && req.role !== 'owner') throw forbidden();
-};
+// The role that was asked for: a built-in one (`role`), or one of the trust (`staffRoleId`), which stands on a built-in one.
+// Nobody gives a role that runs more of the school than they do; only owners make owners.
+const BASE = { classes: 'teacher', school: 'clerk' };
+async function roleToGive(req, { role, staffRoleId }) {
+  const roles = await rolesOf(req.school.organizationId);
+  const own = staffRoleId && roles.find((r) => r.id === staffRoleId && !r.builtin);
+  if (staffRoleId && !own) throw badRequest('VALIDATION', { fields: { role: 'INVALID' } });
+  const given = own ? { role: BASE[own.scope], staffRoleId: own.id } : { role, staffRoleId: null };
+  const permissions = permissionsOf(given.role, own || roles.find((r) => r.builtin === given.role));
+  if ((given.role === 'owner' && req.role !== 'owner') || !mayManage(req, permissions)) throw forbidden();
+  return given;
+}
 
 // Changing someone's login or password is a way into their account, in every school they work in. So an owner can be
 // changed only by an owner, and somebody who also works elsewhere only by an owner or the principal of all those schools.
 const assertMayManage = async (req, user, { account = true } = {}) => {
   if (req.role === 'owner') return;
-  const theirs = await UserSchool.findAll({ where: { userId: user.id }, attributes: ['schoolId', 'role'], raw: true });
+  const [rows, roles] = await Promise.all([
+    UserSchool.findAll({ where: { userId: user.id }, attributes: ['schoolId', 'role', 'staffRoleId'], raw: true }),
+    rolesOf(user.organizationId),
+  ]);
+  const theirs = withPermissions(rows, roles);
   if (theirs.some((m) => m.role === 'owner')) throw forbidden();
-  const managed = req.user.memberships.filter((m) => can(m.role, 'users.manage')).map((m) => m.schoolId);
-  if (account && theirs.some((m) => !managed.includes(m.schoolId))) throw new AppError(403, 'SHARED_ACCOUNT');
+  const mine = new Map(req.user.memberships.filter((m) => can(m, 'users.manage')).map((m) => [m.schoolId, m]));
+  // Somebody who runs more of this school than the one who asks (a role of the trust that only manages staff).
+  if (theirs.some((m) => m.schoolId === req.school.id && !mayManage(req, m.permissions))) throw forbidden();
+  if (account && theirs.some((m) => !mine.has(m.schoolId) || !mayManage(mine.get(m.schoolId), m.permissions))) throw new AppError(403, 'SHARED_ACCOUNT');
 };
 
 // The box to correct: the one that the other account has too.
@@ -66,6 +81,8 @@ async function userDto(user, schoolId) {
     username: user.username,
     status: user.status,
     role: m?.role,
+    staffRoleId: m?.staffRoleId ?? null,
+    roleName: m?.StaffRole?.name ?? null, // of a role of the trust; the built-in ones are named by the app
     lastLoginAt: user.lastLoginAt,
     mustChangePassword: user.mustChangePassword,
     photoUrl: await storage.urlFor(user.photoKey),
@@ -73,10 +90,11 @@ async function userDto(user, schoolId) {
   };
 }
 
+const WITH_ROLE = { model: StaffRole, attributes: ['name'] };
 async function memberOrThrow(req, id) {
   const user = await User.findOne({
     where: { id, organizationId: req.school.organizationId },
-    include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id } }],
+    include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id }, include: [WITH_ROLE] }],
   });
   if (!user) throw notFound();
   return user;
@@ -99,7 +117,7 @@ router.get(
     const { words, digits } = searchTerms(q ?? '');
     const found = [
       { [Op.and]: words.map((w) => ({ name: { [Op.iLike]: w } })) },
-      ...(can(req.role, 'users.manage')
+      ...(can(req, 'users.manage')
         ? [
             { email: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } },
             { username: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } },
@@ -110,7 +128,7 @@ router.get(
     const paged = req.v.query.page || req.v.query.pageSize ? page(req.v.query) : null; // pickers need everybody
     const { rows: users, count } = await User.findAndCountAll({
       where: { ...(status ? { status } : {}), ...(q ? { [Op.or]: found } : {}) },
-      include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id, ...(role ? { role } : {}) } }],
+      include: [{ model: UserSchool, as: 'memberships', where: { schoolId: req.school.id, ...(role ? { role } : {}) }, include: [WITH_ROLE] }],
       order: [
         ['name', 'ASC'],
         ['id', 'ASC'],
@@ -120,8 +138,10 @@ router.get(
     });
     const meta = { total: count };
     // Teachers only need colleagues' names; contact details and login data stay with the office.
-    if (!can(req.role, 'users.manage'))
-      return res.json({ data: users.map((u) => ({ id: u.id, name: u.name, role: u.memberships[0]?.role, status: u.status })), meta });
+    if (!can(req, 'users.manage')) {
+      const named = ({ role: of, StaffRole: own } = {}) => ({ role: of, roleName: own?.name ?? null });
+      return res.json({ data: users.map((u) => ({ id: u.id, name: u.name, ...named(u.memberships[0]), status: u.status })), meta });
+    }
     res.json({ data: await Promise.all(users.map((u) => userDto(u, req.school.id))), meta });
   },
 );
@@ -136,12 +156,13 @@ router.post(
   requirePerm('users.manage'),
   validate({
     body: z
-      .object({ name: z.string().trim().min(1).max(100), role: ROLE, ...contact })
+      .object({ name: z.string().trim().min(1).max(100), role: ROLE.optional(), staffRoleId: z.number().int().nullish(), ...contact })
+      .refine((b) => b.role || b.staffRoleId, { path: ['role'], message: 'REQUIRED' })
       .refine((b) => b.role === 'support' || LOGINS.some((key) => b[key]), { path: ['email'], message: 'REQUIRED' }),
   }),
   async (req, res) => {
-    const { name, role, email, phone, username } = req.v.body;
-    assertCanGrant(req, role);
+    const { name, email, phone, username } = req.v.body;
+    const { role, staffRoleId } = await roleToGive(req, req.v.body);
     let password = null;
     const { result, repeated } = await once(req, async (transaction) => {
       const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
@@ -160,7 +181,11 @@ router.post(
           { transaction },
         );
       }
-      const [membership, created] = await UserSchool.findOrCreate({ where: { userId: user.id, schoolId: req.school.id }, defaults: { role }, transaction });
+      const [membership, created] = await UserSchool.findOrCreate({
+        where: { userId: user.id, schoolId: req.school.id },
+        defaults: { role, staffRoleId },
+        transaction,
+      });
       if (!created) throw badRequest('DUPLICATE', taken(user, { email, username }));
       return { id: membership.userId, isNew: Boolean(password) };
     });
@@ -182,24 +207,27 @@ router.post(
 router.patch(
   '/users/:id',
   requirePerm('users.manage'),
-  validate({ body: z.object({ name: z.string().trim().min(1).max(100).optional(), role: ROLE.optional(), ...contact }) }),
+  validate({
+    body: z.object({ name: z.string().trim().min(1).max(100).optional(), role: ROLE.optional(), staffRoleId: z.number().int().nullish(), ...contact }),
+  }),
   async (req, res) => {
     const user = await memberOrThrow(req, req.params.id);
-    const { role, ...fields } = req.v.body;
+    const { role: asked, staffRoleId: askedOwn, ...fields } = req.v.body;
     const membership = user.memberships[0];
+    // The form sends the role only when it was changed; the same role again changes nothing.
+    const other = askedOwn ? askedOwn !== membership.staffRoleId : asked && (asked !== membership.role || membership.staffRoleId);
     user.set(fields);
     const account = LOGINS.some((key) => user.changed(key)); // role and name open no other school
     await assertMayManage(req, user, { account });
-    if (role && role !== membership.role) {
-      assertCanGrant(req, role);
-      // Nobody changes their own role, so a school can never lose its last owner by accident.
-      if (user.id === req.user.id) throw forbidden();
-    }
+    // Nobody changes their own role, so a school can never lose its last owner by accident.
+    if (other && user.id === req.user.id) throw forbidden();
+    const given = other ? await roleToGive(req, { role: asked, staffRoleId: askedOwn }) : null;
+    const role = given?.role;
     if (!LOGINS.some((key) => user[key]) && !((role ?? membership.role) === 'support' && (await onlySupportElsewhere(user.id, req.school.id))))
       throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
     await assertLoginFree(fields, user.id);
     await sequelize.transaction(async (transaction) => {
-      if (role) await membership.update({ role }, { transaction });
+      if (given) await membership.update(given, { transaction });
       await user.save({ transaction });
     });
     if (role === 'support' && (await auth.isSupportOnly(user.id))) await auth.withUser(user.id, auth.revokeAll);

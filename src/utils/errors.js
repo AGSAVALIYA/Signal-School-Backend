@@ -29,6 +29,7 @@ const MESSAGES = {
   ROLLOVER_INVALID: 'The new-year plan is incomplete',
   FILE_TYPE: 'This file type is not allowed',
   FILE_TOO_LARGE: 'File is too large',
+  TOO_MANY_FILES: 'This has as many files as it can hold. Delete one first',
   TOPIC_HAS_COMPLETION: 'A topic that was already taught cannot be removed',
   BOOK_INCOMPLETE: 'Some pages of this book are still missing',
   SHARED_ACCOUNT: 'This person also works in another school. Only the trust owner can change their account',

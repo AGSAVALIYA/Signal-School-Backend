@@ -5,7 +5,7 @@ const { requirePerm, yearScope } = require('../../middlewares/auth');
 const { cacheResponse } = require('../../utils/cache');
 const m = require('../../db/models');
 const audit = require('../../utils/audit');
-const { findInSchool, assertYearWritable, isStaff } = require('../../utils/scope');
+const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
 const { badRequest } = require('../../utils/errors');
 const { zDate, todayIn } = require('../../utils/dates');
 const svc = require('./syllabus.service');
@@ -68,6 +68,7 @@ router.put(
     const others = [];
     for (const id of new Set(alsoFor))
       others.push(await findInSchool(m.Subject, id, req, { include: [{ model: m.ClassSection, attributes: ['id', 'name'] }] }));
+    for (const x of [subject, ...others]) await assertSectionWrite(req, x.classSectionId, x.id); // a role with only the own classes
     if (others.some((x) => x.id === subject.id || x.academicYearId !== year.id)) throw badRequest('VALIDATION', { fields: { alsoFor: 'INVALID' } });
     await svc.save(subject, others, topics);
     const classes = [subject, ...others].map((x) => x.ClassSection.name).join(', ');

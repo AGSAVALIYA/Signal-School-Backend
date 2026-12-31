@@ -160,7 +160,7 @@ router.post(
   validate({ body: z.object({ order: z.enum(['name', 'girls', 'boys']).default('name'), anew: z.boolean().default(false) }) }),
   async (req, res) => {
     const section = await findInSchool(ClassSection, req.params.id, req);
-    if (req.role !== 'clerk') await assertSectionWrite(req, section.id);
+    await assertSectionWrite(req, section.id);
     await assertYearIdWritable(section.academicYearId);
     const count = await sequelize.transaction((transaction) => giveRolls([section.id], { ...req.v.body, transaction }));
     if (count) await audit(req, 'section.numbers', { entityType: 'section', entityId: section.id, summary: section.name, after: { count } });

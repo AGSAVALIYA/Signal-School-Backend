@@ -7,7 +7,6 @@ const m = require('../../db/models');
 const storage = require('../../utils/storage');
 const { can } = require('../../config/permissions');
 const { likeSafe, searchTerms } = require('../../utils/http');
-const { isStaff } = require('../../utils/scope');
 const { todayIn } = require('../../utils/dates');
 const { searchSql } = require('../students/students.service');
 
@@ -24,7 +23,7 @@ router.get(
     const { q } = req.v.query;
     const { words } = searchTerms(q);
     const child = searchSql(q);
-    const office = can(req.role, 'users.manage');
+    const office = can(req, 'users.manage');
     // Every typed word begins a word of these texts, in any order: "maths 5" finds Maths of Std 5 A, "a" does not find Maths.
     // (A space before each word instead of the regular expressions' \m, which does not know Indian letters everywhere.)
     const begins = (texts, joined) => words.map((_, i) => `concat_ws(' ', '', ${texts.join(', ')}) ILIKE :b${i}`).join(joined);
@@ -51,7 +50,8 @@ router.get(
                ORDER BY x.status <> 'active', x.name NOT ILIKE :start, x.name, x.id`,
       staff:
         office &&
-        `SELECT u.id, u.name, us.role, u.status, u.photo_key AS "photoKey" FROM users u JOIN user_schools us ON us.user_id = u.id AND us.school_id = :s
+        `SELECT u.id, u.name, us.role, sr.name AS "roleName", u.status, u.photo_key AS "photoKey" FROM users u
+       JOIN user_schools us ON us.user_id = u.id AND us.school_id = :s LEFT JOIN staff_roles sr ON sr.id = us.staff_role_id
        WHERE (${words.map((_, i) => `u.name ILIKE :w${i}`).join(' AND ')}) OR u.email ILIKE :part OR u.username ILIKE :part OR (:digits <> '' AND u.phone LIKE '%' || :digits || '%')
        ORDER BY u.status <> 'active', u.name NOT ILIKE :start, u.name, u.id LIMIT ${EACH}`,
       sections: `SELECT cs.id, cs.name, u.name AS "teacherName" FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
@@ -65,10 +65,10 @@ router.get(
       holidays: `SELECT name, type, min(date)::text AS "from", max(date)::text AS "to" FROM holidays
                WHERE school_id = :s AND date BETWEEN :start_date AND :end_date AND ${all('name')} GROUP BY name, type ORDER BY min(date) LIMIT ${EACH}`,
       activities:
-        isStaff(req) &&
+        can(req, 'structure.manage') &&
         `SELECT id, name FROM activity_groups WHERE school_id = :s AND academic_year_id = :y AND ${all('name')} ORDER BY name, id LIMIT ${EACH}`,
       years:
-        can(req.role, 'years.manage') &&
+        can(req, 'years.manage') &&
         `SELECT id, name, status FROM academic_years WHERE school_id = :s AND ${all('name')} ORDER BY start_date DESC LIMIT ${EACH}`,
     };
     const asked = Object.entries(kinds).filter(([, sql]) => sql);

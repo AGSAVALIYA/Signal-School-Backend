@@ -55,9 +55,10 @@ const makeThumb = (buffer) =>
     .jpeg({ quality: 70, mozjpeg: true })
     .toBuffer();
 
+const TYPES = { '.webp': 'image/webp', '.pdf': 'application/pdf' };
 async function put(key, body) {
   if (s3) {
-    const ContentType = key.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    const ContentType = TYPES[path.extname(key)] ?? 'image/jpeg';
     await s3.send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType }));
   } else {
     const file = path.join(localDir, key);
@@ -73,16 +74,26 @@ async function get(key) {
 }
 
 // `thumb: true` also stores a square thumbnail next to the photo (same key + `.thumb.jpg`).
-async function saveImage(buffer, folder, { thumb = false } = {}) {
+// `width`: a photo of a paper is kept larger, so that small print can be read.
+async function saveImage(buffer, folder, { thumb = false, width, quality } = {}) {
   const key = `${folder}/${crypto.randomUUID()}.jpg`;
   let body;
   try {
-    body = await toJpeg(buffer);
+    body = await toJpeg(buffer, width, quality);
   } catch {
     throw new AppError(400, 'FILE_TYPE'); // not a readable image, whatever its declared type
   }
   await Promise.all([put(key, body), thumb && put(thumbKey(key), await makeThumb(body))]);
   return key;
+}
+
+// A photo of a paper, or a PDF as it is. What a file is, its first bytes say, not its name.
+const isPdf = (buffer) => buffer.subarray(0, 1024).includes('%PDF-');
+async function saveDocument(buffer, folder) {
+  if (!isPdf(buffer)) return { kind: 'photo', key: await saveImage(buffer, folder, { thumb: true, width: 1900, quality: 72 }) };
+  const key = `${folder}/${crypto.randomUUID()}.pdf`;
+  await put(key, buffer);
+  return { kind: 'pdf', key };
 }
 
 // Creates a missing thumbnail for an existing photo (used by scripts/make-thumbnails.js).
@@ -189,6 +200,7 @@ async function removePages(folder, pageCount) {
 
 module.exports = {
   saveImage,
+  saveDocument,
   replaceImage,
   ensureThumb,
   remove,

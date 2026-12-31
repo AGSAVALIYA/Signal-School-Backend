@@ -37,7 +37,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 |---|---|
 | `src/app.js` | Express app: helmet, CORS, request id, pino, rate limit, `/health`, signed `/files`, `/api/v1` |
 | `src/routes.js` | Mounts modules. Everything after `auth` runs through `authenticate` + `schoolScope` |
-| `src/config/permissions.js` | **The** role → permission matrix (mirrored in the web app's `shared/utils/permissions.js`) |
+| `src/config/permissions.js` | **The** role → permission matrix (mirrored in the web app's `shared/utils/permissions.js`): the standard. A trust changes it and adds roles (`staff_roles`, `src/modules/roles/`), so ask `can(req, 'area.action')`, never by the role's name |
 | `src/modules/<feature>/` | `<feature>.routes.js` (+ `.service.js`): auth, schools, users, structure, years, students, attendance, diary, syllabus, marks, health, books, search, dashboard. `years.service.js` decides which year is current, `rollover.service.js` prepares the next one |
 | `src/db/migrations/` | `NNNN-name.up.sql` / `.down.sql`. Never use `sequelize.sync()` |
 | `src/db/models/` | Model definitions; associations only in `models/index.js` |
@@ -50,7 +50,9 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 ## Invariants — do not break
 1. **Tenant isolation.** Every query is filtered by `req.school.id`. Load records with `findInSchool(Model, id, req)` so
    other schools' ids return **404** (not 403). Raw SQL must include `school_id = :s` (or join through a scoped row).
-2. **Permissions.** Gate writes with `requirePerm('area.action')`; teachers also need `assertSectionWrite(req, sectionId, subjectId?)`.
+2. **Permissions.** Gate writes with `requirePerm('area.action')`, inside a handler `can(req, …)`; `req.role` is only the kind of work (`teacher`: own classes). A new
+   permission goes into `P`, `OFFERED` and the web app's `features/staff/roles.js` with its words. Whatever gives power over people goes through `mayManage`.
+   teachers also need `assertSectionWrite(req, sectionId, subjectId?)`.
 3. **Closed academic years are read-only**: call `assertYearWritable(year)` before writing year-scoped data, or
    `assertYearIdWritable(yearId)` when the record only knows its year's id (subject, activity, assignment).
    **The dates decide which year is current**; nobody switches it by hand and no route sets `status`. Whatever adds, changes

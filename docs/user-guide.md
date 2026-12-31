@@ -100,6 +100,8 @@ number everybody anew: by name, girls first or boys first. A new child gets the 
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
   again** if the child must be seen again. The child is then listed under **Health follow-ups** (last line of **Today**) until a later
   check-up without that tick.
+- **Add photo or PDF** keeps the prescription, the eye test or a laboratory report with the check-up: take a photo, choose one from the phone, or choose a
+  PDF. Six files for each check-up. A report that comes later is added to the check-up that is already there.
 
 ## For the office (clerk) and principal
 
@@ -209,6 +211,16 @@ time.
 ### Staff without a phone number
 Give them a **login name** such as `rekha.patil` instead; it works at the login like a number. For staff who do not teach (cook, driver, helper) choose
 **Non-teaching staff**: they stand in the list and have no login.
+
+### Roles and permissions (trust owner)
+
+**Teachers & staff → Roles and permissions** says what everybody may do, for all schools of the trust.
+
+- **Usual roles** (principal, office clerk, teacher): tap one and set or take away ticks. **Back to the usual permissions** undoes it.
+- **Your own roles**, for example coordinator or assistant teacher: **Add a role**, give it a name, choose **Own classes** (only the classes given to the
+  person) or **Whole school**, and tick what is allowed. Then choose it as **Role** when you add a person, or on the person's page.
+- A change counts at once. Everybody can see children and classes; the ticks are about what can be changed, printed or managed.
+- The trust owner may always do everything, so that nobody is locked out. A principal can give roles, but none with more rights than they have.
 
 ### Staff leaving
 **Teachers & staff** → the person → **Make inactive**. They are logged out on every phone immediately; their past work stays.

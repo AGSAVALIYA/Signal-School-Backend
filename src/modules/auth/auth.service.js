@@ -6,6 +6,7 @@ const { User, UserSchool, School, RefreshToken, sequelize } = require('../../db/
 const { AppError } = require('../../utils/errors');
 const storage = require('../../utils/storage');
 const { phoneVariants } = require('../../utils/phone');
+const { rolesOf, withPermissions } = require('../roles/roles.service');
 const { hashPassword, verifyPassword, needsRehash } = require('../../utils/passwords');
 const JWT_KEY = require('../../config/jwtKey');
 
@@ -48,6 +49,8 @@ async function meDto(userId) {
       { model: UserSchool, as: 'memberships', include: [{ model: School, attributes: ['id', 'name', 'defaultLanguage', 'look', 'logoKey', 'status'] }] },
     ],
   });
+  const roles = await rolesOf(user.organizationId);
+  const may = (m) => withPermissions([{ role: m.role, staffRoleId: m.staffRoleId }], roles)[0];
   return {
     id: user.id,
     name: user.name,
@@ -66,6 +69,8 @@ async function meDto(userId) {
           id: m.School.id,
           name: m.School.name,
           role: m.role,
+          roleName: may(m).roleName,
+          permissions: may(m).permissions,
           isDefault: m.isDefault,
           defaultLanguage: m.School.defaultLanguage,
           look: m.School.look,

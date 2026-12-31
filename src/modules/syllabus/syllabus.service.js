@@ -1,7 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const { inClass } = require('../../utils/enrollment');
-const { assertSectionWrite, isStaff } = require('../../utils/scope');
+const { assertSectionWrite, isStaff, wholeSchool } = require('../../utils/scope');
 const { conflict, badRequest, forbidden, notFound } = require('../../utils/errors');
 
 // The syllabus is a plan by month: subject → month of the school year → topics. "Place" is where a month stands in the
@@ -82,7 +82,7 @@ async function plan(req, year, today, { month = monthNow(year, today), sectionId
   ]);
   const subjects = new Map();
   for (const { subjectId, name, sectionId: section, sectionName, mine, ...topic } of rows) {
-    if (!subjects.has(subjectId)) subjects.set(subjectId, { id: subjectId, name, sectionId: section, sectionName, mine: mine || isStaff(req), topics: [] });
+    if (!subjects.has(subjectId)) subjects.set(subjectId, { id: subjectId, name, sectionId: section, sectionName, mine: mine || wholeSchool(req), topics: [] });
     if (topic.id) subjects.get(subjectId).topics.push(topic);
   }
   return { month, months, subjects: [...subjects.values()] };

@@ -54,6 +54,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-24 | As a clerk I **mark a child as left** with reason and the school they joined | Never deleted; history kept; can be re-admitted later | ✅ |
 | US-25 | As a clerk I **print a school leaving certificate** | Printable A4 portrait in the selected language with last class, attendance, dates, destination school | ✅ |
 | US-26 | As a teacher I record **health camp check-ups** | Height, weight, notes, "needs a doctor again"; growth history per child | ✅ |
+| US-26b | As a teacher I add **photos and PDFs to a check-up** | Prescription or report: camera, gallery or PDF, up to 6; opened by a tap; deleted by whoever wrote the check-up or a principal | ✅ |
 | US-27 | As a principal I see **which children need a doctor** | **Today** counts children whose latest check-up asks for a follow-up; **Health follow-ups** lists them, longest waiting first | ✅ |
 | US-28 | As a clerk I **export the student list** to Excel | The children the list shows (class, search, status), ordered by class level, roll number | ✅ |
 | US-29 | As anyone I see a child's **history across years** | Class, attendance %, results per year; open any past year | ✅ |
@@ -94,6 +95,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-46c | As the office I read **lists as tables** on a computer | Header in sight, lines between rows and columns, children ordered by name, class or GR number, a click on a row opens it; rows on a phone | ✅ |
 | US-47 | As a principal I print **report cards** | One page per child, for a term or the whole year (terms side by side), with total, attendance and signatures, A4 portrait; **a whole class in one go** | ✅ |
 | US-47a | As a teacher I fill in **the school's own card** (गुणपत्रिका) and print it exactly as the school designed it | Marks → Report card, for Senior KG and Std 8–10: अ, ब, क for every line and term, empty lines filled with one tap or like last term, then the next child; name, photo, attendance, weight and height come by themselves; six A4 pages per child, one child or the whole class | ✅ |
+| US-47c | As a trust owner I decide **what each role may do** and add **roles of my own** | Teachers & staff → Roles and permissions: ticks for principal, office and teacher with a way back to the usual ones; own roles for the own classes or the whole school; it counts at once in all schools; the owner cannot be locked out | ✅ |
 | US-47b | As a teacher or principal I see the **results of a class** | Children × subjects with total, percent and attendance; missing marks in orange with the way to them; all classes in one table with the teacher to ask; print on one page, Excel | ✅ |
 | US-47c | As a teacher or clerk I give **roll numbers to a whole class** | Only children without one, or everybody anew by name, girls or boys first; a new child gets the next number; a new year numbers its classes by itself | ✅ |
 | US-48 | As an admin I see an **activity log** | Who did what and when, with dates, numbers and reasons in the reader's language (2-year retention); filter by person and kind of change; page through history | ✅ |

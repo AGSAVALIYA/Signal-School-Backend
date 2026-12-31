@@ -2,7 +2,8 @@ const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const JWT_KEY = require('../config/jwtKey');
 const { can } = require('../config/permissions');
-const { User, UserSchool, School, AcademicYear } = require('../db/models');
+const { User, UserSchool, StaffRole, School, AcademicYear } = require('../db/models');
+const { rolesOf, withPermissions } = require('../modules/roles/roles.service');
 const { AppError, forbidden } = require('../utils/errors');
 
 const unauth = (code = 'UNAUTHENTICATED') => new AppError(401, code);
@@ -39,6 +40,7 @@ const forgetAll = () => Object.values(cached).forEach((c) => c.forget());
 for (const [model, memo, key] of [
   [User, cached.users, 'id'],
   [UserSchool, cached.users, 'userId'],
+  [StaffRole, cached.users, null], // everybody with this role
   [School, cached.schools, 'id'],
   [AcademicYear, cached.years, null],
 ]) {
@@ -75,8 +77,13 @@ async function authenticate(req, _res, next) {
   }
   const found = await cached.users.get(payload.sub, async () => {
     const user = await User.findByPk(payload.sub, { raw: true });
+    if (!user) return null;
     // Being on the staff list of a school without teaching there (`support`) opens nothing.
-    return user && { user, memberships: await UserSchool.findAll({ where: { userId: user.id, role: { [Op.ne]: 'support' } }, raw: true }) };
+    const [memberships, roles] = await Promise.all([
+      UserSchool.findAll({ where: { userId: user.id, role: { [Op.ne]: 'support' } }, raw: true }),
+      rolesOf(user.organizationId),
+    ]);
+    return { user, memberships: withPermissions(memberships, roles) };
   });
   if (!found || found.user.status !== 'active' || found.user.tokenVersion !== payload.tv) throw unauth('SESSION_EXPIRED');
   req.user = build(User, found.user);
@@ -95,6 +102,7 @@ async function schoolScope(req, _res, next) {
   if (!school || school.status !== 'active') throw forbidden();
   req.school = school;
   req.role = m.role;
+  req.permissions = m.permissions;
   next();
 }
 
@@ -110,7 +118,7 @@ const yearScope = ({ required = true } = {}) =>
 
 const requirePerm = (perm) =>
   function checkPermission(req, _res, next) {
-    if (!can(req.role, perm)) throw forbidden();
+    if (!can(req, perm)) throw forbidden();
     next();
   };
 

@@ -1,4 +1,5 @@
 // Single source of truth for who may do what. Roles are per school (user_schools.role).
+// A trust can change what the built-in roles may do and add roles of its own (staff_roles): then this is only the standard.
 // `support` is staff who do not teach (helpers, drivers, cooks): in the list of staff, without a login and without any permission.
 const ROLES = ['owner', 'admin', 'clerk', 'teacher', 'support'];
 
@@ -25,6 +26,40 @@ const P = {
 
 const STAFF = ['owner', 'admin']; // roles that bypass teacher section assignment checks
 
-const can = (role, perm) => Boolean(P[perm] && P[perm].includes(role));
+// What a role can be given. The owner always has everything, so that nobody can lock everybody out; managing the trust and its roles
+// is only for owners. Those who work with their own classes cannot get what concerns the whole school.
+const EVERYTHING = Object.keys(P);
+const OFFERED = {
+  school: EVERYTHING.filter((perm) => perm !== 'org.manage'),
+  classes: [
+    'students.write',
+    'attendance.write',
+    'diary.write',
+    'health.write',
+    'syllabus.complete',
+    'syllabus.edit',
+    'marks.write',
+    'books.manage',
+    'reports.view',
+  ],
+};
+const EDITABLE = ['admin', 'clerk', 'teacher'];
+const scopeOf = (role) => (role === 'teacher' ? 'classes' : 'school');
+const standard = (role) => EVERYTHING.filter((perm) => P[perm].includes(role));
 
-module.exports = { ROLES, P, STAFF, can };
+// What somebody may do with a role. `own`: the row of staff_roles that belongs to it, a role of the trust or what it changed.
+function permissionsOf(role, own) {
+  if (role === 'support') return [];
+  if (role === 'owner' || !own) return standard(role);
+  const usual = own.builtin ? standard(role) : [];
+  return OFFERED[scopeOf(role)].filter((perm) => own.permissions[perm] ?? usual.includes(perm));
+}
+
+// `who`: a request, a membership (both have `permissions`) or the name of a built-in role.
+const can = (who, perm) => (typeof who === 'string' ? standard(who) : (who.permissions ?? [])).includes(perm);
+
+// The rights that run a school. Nobody gives a role, or gets into the account of somebody, with one of these that they do not have.
+const POWERS = ['org.manage', 'school.manage', 'years.manage', 'structure.manage', 'users.manage', 'audit.view'];
+const mayManage = (who, theirs) => POWERS.every((perm) => !theirs.includes(perm) || can(who, perm));
+
+module.exports = { ROLES, P, STAFF, EDITABLE, OFFERED, scopeOf, standard, permissionsOf, can, mayManage };

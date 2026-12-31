@@ -82,9 +82,22 @@ module.exports = (sequelize, DT) => {
       userId: { type: DT.INTEGER, allowNull: false },
       schoolId: { type: DT.INTEGER, allowNull: false },
       role: { type: DT.TEXT, allowNull: false },
+      staffRoleId: DT.INTEGER,
       isDefault: { type: DT.BOOLEAN, defaultValue: false },
     },
     { tableName: 'user_schools' },
+  );
+
+  const StaffRole = sequelize.define(
+    'StaffRole',
+    {
+      organizationId: { type: DT.INTEGER, allowNull: false },
+      builtin: DT.TEXT,
+      name: DT.TEXT,
+      scope: DT.TEXT,
+      permissions: { type: DT.JSONB, defaultValue: {} },
+    },
+    { tableName: 'staff_roles' },
   );
 
   const RefreshToken = sequelize.define(
@@ -99,5 +112,5 @@ module.exports = (sequelize, DT) => {
     { tableName: 'refresh_tokens' },
   );
 
-  return { Organization, School, User, UserSchool, RefreshToken };
+  return { Organization, School, User, UserSchool, StaffRole, RefreshToken };
 };

@@ -16,7 +16,7 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
   next page until you have `total` rows; a larger `pageSize` is cut to 100.
 - Dates are `YYYY-MM-DD` in the school's timezone (default Asia/Kolkata); a day that does not exist is `INVALID_DATE`.
 - Rate limits: 600 requests/min per IP overall, besides them 12,000 pictures of book pages; 20 *failed* logins / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
-- `Idempotency-Key: <8–80 letters, digits, - or _>` (optional) on `POST /students`, `POST /students-import`, `POST /users`,
+- `Idempotency-Key: <8–80 letters, digits, - or _>` (optional) on `POST /students`, `POST /students-import`, `POST /users`, `POST /roles`,
   `POST /books` and `POST /schools`: sent again with the same key by the same user within a week, the request returns the first result instead of
   adding the children, person or school twice.
 - Responses over 1 KB are gzip-compressed when the client accepts it.
@@ -55,7 +55,8 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 `owner` (trust), `admin` (principal), `clerk` (office), `teacher`, and `support`: staff who do not teach. They stand in the list of staff, have no
 permission, and nobody logs in as `support`: somebody who is only that in all their schools gets `403 NO_SCHOOL`, and for others the
 school in which they are `support` is not among their schools. The full matrix is in
-[`src/config/permissions.js`](../src/config/permissions.js). Teachers additionally write only to classes/subjects
+[`src/config/permissions.js`](../src/config/permissions.js); it is the **standard**, which a trust can change, and it can add roles of its own (`/roles`). `GET /me`
+says for every school what the person may do (`permissions`) and how the role is called (`roleName`; null for a built-in one). Teachers additionally write only to classes/subjects
 assigned to them; owners and admins bypass assignment checks.
 
 ## Endpoints
@@ -91,9 +92,13 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 |---|---|---|---|
 | GET | `/users` | any | `role`, `status`, `q` (name; for those who manage staff also mobile, email and login name). Paged when `page` is sent, else everybody. Teachers get names only |
 | GET | `/users/:id` | any | one member of this school; teachers get the name only |
-| POST | `/users` | owner, admin | `role`, `name` and at least one of `phone`, `email`, `username` (login name: 3–40 of `a-z 0-9 . _ -` with a letter; lower case), which `support` does not need. Returns `tempPassword` once (null when an existing trust user is linked, and for `support`). A login name that is taken links only somebody with the same name, else `DUPLICATE`. Repeated with the same `Idempotency-Key`: a new `tempPassword` while the first login is still to come |
+| POST | `/users` | owner, admin | `role` or `staffRoleId` (a role of the trust), `name` and at least one of `phone`, `email`, `username` (login name: 3–40 of `a-z 0-9 . _ -` with a letter; lower case), which `support` does not need. Returns `tempPassword` once (null when an existing trust user is linked, and for `support`). A login name that is taken links only somebody with the same name, else `DUPLICATE`. Repeated with the same `Idempotency-Key`: a new `tempPassword` while the first login is still to come |
 | PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile, email and login name cannot all be empty, except for `support`. Somebody who becomes `support` is logged out; somebody who was `support` gets a first password with `/reset-password` |
 | POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner; someone who also works in another school: only by an owner or an admin of all their schools (`403 SHARED_ACCOUNT`). The same rule protects email, phone and login name in `PATCH`. No password for somebody who is only `support` (`403 NO_SCHOOL`) |
+| GET | `/roles` | those who manage staff | `{ roles [{ id, role, name, scope, permissions, standard?, people, mayGive }], offered }`: the built-in roles (`id` null) and those of the trust. `scope`: `classes` (own classes) or `school`; `offered`: what a role of each scope can get |
+| PUT | `/roles/:role` | owner | `{ permissions }` of `admin`, `clerk` or `teacher`, for all schools of the trust. The owner always has everything |
+| POST / PATCH | `/roles`, `/roles/:id` | owner | `{ name, scope, permissions }`: a role of the trust. POST takes an `Idempotency-Key` |
+| DELETE | `/roles/:id` | owner | `409 IN_USE` while somebody has it |
 | GET | `/users/:id/activity` | owner, admin | paged |
 | GET | `/assignments` | any | `userId`, `classSectionId` |
 | POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; not for `support`; closed years are refused |
@@ -187,7 +192,9 @@ which the book itself prints 1. The web app finds the page for a topic by itself
 
 `/report-cards` of a class with such a card also has `form`, and per child `photoUrl`, `answers` and `months` (`{ "7": { present, absent, weight, height } }`, by calendar month).
 | GET / POST | `/students/:id/health` | any / teacher, clerk, admin, owner |
-| DELETE | `/health/:id` | author, admin, owner |
+| DELETE | `/health/:id` | author, admin, owner | with its files |
+| POST | `/health/:id/files` | author, admin, owner | multipart `file`: a photo or a PDF, up to 8 MB, at most 6 for a check-up. `{ id, kind, name, url, thumbUrl }`; the same stand as `files` in `GET /students/:id/health`. A check-up without anything written is sent with `withFiles: true` |
+| DELETE | `/health/files/:id` | author, admin, owner | |
 | GET | `/health/follow-ups` (paged; class and picture, longest waiting first) | any |
 | GET | `/search` | any | `q` (1–100 letters). Up to 6 of each kind, best first: `{ students [{ id, name, grNumber, status, sectionName, thumbUrl }], staff, sections, subjects, topics, holidays, activities, years }`. Every word must begin a word of the name (children also by GR number or a guardian's phone); names of subjects in all languages. `staff` and `years` only for those who manage them, `activities` for the office. Phone numbers are never in the answer |
 | GET | `/dashboard` | any (web app: office roles) — counts, today, trend, at-risk (< 75%), `consecutiveAbsences` (latest 3+ marked days absent), syllabus, birthdays, `counts.healthFollowUps`, `counts.withoutClass` (see `/academic-years/:id/unplaced`), `counts.withoutTeacher` and `counts.withoutSubjects` (classes) |

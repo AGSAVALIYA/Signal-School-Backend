@@ -2,7 +2,7 @@ const { Op, QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const { AppError, badRequest } = require('../../utils/errors');
 const { todayIn, addDays, daysInMonth, weekday } = require('../../utils/dates');
-const { isStaff, assertYearWritable } = require('../../utils/scope');
+const { wholeSchool, assertYearWritable } = require('../../utils/scope');
 const { can } = require('../../config/permissions');
 const storage = require('../../utils/storage');
 const { IN_CLASS, inClass, countedDays } = require('../../utils/enrollment');
@@ -22,7 +22,7 @@ function lockReason(req, year, date) {
   if (date < year.startDate || date > year.endDate) return 'DATE_OUTSIDE_YEAR';
   const unlocked = year.unlockedUntil && new Date(year.unlockedUntil) > new Date();
   if (year.status === 'closed' && !unlocked) return 'YEAR_CLOSED';
-  if (!isStaff(req) && date < addDays(today, -req.school.attendanceEditDays)) return 'ATTENDANCE_LOCKED';
+  if (!can(req, 'attendance.override') && date < addDays(today, -req.school.attendanceEditDays)) return 'ATTENDANCE_LOCKED';
   return null;
 }
 
@@ -53,11 +53,11 @@ async function getSheet(req, section, date) {
     m.Attendance.findAll({ where: { classSectionId: section.id, date }, attributes: ['studentId', 'status', 'remark'], raw: true }),
     m.AttendanceSession.findOne({ where: { classSectionId: section.id, date }, raw: true }),
     holidayOn(req.school, date),
-    isStaff(req) || m.TeacherAssignment.count({ where: { userId: req.user.id, classSectionId: section.id } }),
+    wholeSchool(req) || m.TeacherAssignment.count({ where: { userId: req.user.id, classSectionId: section.id } }),
   ]);
   const byStudent = Object.fromEntries(marks.map((a) => [a.studentId, a]));
   // The office can look at attendance but not take it, and a teacher takes it only for their own classes.
-  const noRight = can(req.role, 'attendance.write') ? !own && 'OTHER_CLASS' : 'VIEW_ONLY';
+  const noRight = can(req, 'attendance.write') ? !own && 'OTHER_CLASS' : 'VIEW_ONLY';
   const reason = noRight || lockReason(req, year, date);
   return {
     section: { id: section.id, name: section.name },

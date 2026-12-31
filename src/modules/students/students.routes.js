@@ -9,7 +9,7 @@ const svc = require('./students.service');
 const imp = require('./import.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
-const { findInSchool, assertSectionWrite, assertYearWritable, isStaff } = require('../../utils/scope');
+const { findInSchool, assertSectionWrite, assertYearWritable, wholeSchool } = require('../../utils/scope');
 const { badRequest, conflict } = require('../../utils/errors');
 const { page, safeName } = require('../../utils/http');
 const xlsx = require('../../utils/xlsx');
@@ -82,7 +82,6 @@ const rollTaken = (rollNumber, owner) =>
   conflict('ROLL_TAKEN', { params: { roll: rollNumber, name: owner.Student.name }, fields: { rollNumber: 'DUPLICATE' } });
 
 // The office (clerk) keeps every child's record; teachers only those in their own classes.
-const assertStudentWrite = (req, sectionId) => (req.role === 'clerk' ? undefined : assertSectionWrite(req, sectionId));
 
 async function loadStudent(req, id) {
   const student = await findInSchool(m.Student, id, req, { include: [enrollmentInclude(req.year?.id ?? 0)] });
@@ -196,7 +195,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
   const { classSectionId, rollNumber, ...fields } = req.v.body;
   const section = await findInSchool(m.ClassSection, classSectionId, req, { include: [m.AcademicYear] });
   assertYearWritable(section.AcademicYear);
-  await assertStudentWrite(req, section.id);
+  await assertSectionWrite(req, section.id);
   assertDates(req, fields);
   const { result, repeated } = await once(req, async (transaction) => {
     const owner = rollNumber && (await rollOwner(section.id, rollNumber));
@@ -289,8 +288,8 @@ router.get('/students/:id/attendance', validate({ query: z.object({ month: zMont
 router.patch('/students/:id', requirePerm('students.write'), yearScope(), validate({ body: updateBody }), async (req, res) => {
   const { student, enrollment } = await loadStudent(req, req.params.id);
   const { classSectionId, rollNumber, activityIds, ...fields } = req.v.body;
-  if (enrollment) await assertStudentWrite(req, enrollment.classSectionId);
-  else if (!isStaff(req) && req.role !== 'clerk') throw badRequest('VALIDATION');
+  if (enrollment) await assertSectionWrite(req, enrollment.classSectionId);
+  else if (!wholeSchool(req)) throw badRequest('VALIDATION');
   // Only what changes is checked, together with what stays: a mistake of years ago must not block a new phone number.
   if (['dob', 'admissionDate'].some((k) => fields[k] && fields[k] !== student[k])) assertDates(req, { ...student.toJSON(), ...fields });
   // Everything that may refuse the change comes before the transaction (which should hold its connection only briefly).
@@ -298,7 +297,7 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   if (enrollment && classSectionId && classSectionId !== enrollment.classSectionId) {
     const target = await findInSchool(m.ClassSection, classSectionId, req);
     if (target.academicYearId !== enrollment.academicYearId) throw badRequest('VALIDATION', { fields: { classSectionId: 'INVALID' } });
-    await assertStudentWrite(req, target.id);
+    await assertSectionWrite(req, target.id);
     place.classSectionId = classSectionId;
   }
   if (enrollment && rollNumber !== undefined && rollNumber !== enrollment.rollNumber) place.rollNumber = rollNumber;
@@ -325,7 +324,7 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
 
 router.post('/students/:id/photo', requirePerm('students.write'), yearScope({ required: false }), upload.image(), async (req, res) => {
   const { student, enrollment } = await loadStudent(req, req.params.id);
-  if (enrollment) await assertStudentWrite(req, enrollment.classSectionId);
+  if (enrollment) await assertSectionWrite(req, enrollment.classSectionId);
   await storage.replaceImage({ buffer: req.file.buffer, oldKey: student.photoKey, folder: `students/${req.school.id}`, thumb: true }, (photoKey) =>
     student.update({ photoKey }),
   );

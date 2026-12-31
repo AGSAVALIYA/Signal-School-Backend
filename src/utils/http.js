@@ -20,6 +20,16 @@ function searchTerms(q) {
 
 // Characters that Excel refuses in sheet names and that file names cannot hold (a year may be called "2026/27").
 const safeName = (name) => String(name).replace(/[\\/?*[\]:<>|"]/g, '-');
+// The name of an uploaded file as the person knows it. (The upload library reads it as Latin letters, which breaks अहवाल.pdf.)
+const originalName = (file) => {
+  const name = Buffer.from(file.originalname ?? '', 'latin1').toString('utf8');
+  return (
+    safeName(name.includes('\uFFFD') ? file.originalname : name)
+      .replace(/\p{Cc}/gu, '')
+      .trim()
+      .slice(-120) || 'file'
+  );
+};
 const sheetName = (name) =>
   safeName(name)
     .slice(0, 31)
@@ -27,4 +37,4 @@ const sheetName = (name) =>
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
-module.exports = { page, pick, likeSafe, searchTerms, safeName, sheetName };
+module.exports = { page, pick, likeSafe, searchTerms, safeName, sheetName, originalName };

@@ -61,5 +61,18 @@ module.exports = (sequelize, DT) => {
     { tableName: 'health_checks' },
   );
 
-  return { Student, Enrollment, HealthCheck };
+  const HealthFile = sequelize.define(
+    'HealthFile',
+    {
+      schoolId: { type: DT.INTEGER, allowNull: false },
+      healthCheckId: { type: DT.INTEGER, allowNull: false },
+      kind: { type: DT.TEXT, allowNull: false },
+      name: { type: DT.TEXT, allowNull: false },
+      key: { type: DT.TEXT, allowNull: false },
+      createdBy: DT.INTEGER,
+    },
+    { tableName: 'health_files' },
+  );
+
+  return { Student, Enrollment, HealthCheck, HealthFile };
 };

@@ -24,6 +24,8 @@ const RELEASED = {
   '0012-plan-by-month': 'be9b5599ecdace57',
   '0013-books': '2428c2b2c89f919d',
   '0014-report-forms': 'e8d68662b78d6ad1',
+  '0015-staff-roles': 'db723f5ccf2d2d99',
+  '0016-health-files': '7ea67bf8e6720cf1',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {

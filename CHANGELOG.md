@@ -5,6 +5,17 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Roles and permissions
+
+- **A trust decides what its roles may do** (`PUT /roles/:role`) **and adds roles of its own** (`POST /roles`), for the own classes or the whole school. Migration
+  `0015-staff-roles`: nothing changes for anybody until an owner changes something.
+- `GET /me` says what the person may do in every school. Nobody can give a role, or change the account of somebody, that runs more of the school than they do.
+- Changing attendance of locked days is a right of its own (`attendance.override`).
+
+### Photos and PDFs for health check-ups
+
+- `POST /health/:id/files`: up to six photos or PDFs for a check-up, `DELETE /health/files/:id`. Migration `0016-health-files`.
+
 ### The school's own report card
 
 - **`GET` and `PUT /report-forms`**: what teachers fill in on the printed card (गुणपत्रिका) of Senior KG and Std 8–10, by place on the card. Migration `0014-report-forms`

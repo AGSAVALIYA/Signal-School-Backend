@@ -44,7 +44,7 @@ const isForLevel = (book, level) => !book.levels.length || book.levels.some((l) 
 
 // The books somebody may see: those of all schools of the organization and those of this school.
 const visible = (req) => ({ organizationId: req.school.organizationId, schoolId: { [Op.or]: [null, req.school.id] } });
-const mayEdit = (req, book) => can(req.role, 'books.manage') && (book.schoolId !== null || req.role === 'owner');
+const mayEdit = (req, book) => can(req, 'books.manage') && (book.schoolId !== null || req.role === 'owner');
 
 // The same 404 for a book of another school, one that does not exist and one that is not finished yet.
 async function findBook(req, id) {
