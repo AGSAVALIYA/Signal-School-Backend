@@ -212,6 +212,9 @@ If the person also works in another school of the trust, only the trust owner ca
 ### Forgotten password
 **Teachers & staff** → the person → **Reset password** → **Copy message**, and give it to that person. The new password is shown only once.
 
+A principal's password is reset by the owner, an owner's by another owner. Is the only owner locked out, whoever looks after the server runs
+`sudo sh scripts/stack.sh reset-password 98XXXXXXXX` there and gets a temporary password.
+
 ### Several schools (trust owner)
 Tap the **name of the school** at the top to work in another one.
 **School settings → All schools** shows every school of the trust. **Work in this school** opens another one; schools can be

@@ -5,6 +5,10 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Locked out
+
+- `stack.sh reset-password <login>` gives a new temporary password on the server, for when the only owner forgot it.
+
 ### Books, login names, and staff who do not teach
 
 - **Textbooks in the app.** `GET /books` and `/books/:id/pages/:n`: every page as a picture in three sizes, for one school or all schools of the trust, and

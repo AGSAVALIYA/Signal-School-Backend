@@ -12,6 +12,7 @@
 #                                 the database; with real accounts in it only with --replace; --check only checks the file)
 #   npm run stack -- add additions.tar [--check]     staff and books for a server in use (backs up, then only adds; prints the new logins)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
+#   npm run stack -- reset-password 98XXXXXXXX     a new temporary password, e.g. for the only owner (phone, email or login name)
 #   npm run stack -- logs | ps | down
 #   npm run stack -- down -v      also DELETES the database and the photos, for a fresh start (backs up and asks first)
 #
@@ -214,6 +215,10 @@ case "$cmd" in
       node scripts/add-to-school.js "$dir" "$@"' add "$@" < "$data"
     ;;
   owner) compose exec api node scripts/create-owner.js "$@" ;;
+  reset-password)
+    [ -n "${1:-}" ] || { echo "Usage: npm run stack -- reset-password 98XXXXXXXX   (the phone number, email or login name)" >&2; exit 1; }
+    compose exec -T api node scripts/reset-password.js --login "$1"
+    ;;
   thumbnails) compose exec api node scripts/make-thumbnails.js ;;
   logs) if [ -t 1 ]; then compose logs -f "$@"; else compose logs "$@"; fi ;; # follow only in a terminal
   ps) compose ps ;;
@@ -230,7 +235,7 @@ case "$cmd" in
     compose down --remove-orphans "$@" # also what an older version had started (Redis)
     ;;
   *)
-    echo "Usage: npm run stack -- [up|update|backup|restore …|demo|qa|load …|add …|owner …|thumbnails|logs|ps|down]" >&2
+    echo "Usage: npm run stack -- [up|update|backup|restore …|demo|qa|load …|add …|owner …|reset-password …|thumbnails|logs|ps|down]" >&2
     exit 1
     ;;
 esac
