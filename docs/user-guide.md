@@ -158,6 +158,7 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 - **Attendance → Attendance register**: choose **Day**, **Week**, **Month** or **Other dates** and one class or **All classes**. The
   arrows go to the time before and after. **Download Excel** gives the whole of it as a file, **Print / Save PDF** prints it; a
   month of one class fits on one page (A4, lying).
+- **All classes** in the attendance register shows the school in one table and below it the whole register of every class. **Print** gives a page for each class.
 - **Students → Download Excel**: the children that the list shows at that moment (one class, a search, or all).
 - **Marks → Results → All report cards**: a whole class in one go. One child: the child's page → **Open report card** → choose the term → **Print**.
 - **Marks → Results** (office: **Results** in the menu): the marks of a class with totals, printed or as Excel.
