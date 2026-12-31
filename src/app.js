@@ -27,6 +27,11 @@ const limiter = (limit, skip) =>
 function createApp() {
   const app = express();
   app.set('trust proxy', 1);
+  // Some attendance machines have no path in their address and say in a header what they want (modules/staff-attendance/fk.js).
+  app.use((req, _res, next) => {
+    if (req.method === 'POST' && req.headers.request_code && req.headers.dev_id) req.url = '/iclock/fk';
+    next();
+  });
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   const origins = env.CORS_ORIGINS.split(',').map((o) => o.trim());
   app.use(

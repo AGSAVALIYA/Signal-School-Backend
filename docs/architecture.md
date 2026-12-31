@@ -110,6 +110,9 @@ the words of ZKTeco's "ADMS" or "cloud server" protocol, which eSSL and others u
 
 - A machine says only its serial number, so somebody has to add that first. Then it is asked, one question each time it calls, for its people and all punches since three
   years ago. The same punch sent twice is one row.
+- Two languages are understood. Machines with a "Cloud ID" that call themselves `fk_device` speak **FKWeb** (`fk.js`): a POST without a path, what it wants in the headers
+  `request_code`, `dev_id` and `trans_id`, the body a length and JSON. nginx (`underscores_in_headers`) and `src/app.js` lead it to `/iclock/fk`. A proxy in front must pass
+  these headers on. Its old punches come only when it sends them as a list; in another form `problem` says how large they are.
 - Punches are kept as the machine sent them (number and time on its clock). Who that is stands in `machine_people.user_id`, so linking somebody later counts for all old
   punches, and in, out and between are worked out when somebody looks.
 - Removing a machine only sets `removed_at`; its punches still count.

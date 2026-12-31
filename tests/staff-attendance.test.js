@@ -2,6 +2,7 @@ const ExcelJS = require('exceljs');
 const { api, as, reset, close, makeSchool, today, m } = require('./helpers');
 const { addDays } = require('../src/utils/dates');
 const { plainSerial, readPunches, readPeople, fetchCommands, zoneOf } = require('../src/modules/staff-attendance/machine');
+const fk = require('../src/modules/staff-attendance/fk');
 const { dayOf } = require('../src/modules/staff-attendance/staffAttendance.service');
 
 let A;
@@ -166,6 +167,84 @@ test('absent is said only when it can be known', async () => {
   await book.xlsx.load(res.body);
   expect(book.worksheets.map((w) => w.name)).toEqual(['Register', 'All days']);
   expect(book.getWorksheet('All days').getRow(2).values.slice(1, 4)).toEqual([at(-6), 'Teacher C', '09:00']);
+});
+
+describe('a machine that speaks FKWeb', () => {
+  // As it calls: a POST without a path, everything in the headers, and pictures after the JSON.
+  const call = (serial, code, data, more = {}) => {
+    const body = data ? Buffer.concat([fk.frame(data), Buffer.from([4, 0, 0, 0, 0xff, 0xd8, 0x7b, 0x7d])]) : Buffer.alloc(0);
+    return api()
+      .post('/')
+      .set({ request_code: code, dev_id: serial, trans_id: '77', 'Content-Type': 'application/octet-stream', ...more })
+      .send(body)
+      .buffer()
+      .parse((r, done) => {
+        const parts = [];
+        r.on('data', (x) => parts.push(x)).on('end', () => done(null, Buffer.concat(parts)));
+      });
+  };
+  const said = (res) => [res.status, res.headers.response_code, res.headers.cmd_code, fk.readJson(res.body)];
+
+  test('is asked for its old punches, sends new ones, and tells the names of new numbers', async () => {
+    const S = await makeSchool('F');
+    expect((await call('CLOUD0000X', 'receive_cmd')).status).toBe(404);
+    const { serial, id } = await connect(S);
+    const [status, code, command, data] = said(await call(serial, 'receive_cmd', { fk_name: 'fk_device', fk_time: '20261231105834' }));
+    expect([status, code, command]).toEqual([200, 'OK', 'GET_LOG_DATA']);
+    expect(data).toEqual({ begin_time: expect.stringMatching(/^\d{4}0101000000$/), end_time: expect.stringMatching(/235959$/) });
+    expect(said(await call(serial, 'receive_cmd'))).toEqual([200, 'ERROR_NO_CMD', undefined, null]);
+
+    const at = (time) => `${day.replaceAll('-', '')}${time}`;
+    const punch = (time, more) =>
+      call(serial, 'realtime_glog', {
+        fk_bin_data_lib: 'FKDataHS102',
+        user_id: '12',
+        io_time: at(time),
+        verify_mode: ['FACE'],
+        io_mode: 1,
+        log_image: 'BIN_1',
+        ...more,
+      });
+    const first = await punch('095811');
+    expect([first.headers.response_code, first.headers.trans_id, first.headers['content-length']]).toEqual(['OK', '77', '0']);
+    await punch('095811'); // sent again
+    await punch('181500');
+    await punch('100000', { user_id: '0' }); // somebody it does not know
+    // The new number has no name yet: it is asked for it, once.
+    expect(said(await call(serial, 'receive_cmd')).slice(2)).toEqual(['GET_USER_INFO', { user_id: '12' }]);
+    expect(said(await call(serial, 'receive_cmd'))[1]).toBe('ERROR_NO_CMD');
+    await call(
+      serial,
+      'send_cmd_result',
+      { user_id: '12', user_name: 'Asha Patel', enroll_data_array: [{ backup_number: 0, enroll_data: 'BIN_1' }] },
+      { cmd_return_code: 'OK' },
+    );
+    await call(serial, 'realtime_enroll_data', { user_id: '13', user_name: 'राहुल', user_privilege: 'USER' });
+    // Old punches as a list.
+    await call(serial, 'send_cmd_result', { log_count: 1, log_array: [{ user_id: 13, io_time: at('090000') }] }, { cmd_return_code: 'OK' });
+
+    const { data: found } = await people(S);
+    expect(found.map((p) => [p.number, p.name, p.lastPunchAt])).toEqual([
+      ['12', 'Asha Patel', `${day}T18:15`],
+      ['13', 'राहुल', `${day}T09:00`],
+    ]);
+    await link(S, [{ id: found[0].id, userId: S.teacher.user.id }]);
+    expect((await register(S, day)).staff.find((p) => p.userId === S.teacher.user.id).days[day]).toMatchObject({ in: '09:58', out: '18:15' });
+    const [state] = (await as(S.admin).get(`${base}/machines`)).body.data;
+    expect(state).toMatchObject({ id, connected: true, punches: 3, people: 2, problem: null });
+  });
+
+  test('says what it sent when that is not understood, without who it is about', async () => {
+    const { serial, id } = await connect(A, 'Other');
+    const problem = async () => (await m.StaffMachine.findByPk(id)).problem;
+    expect((await call(serial, 'realtime_glog', { user_id: '5', io_time: 'yesterday' })).headers.response_code).toBe('OK');
+    expect(await problem()).toBe('punch not understood (user_id io_time)');
+    await call(serial, 'send_cmd_result', { log_count: 40, one_log_size: 12, log_array: 'BIN_1' }, { cmd_return_code: 'OK', dev_model: 'N-F22' });
+    expect(await problem()).toBe('old punches in another form (40 of 12 bytes, N-F22)');
+    await call(serial, 'realtime_door_status', { x: 1 });
+    expect(await problem()).toBe('POST realtime_door_status');
+    expect((await api().post('/iclock/fk').set({ request_code: 'realtime_glog', dev_id: serial }).send(Buffer.from('rubbish'))).status).toBe(200);
+  });
 });
 
 test('a machine that is removed is refused, its attendance stays, and it can come back', async () => {

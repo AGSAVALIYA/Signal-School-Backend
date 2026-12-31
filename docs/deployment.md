@@ -70,6 +70,8 @@ server {
   add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https://*.amazonaws.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
 
   location /api/  { proxy_pass http://127.0.0.1:3000; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme; }
+  underscores_in_headers on;   # attendance machines that speak FKWeb have no path in their address
+  if ($http_request_code) { rewrite ^ /iclock/fk last; }
   location /files/ { proxy_pass http://127.0.0.1:3000; }
   location /iclock/ { proxy_pass http://127.0.0.1:3000; proxy_set_header X-Forwarded-For $remote_addr; client_max_body_size 20m; }
   location /health { proxy_pass http://127.0.0.1:3000; }
@@ -90,6 +92,7 @@ too: behind Cloudflare, leave **Always Use HTTPS** off (or make an exception for
 
 ```bash
 curl -i "http://<address of the app>/iclock/cdata?SN=TEST&options=all"     # right: 404 "Unknown machine". Wrong: 301, or a web page
+curl -i -X POST -H "request_code: receive_cmd" -H "dev_id: TEST" "http://<address of the app>/"   # right: 404 "Unknown machine"
 sudo sh scripts/stack.sh logs api | grep -i machine                          # a machine that calls with a number nobody has added
 sudo sh scripts/stack.sh logs web | grep iclock                              # every call of a machine
 ```

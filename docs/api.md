@@ -117,7 +117,7 @@ All of them need the right `staff.attendance` (owner, admin).
 | PUT | `/staff-attendance/people` | `{ links: [{ id, userId, ignored }] }`: who that is; `userId: null` nobody yet, with `ignored: true` nobody of the staff |
 
 **`/iclock/…`** (not under `/api/v1`, plain text, no login) is where the machines call, in ZKTeco's ADMS words: `GET cdata` (how shall I work?), `GET getrequest` (is there
-a question?), `POST cdata?table=ATTLOG` (punches), `POST cdata?table=OPERLOG` (people), `POST devicecmd`. `SN` is the serial number; one that no school has added gets 404.
+a question?), `POST cdata?table=ATTLOG` (punches), `POST cdata?table=OPERLOG` (people), `POST devicecmd`. `SN` is the serial number; one that no school has added gets 404. A POST with the headers `request_code` and `dev_id`, whatever its path, is from a machine that speaks FKWeb.
 
 ### Structure
 | Method | Path | Who |

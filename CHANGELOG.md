@@ -9,6 +9,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 - **Attendance machines** (ZKTeco/eSSL "ADMS" push) send punches to `/iclock/…`. `/staff-attendance`: in, out and between by day, month or person, as Excel too; linking the
   people of a machine with the staff. New right `staff.attendance` (owner, principal). Migration `0020-staff-machines` adds three tables and changes nothing else.
+- Machines that speak **FKWeb** (Cloud ID, `fk_device`) are understood as well as ADMS ones.
 - The activity log can be filtered by roles again.
 
 ### Names, papers and comments
