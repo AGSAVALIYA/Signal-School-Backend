@@ -15,6 +15,7 @@ const { isDate, todayIn } = require('../src/utils/dates');
 const { giveRolls } = require('../src/utils/rollNumbers');
 const { cleanDeep } = require('../src/utils/text');
 const { ownerFrom, readOptions, saveOwner } = require('./lib/owner');
+const realAccounts = require('./lib/realAccounts');
 
 const FORMAT = 'signal-school-data/1';
 const SHOWN = 30; // so many mistakes are listed at once
@@ -175,11 +176,9 @@ function describe(data, today = todayIn()) {
 
 // ---- The database ----
 
-const DEMO = '%@demo.test';
-
 async function clear(replace, transaction) {
   const select = (sql, replacements) => m.sequelize.query(sql, { replacements, transaction, type: QueryTypes.SELECT });
-  const [{ real }] = await select(`SELECT count(*)::int AS real FROM users WHERE email IS NULL OR email NOT LIKE :demo`, { demo: DEMO });
+  const real = await realAccounts(transaction);
   if (real && !replace)
     throw new Error(
       `This database is in use: it has ${real} ${real === 1 ? 'account that is' : 'accounts that are'} not from the demo. Nothing was changed.\n` +

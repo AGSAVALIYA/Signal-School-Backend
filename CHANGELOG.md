@@ -16,6 +16,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 - A new class takes over the subjects and the plan of another one (`POST /sections` with `likeId`). The new-year plan offers a class for a level that
   children move into and that has none yet.
 
+### Safe on a live server
+
+- `stack.sh demo` and `qa` refuse a database with real accounts and make a backup first. `down -v` makes a backup and asks before it deletes.
+- New: `stack.sh restore <file>` puts a backup back, as a whole or not at all, after a backup of the present state. `backup --photos` saves the photos too.
+- `update` says what to do when a new version does not start. Released migrations are checked for changes by a test.
+
 ### Start with your own data
 
 - **`npm run stack -- load data/school.json --name "…" --phone …`** replaces the demo data by the schools, classes, children and yearly plans of a file, after a

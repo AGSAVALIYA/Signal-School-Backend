@@ -3,15 +3,16 @@
 #
 #   npm run stack                 clone/update the web app, build, start, wait until healthy
 #   npm run stack -- update       back up the database, get the newest version, rebuild and restart
-#   npm run stack -- backup       only the backup: backups/signal-<date>.dump (private, git-ignored)
-#   npm run stack -- demo         also load demo data (WIPES the stack's database)
+#   npm run stack -- backup       only the backup: backups/signal-<date>.dump (private, git-ignored); with --photos the photos too
+#   npm run stack -- restore backups/signal-<date>.dump     puts the database back as it was (backs up the present one first)
+#   npm run stack -- demo         also load demo data (backs up, then WIPES the stack's database; refuses when it has real accounts)
 #   npm run stack -- qa           demo data plus the fixed children and logins of the manual QA pack (WIPES it too)
 #   npm run stack -- load data/school.json --name "Name" --phone 98XXXXXXXX
 #                                 your own schools, classes, plan and children instead of the demo (backs up, then REPLACES
 #                                 the database; with real accounts in it only with --replace; --check only checks the file)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
 #   npm run stack -- logs | ps | down
-#   npm run stack -- down -v      also deletes the database and the photos, for a fresh start
+#   npm run stack -- down -v      also DELETES the database and the photos, for a fresh start (backs up and asks first)
 #
 # Settings (environment or .env.stack): FRONTEND_REPO, FRONTEND_REF (default main), FRONTEND_DIR (use your own
 # checkout instead of cloning), WEB_PORT (default 18080), WEB_BIND
@@ -107,20 +108,64 @@ backup() {
   fi
 }
 
+backup_photos() {
+  file=backups/photos-$(date +%Y-%m-%d-%H%M%S).tgz
+  if (umask 077 && compose run --rm --no-deps -T api tar cz -C /data/uploads . > "$file.part") && [ -s "$file.part" ]; then
+    mv "$file.part" "$file"
+    echo "Photos: $PWD/$file"
+  else
+    rm -f "$file.part"
+    echo "The backup of the photos failed." >&2
+    exit 1
+  fi
+}
+
+# A backup into the empty database, as a whole or not at all.
+restore() {
+  compose exec -T db sh -c '
+    set -e
+    trap "rm -f /tmp/restore.sql" EXIT
+    echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" > /tmp/restore.sql
+    pg_restore --file=- >> /tmp/restore.sql
+    psql -U signal -d signal --quiet --single-transaction --set=ON_ERROR_STOP=1 --file=/tmp/restore.sql > /dev/null' < "$1"
+}
+
 cmd=${1:-up}
 [ $# -gt 0 ] && shift
 case "$cmd" in
   up) up ;;
-  backup) backup ;;
+  backup)
+    backup
+    [ "${1:-}" != --photos ] || backup_photos
+    ;;
+  restore)
+    data=${1:-}
+    [ -f "$data" ] || data=$CALLED_FROM/$data
+    [ -f "$data" ] || { echo "No file ${1:-given}. Usage: npm run stack -- restore backups/signal-<date>.dump" >&2; exit 1; }
+    backup # the way back, should this be the wrong file
+    compose stop api
+    if restore "$data"; then echo "Restored: $data"; else echo "The file could not be restored. The database is as it was." >&2; failed=yes; fi
+    compose up -d --wait # brings an older backup up to the present version
+    [ -z "${failed:-}" ] || exit 1
+    ;;
   update)
     backup
+    was=$(git rev-parse --short HEAD)
     git pull --ff-only
-    NEWEST=yes exec sh scripts/stack.sh up # the script itself may be a new one now
+    # The script itself may be a new one now.
+    NEWEST=yes sh scripts/stack.sh up || {
+      echo "The new version ($(git rev-parse --short HEAD), before: $was) did not start. Your data is safe: $PWD/$file" >&2
+      echo "What went wrong:  sh scripts/stack.sh logs api" >&2
+      exit 1
+    }
+    exit # not back into a script that git has just replaced
     ;;
   demo | qa)
     HINTS=no
     up # also when it runs already: the code may be newer than what runs
-    if [ "$cmd" = qa ]; then compose exec api node scripts/seed.js --force --qa; else compose exec api node scripts/seed.js --force; fi
+    backup
+    if [ "$cmd" = qa ]; then set -- --qa "$@"; fi
+    compose exec -T api node scripts/seed.js --force "$@"
     compose restart api # it remembers answers from the old data
     compose up -d --wait
     echo "Demo logins (password password123): owner@demo.test, principal@demo.test, clerk@demo.test, sunita@demo.test (teacher)"
@@ -150,9 +195,20 @@ case "$cmd" in
   thumbnails) compose exec api node scripts/make-thumbnails.js ;;
   logs) if [ -t 1 ]; then compose logs -f "$@"; else compose logs "$@"; fi ;; # follow only in a terminal
   ps) compose ps ;;
-  down) compose down --remove-orphans "$@" ;; # also what an older version had started (Redis)
+  down)
+    case " $* " in
+      *" -v "* | *" --volumes "*)
+        backup
+        echo "This DELETES the database and all photos of this server. The photos are not in the backup above." >&2
+        printf 'Type "delete" to go on: ' >&2
+        read -r answer || answer=
+        [ "$answer" = delete ] || { echo "Nothing was deleted." >&2; exit 1; }
+        ;;
+    esac
+    compose down --remove-orphans "$@" # also what an older version had started (Redis)
+    ;;
   *)
-    echo "Usage: npm run stack -- [up|update|backup|demo|qa|load …|owner …|thumbnails|logs|ps|down]" >&2
+    echo "Usage: npm run stack -- [up|update|backup|restore …|demo|qa|load …|owner …|thumbnails|logs|ps|down]" >&2
     exit 1
     ;;
 esac

@@ -14,6 +14,7 @@ const m = require('../src/db/models');
 const { hashPassword } = require('../src/modules/auth/auth.service');
 const storage = require('../src/utils/storage');
 const { todayIn, addDays } = require('../src/utils/dates');
+const realAccounts = require('./lib/realAccounts');
 const avatars = require('./demo/avatars');
 const C = require('./demo/content');
 const QA_DATA = require('./demo/qa');
@@ -561,6 +562,11 @@ async function activityLog(school, users, info) {
 async function seed() {
   if (process.env.NODE_ENV === 'production' && !process.argv.includes('--force'))
     throw new Error('Refusing to wipe a production database (pass --force if you really mean it)');
+  const real = process.env.NODE_ENV === 'production' && !process.argv.includes('--replace') && (await realAccounts());
+  if (real)
+    throw new Error(
+      `This database is in use: it has ${real} accounts that are not from the demo. The demo would DELETE everything in it. Nothing was changed.`,
+    );
   const started = Date.now();
   await m.sequelize.query(`TRUNCATE organizations RESTART IDENTITY CASCADE`);
   const pw = await hashPassword('password123');

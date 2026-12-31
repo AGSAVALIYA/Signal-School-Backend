@@ -95,11 +95,18 @@ With Docker:
 
 ```bash
 sh scripts/stack.sh backup                              # backups/signal-<date>.dump; old ones are kept until you delete them
-docker run --rm -v signal-school_uploads:/u -v /backups:/b alpine tar czf /b/uploads-$(date +%F).tgz -C /u .
-# restore
-docker compose --env-file .env.stack exec -T db pg_restore -U signal --clean --if-exists -d signal < backups/signal-2026-10-01-203000.dump
-docker compose --env-file .env.stack restart api        # it remembers answers from the old data
+sh scripts/stack.sh backup --photos                     # also backups/photos-<date>.tgz
+sh scripts/stack.sh restore backups/signal-2026-10-01-203000.dump     # backs up the present database first, then puts the old one back
 ```
+
+A server in use needs a backup every night, not only before updates. `sudo crontab -e`, with the folder of this repository:
+
+```
+30 1 * * *  cd /opt/Signal-School-Backend && sh scripts/stack.sh backup >> backups/log 2>&1
+0 2 * * 0   cd /opt/Signal-School-Backend && sh scripts/stack.sh backup --photos >> backups/log 2>&1
+```
+
+Copy `backups/` to another place now and then: a broken disk takes both.
 
 Test a restore on a spare database once per term. Encrypt backups that leave the server.
 
@@ -112,8 +119,9 @@ Test a restore on a spare database once per term. Encrypt backups that leave the
    load removed code reload themselves once.
 
 With Docker: `sh scripts/stack.sh update` (or `npm run stack -- update`). It backs up the database to `backups/`, pulls the newest
-version of both repositories, rebuilds and restarts; migrations run when the API container starts. When the backup fails, it stops
-before it changes anything.
+version of both repositories, rebuilds and restarts; migrations run when the API container starts, each as a whole or not at all. When the backup fails, it stops
+before it changes anything. Data, photos and logins stay. `demo` and `qa` refuse a database with real accounts, and `load` needs
+`--replace` for it.
 
 **From PostgreSQL 16 (stacks started before January 2027).** A newer PostgreSQL cannot read the files of an older one, so version 19 has a
 volume of its own and starts empty; the old volume stays as it is. To take real data over, after `sh scripts/stack.sh up`:
@@ -150,11 +158,11 @@ Photos uploaded before thumbnails existed (or imported from the old app): `npm r
 npm run stack                    # first run: creates .env.stack with random secrets, clones the web app into
                                  # .stack/frontend, builds both images, starts all three and waits until healthy
 npm run stack -- owner --org "Samarth Bharat Vyaspeeth" --school "Signal Shala, Thane" --name "Principal" --phone 98XXXXXXXX
-npm run stack -- demo            # or: the demo school instead (WIPES the stack's database; ~40 s)
+npm run stack -- demo            # or: the demo school instead (WIPES the stack's database, unless it has real accounts; ~40 s)
 npm run stack -- qa              # or: the demo plus the fixed data of the web app's manual-qa/ pack (WIPES it too)
 npm run stack -- load data/school.json --name "Principal" --phone 98XXXXXXXX    # or: your own schools and children from a file, see below
 npm run stack -- ps | logs | down
-npm run stack -- down -v         # also deletes the database and the photos, for a fresh start (.env.stack and backups/ stay)
+npm run stack -- down -v         # also DELETES the database and the photos, for a fresh start (backs up and asks first; .env.stack and backups/ stay)
 npm run stack -- update          # later: backup, newest version of API and web app, rebuild, restart
 npm run stack -- backup          # only the backup
 ```

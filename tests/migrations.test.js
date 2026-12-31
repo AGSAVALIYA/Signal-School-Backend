@@ -1,0 +1,60 @@
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { reset, close, makeSchool, m } = require('./helpers');
+const migrator = require('../src/db/migrator');
+
+const dir = path.join(__dirname, '../src/db/migrations');
+afterAll(close);
+
+// Live databases have run these files. Changing one does nothing there, so their tables would differ from new ones: add a new
+// migration instead, and its line here.
+const RELEASED = {
+  '0001-init': 'a694e700296ca753',
+  '0002-performance': 'bbffcc3776eb1d31',
+  '0003-school-theme': '7534ce133db0bdc9',
+  '0004-attendance-cover': 'c46593edfc931589',
+  '0005-refresh-rotation': 'b1ee880456ce5959',
+  '0006-attendance-vacuum': '74edfe00a63526a9',
+  '0007-request-keys': '473a6d6e0f43aead',
+  '0008-guardian-relation': '1e06c24df4c149e6',
+  '0009-cascade-indexes': '311f3d4c7280b478',
+  '0010-no-guardian-language': 'f8380b81d575879d',
+  '0011-look': '970b96a915ffe5d1',
+  '0012-plan-by-month': 'be9b5599ecdace57',
+};
+
+test('released migrations are unchanged, and new ones are listed', () => {
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.up.sql'));
+  const sums = files.map((f) => [
+    f.replace('.up.sql', ''),
+    createHash('sha256')
+      .update(fs.readFileSync(path.join(dir, f)))
+      .digest('hex')
+      .slice(0, 16),
+  ]);
+  expect(Object.fromEntries(sums)).toEqual(RELEASED);
+});
+
+test('0012 keeps every topic and tick of a school that planned by chapters', async () => {
+  await reset();
+  const A = await makeSchool('A');
+  await m.TopicCompletion.create({ schoolId: A.school.id, topicId: A.topic.id, completedBy: A.teacher.user.id, completedOn: A.year.startDate });
+  while ((await migrator.down()) !== '0012-plan-by-month');
+  try {
+    const [[chapter]] = await m.sequelize.query(`SELECT id, school_id FROM chapters LIMIT 1`);
+    await m.sequelize.query(
+      `UPDATE chapters SET name = 'Numbers'; INSERT INTO topics (school_id, chapter_id, content) VALUES (${chapter.school_id}, ${chapter.id}, 'Adding')`,
+    );
+  } finally {
+    await migrator.up();
+  }
+  const topics = await m.Topic.findAll({ order: ['id'] });
+  expect(topics.map((t) => [t.subjectId, t.content.replace(/^Numbers\W+/, '')])).toEqual([
+    [A.maths.id, 'Counting'],
+    [A.maths.id, 'Adding'],
+  ]);
+  expect(await m.TopicCompletion.findAll({ raw: true, attributes: ['topicId', 'completedBy'] })).toEqual([
+    { topicId: A.topic.id, completedBy: A.teacher.user.id },
+  ]);
+});

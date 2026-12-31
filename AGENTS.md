@@ -69,7 +69,12 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 9. Files: `storage.saveImage()` (re-encodes, strips EXIF); return URLs with `storage.urlFor(key)` — never public paths.
    Change a photo with `storage.replaceImage()`, which deletes the old file only after the new one is recorded.
    Photos shown as avatars are saved with `{ thumb: true }`; lists return `thumbUrl` (`storage.thumbUrlFor`), not `photoUrl`.
-10. Schema changes **add a new migration pair** with the next number in `src/db/migrations/`; released ones are never edited.
+10. **Schools use this with real data, and every push to `main` reaches them as an update.** An update never loses or resets data:
+    - Schema changes **add a new migration pair** with the next number in `src/db/migrations/`; released ones are never edited (`migrations.test.js`
+      holds their checksums; add the new one). They work on a full database: a new required column has a default or is filled, data in a
+      column or table that goes is moved first. Test the step with rows in it, as `migrations.test.js` does for 0012.
+    - Phones still run the web app of yesterday and hold attendance that was taken offline: `POST` of attendance keeps accepting the old form.
+    - No script deletes data of a database with real accounts unless somebody asks for it with `--replace`, and `stack.sh` backs up first.
 11. **Cached reads** (`cacheResponse(name)` after `yearScope`) are invalidated by any successful write request in the same
     school. A cached route whose data can change in another way (another school, a background job, a non-HTTP write)
     must not be cached, or needs `{ perUser: true }` when the answer depends on who asks.
