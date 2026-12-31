@@ -5,6 +5,11 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Monthly review of teachers
+
+- A month of a teacher is judged on seven points, each with stars and a remark; the average is worked out. In the report, its PDF and Excel, and for all teachers side by side in
+  the Excel of `/teacher-work`. Migration `0022-review-points` adds a column; what was written about a month stays.
+
 ### Names from the attendance machine
 
 - A machine that speaks FKWeb is asked again for names that did not come, and more forms of its answer are understood: in parts, without the number, or with the person

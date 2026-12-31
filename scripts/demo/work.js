@@ -3,6 +3,7 @@ const sharp = require('sharp');
 const m = require('../../src/db/models');
 const storage = require('../../src/utils/storage');
 const { addDays, todayIn } = require('../../src/utils/dates');
+const { KEYS } = require('../../src/modules/teacher-work/points');
 
 const WALL = ['#F6E7C8', '#DCEBF5', '#E6F2DC', '#F8DFD6'];
 const SHIRT = ['#4F86C6', '#7FB3E6', '#3E6FA8', '#8EC5FF'];
@@ -88,6 +89,29 @@ async function addWork(school, teachers, { days = 40 } = {}) {
     const [rating, remark] = REMARKS[(i / 2) % REMARKS.length];
     await w.update({ rating, remark, reviewedAt: new Date() });
   }
+  // What the principal thinks of the last month and this one, on the seven points.
+  const today = todayIn(school.timezone);
+  const months = [...new Set([addDays(today, -days), today].map((d) => d.slice(0, 7)))];
+  const words = [
+    'Topics are done on time.',
+    'Made a game with bottle caps.',
+    null,
+    'Knows every child by name.',
+    'Please call the parents of absent children.',
+    null,
+    null,
+  ];
+  await m.TeacherReview.bulkCreate(
+    teachers.flatMap((u, t) =>
+      months.map((month, k) => ({
+        schoolId: school.id,
+        userId: u.id,
+        month,
+        remark: t % 2 ? null : 'A good month. The children enjoy the classes.',
+        points: Object.fromEntries(KEYS.map((key, i) => [key, { rating: 3 + ((t + k + i * 2) % 3), remark: words[(i + t) % words.length] }])),
+      })),
+    ),
+  );
 }
 
 module.exports = { addWork };

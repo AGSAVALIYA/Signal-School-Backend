@@ -14,6 +14,7 @@ const { badRequest, forbidden, notFound } = require('../../utils/errors');
 const { frameOf } = require('../attendance/register.service');
 const works = require('./works.service');
 const svc = require('./report.service');
+const { KEYS, ratingOf } = require('./points');
 
 const id = z.object({ id: z.coerce.number().int() });
 const time = { month: zMonth.optional(), from: zDate.optional(), to: zDate.optional() };
@@ -138,20 +139,38 @@ router.put('/teacher-work/works/:id', may, validate({ params: id, body: z.object
   res.json({ data: { id: work.id, rating: work.rating, remark: work.remark, reviewedAt: work.reviewedAt } });
 });
 
-// The same for a whole month of a teacher.
-router.put('/teacher-work/:id/months/:month', may, validate({ params: id.extend({ month: zMonth }), body: z.object({ rating, remark }) }), async (req, res) => {
-  const { user } = await member(req, req.v.params.id);
-  const { month } = req.v.params;
-  const { rating: stars, remark: text } = req.v.body;
-  const where = { schoolId: req.school.id, userId: user.id, month };
-  if (stars || text)
-    await m.TeacherReview.upsert(
-      { ...where, rating: stars, remark: text || null, reviewedBy: req.user.id },
-      { conflictFields: ['school_id', 'user_id', 'month'] },
-    );
-  else await m.TeacherReview.destroy({ where });
-  await audit(req, 'work.review_month', { entityType: 'user', entityId: user.id, summary: `${user.name}, ${month}` });
-  res.json({ data: { month, rating: stars, remark: text || null } });
-});
+// The same for a whole month of a teacher: a remark, and stars and a remark for each point (points.js). Only what is sent changes, so that two people
+// can write at the same time.
+const point = z.object({ rating, remark });
+router.put(
+  '/teacher-work/:id/months/:month',
+  may,
+  validate({
+    params: id.extend({ month: zMonth }),
+    body: z.object({ rating: rating.optional(), remark, points: z.object(Object.fromEntries(KEYS.map((key) => [key, point.optional()]))).optional() }),
+  }),
+  async (req, res) => {
+    const { user } = await member(req, req.v.params.id);
+    const { month } = req.v.params;
+    const { body } = req.v;
+    const where = { schoolId: req.school.id, userId: user.id, month };
+    const review = await m.sequelize.transaction(async (transaction) => {
+      await m.TeacherReview.bulkCreate([where], { ignoreDuplicates: true, transaction });
+      const row = await m.TeacherReview.findOne({ where, transaction, lock: transaction.LOCK.UPDATE });
+      const points = { ...row.points };
+      for (const [key, { rating: stars, remark: text }] of Object.entries(body.points ?? {})) {
+        if (stars || text) points[key] = { rating: stars, remark: text || null };
+        else delete points[key];
+      }
+      row.set({ points, reviewedBy: req.user.id });
+      if (body.rating !== undefined) row.rating = body.rating;
+      if (body.remark !== undefined) row.remark = body.remark || null;
+      await (row.rating || row.remark || Object.keys(points).length ? row.save({ transaction }) : row.destroy({ transaction }));
+      return row;
+    });
+    await audit(req, 'work.review_month', { entityType: 'user', entityId: user.id, summary: `${user.name}, ${month}` });
+    res.json({ data: { month, rating: ratingOf(review), remark: review.remark, points: review.points } });
+  },
+);
 
 module.exports = router;

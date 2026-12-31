@@ -99,6 +99,7 @@ Key decisions:
 - **Work of a teacher.** Marking topics as taught makes one `taught_works` row per activity, however many classes, with the photos and the words as they were on that day.
   `src/modules/teacher-work/works.service.js` is what teachers see (`plain`, never a rating), `report.service.js` what the school sees. Taking a tick back deletes the work
   and its photos, unless it was rated: then it stays for those who rated it, marked as taken back.
+  A month is judged on seven points (`points.js`: keys that saved reviews belong to, kept in `teacher_reviews.points`).
 - **Books** are pictures of their pages in three sizes, because a PDF of a textbook is 20–100 MB and slow on a cheap phone. The pictures come
   through the API and not by signed links: their address never changes, so a phone keeps them for good, also for reading offline.
   A book of all schools is matched to a class by the name of its level, and its contents to the plan by the text of the topics, so they

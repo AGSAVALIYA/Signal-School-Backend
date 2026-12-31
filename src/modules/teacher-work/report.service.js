@@ -6,6 +6,7 @@ const { safeName } = require('../../utils/http');
 const { rolesOf, withPermissions } = require('../roles/roles.service');
 const staffAttendance = require('../staff-attendance/staffAttendance.service');
 const { WITH, plain, select } = require('./works.service');
+const { POINTS, KEYS, ratingOf } = require('./points');
 
 // What the teachers did in some time, and what the school thinks of it: only for those with the right `work.review`.
 const round = (n) => (n === null ? null : Math.round(Number(n) * 10) / 10);
@@ -24,7 +25,7 @@ async function overview(req, year, frame) {
   const rows = await select(
     `SELECT u.id AS "userId", u.name, u.photo_key AS "photoKey", us.role, us.staff_role_id AS "staffRoleId",
             coalesce(w.activities, 0)::int AS activities, coalesce(w.photos, 0)::int AS photos, coalesce(w.bare, 0)::int AS "withoutPhotos",
-            coalesce(w.open, 0)::int AS "toReview", w.rating, coalesce(p.planned, 0)::int AS planned, coalesce(p.done, 0)::int AS done, r.rating AS "monthRating"
+            coalesce(w.open, 0)::int AS "toReview", w.rating, coalesce(p.planned, 0)::int AS planned, coalesce(p.done, 0)::int AS done, r.rating AS "monthRating", r.points
      FROM users u JOIN user_schools us ON us.user_id = u.id AND us.school_id = :s
      LEFT JOIN LATERAL (
        SELECT count(*) FILTER (WHERE x.withdrawn_at IS NULL) AS activities, sum(ph.n) FILTER (WHERE x.withdrawn_at IS NULL) AS photos,
@@ -34,7 +35,12 @@ async function overview(req, year, frame) {
        WHERE x.school_id = :s AND x.user_id = u.id AND x.taught_on BETWEEN :from AND :to) w ON true
      LEFT JOIN LATERAL (SELECT count(DISTINCT t.id) AS planned, count(DISTINCT tc.topic_id) AS done FROM ${PLANNED}
        WHERE ta.user_id = u.id AND ta.academic_year_id = :y AND t.month IN (:months)) p ON true
-     LEFT JOIN LATERAL (SELECT avg(rating) AS rating FROM teacher_reviews tr WHERE tr.school_id = :s AND tr.user_id = u.id AND tr.month IN (:yearMonths)) r ON true
+     LEFT JOIN LATERAL (
+       SELECT avg(coalesce((SELECT avg((x.value->>'rating')::numeric) FROM jsonb_each(tr.points) x), tr.rating)) AS rating,
+              (SELECT json_object_agg(y.key, y.stars) FROM (
+                 SELECT x.key, round(avg((x.value->>'rating')::numeric), 1)::float AS stars FROM teacher_reviews t2 CROSS JOIN LATERAL jsonb_each(t2.points) x
+                 WHERE t2.school_id = :s AND t2.user_id = u.id AND t2.month IN (:yearMonths) GROUP BY x.key) y) AS points
+       FROM teacher_reviews tr WHERE tr.school_id = :s AND tr.user_id = u.id AND tr.month IN (:yearMonths)) r ON true
      WHERE w.activities > 0 OR (u.status = 'active' AND (us.role = 'teacher' OR p.planned > 0)) ORDER BY u.name, u.id`,
     argsOf(req, year, frame),
   );
@@ -43,6 +49,7 @@ async function overview(req, year, frame) {
     ...x,
     rating: round(x.rating),
     monthRating: round(x.monthRating),
+    points: x.points ?? {},
   }));
 }
 
@@ -99,7 +106,7 @@ async function report(req, year, frame, user, membership) {
       // From the attendance machine, when the person is linked there.
       attendance: present?.linked ? present.totals : null,
     },
-    reviews: reviews.map((r) => ({ month: r.month, rating: r.rating, remark: r.remark })),
+    reviews: reviews.map((r) => ({ month: r.month, rating: ratingOf(r), remark: r.remark, points: r.points })),
     works: await Promise.all(
       works.map(async (w) => ({
         ...(await plain(w)),
@@ -129,9 +136,21 @@ async function overviewFile(rows, frame) {
       ['Rating (1-5)', 13],
       ['Topics planned', 15],
       ['Topics taught', 14],
-      ['Rating of the month', 20],
+      ['Review of the month', 20],
+      ...KEYS.map((key) => [POINTS[key], 24]),
     ],
-    rows: rows.map((r) => [r.name, r.activities, r.photos, r.withoutPhotos, r.toReview, r.rating, r.planned, r.done, r.monthRating]),
+    rows: rows.map((r) => [
+      r.name,
+      r.activities,
+      r.photos,
+      r.withoutPhotos,
+      r.toReview,
+      r.rating,
+      r.planned,
+      r.done,
+      r.monthRating,
+      ...KEYS.map((key) => r.points[key]),
+    ]),
   };
   return { name: safeName(`teachers-work-${nameOf(frame)}.xlsx`), body: await xlsx([sheet]) };
 }
@@ -185,10 +204,23 @@ async function reportFile(data) {
             ['Days absent', x.attendance.absent],
           ]
         : []),
-      ...data.reviews.map((r) => [`${r.month}: ${r.rating ?? '-'}`, r.remark]),
+      ...data.reviews.map((r) => [`Review of ${r.month}`, r.rating]),
     ],
   };
-  return { name: safeName(`work-${teacher.name}-${nameOf(data)}.xlsx`), body: await xlsx([summary, work]) };
+  const review = {
+    name: 'Review of the month',
+    columns: [
+      ['Month', 10],
+      ['Point', 62],
+      ['Rating (1-5)', 13],
+      ['Remark', 60],
+    ],
+    rows: data.reviews.flatMap((r) => [
+      ...KEYS.map((key) => [r.month, POINTS[key], r.points[key]?.rating, r.points[key]?.remark]),
+      [r.month, 'The whole month', r.rating, r.remark],
+    ]),
+  };
+  return { name: safeName(`work-${teacher.name}-${nameOf(data)}.xlsx`), body: await xlsx(data.reviews.length ? [summary, review, work] : [summary, work]) };
 }
 
 module.exports = { overview, report, overviewFile, reportFile };

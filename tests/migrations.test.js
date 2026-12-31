@@ -31,6 +31,7 @@ const RELEASED = {
   '0019-child-names-documents': '71522c8a66e2eaa2',
   '0020-staff-machines': 'e4ce42c7b11dc7d3',
   '0021-teacher-work': '1c01a8b468b78988',
+  '0022-review-points': '5f872b9f91fc1312',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {
@@ -76,6 +77,15 @@ test('0021 makes a work of everything that was ticked before', async () => {
   ]);
   const ticks = await m.TopicCompletion.findAll({ order: ['topicId'], raw: true });
   expect(ticks.map((t) => t.workId)).toEqual([works[1].id, works[1].id, works[0].id]);
+});
+
+test('0022 keeps what was written about a month', async () => {
+  await reset();
+  const A = await makeSchool('A');
+  await m.TeacherReview.create({ schoolId: A.school.id, userId: A.teacher.user.id, month: '2026-12', rating: 4, remark: 'Good' });
+  while ((await migrator.down()) !== '0022-review-points');
+  await migrator.up();
+  expect(await m.TeacherReview.findAll({ raw: true })).toMatchObject([{ month: '2026-12', rating: 4, remark: 'Good', points: {} }]);
 });
 
 test('0012 keeps every topic and tick of a school that planned by chapters', async () => {

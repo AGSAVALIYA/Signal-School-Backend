@@ -35,6 +35,7 @@ module.exports = (sequelize, DT) => {
       month: { type: DT.TEXT, allowNull: false },
       rating: DT.SMALLINT,
       remark: DT.TEXT,
+      points: { type: DT.JSONB, allowNull: false, defaultValue: {} },
       reviewedBy: DT.INTEGER,
     },
     { tableName: 'teacher_reviews' },

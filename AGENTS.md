@@ -113,7 +113,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 
 23. **Teachers never learn what the school thinks of their work.** `rating`, `remark` and `reviewed_at` of `taught_works`, and `teacher_reviews`, are read only behind
     `requirePerm('work.review')`. Whatever else answers with a work goes through `plain()` (`works.service.js`). Ticks are only written by `markTaught` and `unmark`, which keep
-    works, photos and ticks together.
+    works, photos and ticks together. The keys of the monthly review (`points.js`, web app `features/work/points.js`) belong to saved reviews: never rename one.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).

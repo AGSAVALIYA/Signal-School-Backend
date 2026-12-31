@@ -127,6 +127,20 @@ describe('marking a topic as taught', () => {
   });
 });
 
+// Names of the sheets of an Excel file and how many rows each has.
+const sheets = async (url) => {
+  const res = await as(A.admin)
+    .get(url)
+    .buffer()
+    .parse((r, done) => {
+      const parts = [];
+      r.on('data', (x) => parts.push(x)).on('end', () => done(null, Buffer.concat(parts)));
+    });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(res.body);
+  return book.worksheets.map((w) => [w.name, w.rowCount]);
+};
+
 describe('what the school thinks of it', () => {
   const judge = (who, work, body) => as(who).put(`/teacher-work/works/${work.id}`).send(body);
   test('is seen by the principal and never by the teacher', async () => {
@@ -137,7 +151,11 @@ describe('what the school thinks of it', () => {
     await as(A.admin).put(`/teacher-work/${A.teacher.user.id}/months/${month()}`).send({ rating: 3, remark: 'SECRET month' }).expect(200);
     const data = await report(A.owner);
     expect(data.works[0]).toMatchObject({ rating: 2, remark: 'SECRET blackboard only', reviewer: 'Admin A' });
-    expect(data.reviews).toEqual([{ month: month(), rating: 3, remark: 'SECRET month' }]);
+    expect(data.reviews).toEqual([{ month: month(), rating: 3, remark: 'SECRET month', points: {} }]);
+    await as(A.admin)
+      .put(`/teacher-work/${A.teacher.user.id}/months/${month()}`)
+      .send({ points: { parents: { rating: 1, remark: 'SECRET parents' } } })
+      .expect(200);
     expect(data.totals).toMatchObject({ activities: 1, photos: 2, withoutPhotos: 0, toReview: 0, rating: 2, planned: 1, done: 1 });
 
     // Everything a teacher can open says nothing about it.
@@ -159,9 +177,45 @@ describe('what the school thinks of it', () => {
     expect(JSON.stringify(await m.AuditLog.findAll({ raw: true }))).not.toContain('SECRET');
 
     await judge(A.admin, work, { rating: null, remark: '' }).expect(200);
-    await as(A.admin).put(`/teacher-work/${A.teacher.user.id}/months/${month()}`).send({ rating: null }).expect(200);
+    await as(A.admin)
+      .put(`/teacher-work/${A.teacher.user.id}/months/${month()}`)
+      .send({ rating: null, remark: '', points: { parents: { rating: null } } })
+      .expect(200);
     expect(await report()).toMatchObject({ reviews: [], totals: { toReview: 1, rating: null } });
     await judge(A.admin, work, { rating: 6 }).expect(400);
+  });
+
+  test('a month is judged on seven points, each with stars and a remark', async () => {
+    const put = (body, who = A.admin) => as(who).put(`/teacher-work/${A.teacher.user.id}/months/${month()}`).send(body);
+    // Two people at the same moment: nothing of either is lost.
+    await Promise.all([
+      put({ points: { syllabus: { rating: 5, remark: ' On time ' } } }).expect(200),
+      put({ points: { goals: { rating: 4 } } }, A.owner).expect(200),
+      put({ remark: 'A good month' }).expect(200),
+    ]);
+    const { body } = await put({ points: { parents: { rating: 2, remark: null }, children: { rating: null, remark: 'Listens' } } }).expect(200);
+    const points = {
+      syllabus: { rating: 5, remark: 'On time' },
+      goals: { rating: 4, remark: null },
+      parents: { rating: 2, remark: null },
+      children: { rating: null, remark: 'Listens' },
+    };
+    // Their average is the rating of the month; a point without stars does not count.
+    expect(body.data).toEqual({ month: month(), rating: 3.7, remark: 'A good month', points });
+    expect((await report()).reviews).toEqual([body.data]);
+    const [row] = (await as(A.admin).get(`/teacher-work?month=${month()}`).expect(200)).body.data.filter((r) => r.userId === A.teacher.user.id);
+    expect(row).toMatchObject({ monthRating: 3.7, points: { syllabus: 5, goals: 4, parents: 2 } });
+    expect(await sheets(`/teacher-work/${A.teacher.user.id}?month=${month()}&format=xlsx`)).toEqual([
+      ['Summary', expect.any(Number)],
+      ['Review of the month', 9],
+      ['Work', 1],
+    ]);
+
+    await put({ points: { goals: { rating: null, remark: '' } } }).expect(200);
+    expect((await report()).reviews[0]).toMatchObject({ rating: 3.5, points: { syllabus: {}, parents: {}, children: {} } });
+    expect((await report()).reviews[0].points.goals).toBeUndefined();
+    await put({ points: { syllabus: { rating: 6 } } }).expect(400);
+    await put({ points: { syllabus: { rating: 5 } } }, A.teacher).expect(403);
   });
 
   test('stays when the teacher takes the tick back, without the teacher noticing', async () => {
@@ -187,18 +241,6 @@ describe('what the school thinks of it', () => {
     expect(rows[0]).toMatchObject({ activities: 2, photos: 2, withoutPhotos: 1, toReview: 2, rating: null, planned: 2, done: 2 });
     expect(rows[1]).toMatchObject({ activities: 0, planned: 0 });
     expect((await as(A.admin).get('/teacher-work?month=2001-01').expect(200)).body.data[0]).toMatchObject({ activities: 0, planned: 0 });
-    const sheets = async (url) => {
-      const res = await as(A.admin)
-        .get(url)
-        .buffer()
-        .parse((r, done) => {
-          const parts = [];
-          r.on('data', (x) => parts.push(x)).on('end', () => done(null, Buffer.concat(parts)));
-        });
-      const book = new ExcelJS.Workbook();
-      await book.xlsx.load(res.body);
-      return book.worksheets.map((w) => [w.name, w.rowCount]);
-    };
     expect(await sheets(`/teacher-work?month=${month()}&format=xlsx`)).toEqual([['Teachers', 3]]);
     expect(await sheets(`/teacher-work/${A.teacher.user.id}?from=${addDays(today(), -9)}&to=${today()}&format=xlsx`)).toEqual([['Summary', 8], ['Work', 3]]); // prettier-ignore
   });
