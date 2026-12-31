@@ -131,5 +131,11 @@ module.exports = (sequelize, DT) => {
     { tableName: 'audit_logs', updatedAt: false },
   );
 
-  return { Attendance, AttendanceSession, DailyLog, ClassDailyLog, Topic, TopicCompletion, ReportEntry, RolloverRun, AuditLog };
+  const ReportForm = sequelize.define(
+    'ReportForm',
+    { ...yearScoped, enrollmentId: { type: DT.INTEGER, allowNull: false }, answers: { type: DT.JSONB, defaultValue: {} }, updatedBy: DT.INTEGER },
+    { tableName: 'report_forms' },
+  );
+
+  return { Attendance, AttendanceSession, DailyLog, ClassDailyLog, Topic, TopicCompletion, ReportEntry, ReportForm, RolloverRun, AuditLog };
 };

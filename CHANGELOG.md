@@ -5,6 +5,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### The school's own report card
+
+- **`GET` and `PUT /report-forms`**: what teachers fill in on the printed card (गुणपत्रिका) of Senior KG and Std 8–10, by place on the card. Migration `0014-report-forms`
+  adds one table and changes nothing else.
+- `/report-cards` of these classes also has the photo, and attendance, weight and height by month. `GET /sections` says which card a class has.
+
 ### Locked out
 
 - `stack.sh reset-password <login>` gives a new temporary password on the server, for when the only owner forgot it.

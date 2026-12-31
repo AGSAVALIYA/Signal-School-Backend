@@ -8,6 +8,7 @@ const { findInSchool, assertSectionWrite, assertYearWritable } = require('../../
 const { AppError, badRequest } = require('../../utils/errors');
 const { IN_CLASS } = require('../../utils/enrollment');
 const results = require('./results.service');
+const forms = require('./forms');
 
 // Postgres returns NUMERIC as text ("42.50"); screens and calculations need a number.
 const num = (v) => (v === null || v === undefined ? null : Number(v));
@@ -99,6 +100,42 @@ router.put(
     );
     await audit(req, 'marks.save', { entityType: 'subject', entityId: subject.id, summary: `${subject.name}, ${subject.ClassSection.name}`, after: { term } });
     res.json({ data: { saved: entries.length } });
+  },
+);
+
+// ---- The school's own printed card ----
+// The children of a class with what is filled in on their cards. `form`: which card the class has, or null.
+router.get(
+  '/report-forms',
+  requirePerm('reports.view'),
+  validate({ query: z.object({ sectionId: z.coerce.number().int() }).passthrough() }),
+  async (req, res) => {
+    const section = await findInSchool(m.ClassSection, req.v.query.sectionId, req, { include: [m.Grade] });
+    res.json({ data: await forms.sheet(req, section, forms.formOf(section.Grade.name)) });
+  },
+);
+
+// Fills in some places of one child's card; the others stay as they are.
+router.put(
+  '/report-forms',
+  requirePerm('marks.write'),
+  validate({
+    body: z.object({
+      enrollmentId: z.number().int(),
+      answers: z
+        .record(z.string(), z.string().trim().nullable())
+        .transform((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v || null])))
+        .refine((o) => Object.keys(o).length <= 500 && Object.entries(o).every(([place, value]) => forms.fits(place, value))),
+    }),
+  }),
+  async (req, res) => {
+    const { enrollmentId, answers } = req.v.body;
+    const enrollment = await findInSchool(m.Enrollment, enrollmentId, req, { include: [{ model: m.Student, attributes: ['name'] }, m.AcademicYear] });
+    assertYearWritable(enrollment.AcademicYear);
+    await assertSectionWrite(req, enrollment.classSectionId);
+    const saved = await forms.save(req, enrollment, answers);
+    await audit(req, 'report_form.save', { entityType: 'student', entityId: enrollment.studentId, summary: enrollment.Student.name });
+    res.json({ data: { answers: saved } });
   },
 );
 

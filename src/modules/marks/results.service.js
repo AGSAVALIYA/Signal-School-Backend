@@ -5,6 +5,7 @@ const xlsx = require('../../utils/xlsx');
 const { PRESENT } = require('../attendance/attendance.service');
 const { inClass, countedDay } = require('../../utils/enrollment');
 const { safeName } = require('../../utils/http');
+const forms = require('./forms');
 
 // Results: what the marks of a term, or of all terms together (YEAR), come to for a child, a class and the whole school.
 const TERMS = ['S1', 'S2', 'ANNUAL'];
@@ -162,22 +163,33 @@ async function overview(req, year, term) {
 // What stands on report cards: of one child, or of everybody in a class.
 async function cards(req, year, { enrollmentId, section }, term) {
   const who = enrollmentId ? 'e.id = :id' : `e.class_section_id = :id AND ${inClass('e')}`;
-  const [subjects, children, logoUrl] = await Promise.all([
+  const form = forms.formOf((await m.Grade.findByPk(section.gradeId, { attributes: ['name'], raw: true }))?.name);
+  const [subjects, children, logoUrl, filled] = await Promise.all([
     subjectsOf([section.id]),
     childrenOf(req, who, { id: enrollmentId ?? section.id }, term),
     storage.urlFor(req.school.logoKey),
+    form && forms.filled(req, year, who, { id: enrollmentId ?? section.id }),
   ]);
   const none = { grade: null, marks: null, maxMarks: null, remarks: null };
-  const list = children.map(({ child: { rollNumber, studentId, enrollmentId: _e, ...student }, bySubject, attendance }) => {
+  const list = children.map(({ child: { rollNumber, studentId, enrollmentId: id, ...student }, bySubject, attendance }) => {
     const lines = subjects.map((s) => {
       const given = inOrder(bySubject.get(s.id));
       return { subject: s.name, ...(given.length ? together(given) : none), ...(term === YEAR && { terms: bySubject.get(s.id) ?? {} }) };
     });
-    return { student: { id: studentId, ...student }, section: section.name, rollNumber, subjects: lines, total: totalOf(lines), attendance };
+    return {
+      student: { id: studentId, ...student },
+      section: section.name,
+      rollNumber,
+      subjects: lines,
+      total: totalOf(lines),
+      attendance,
+      ...filled?.get(id),
+    };
   });
   return {
+    form, // the printed card of the school that this class has, or null
     school: { name: req.school.name, address: req.school.address, logoUrl },
-    year: { id: year.id, name: year.name },
+    year: { id: year.id, name: year.name, startDate: year.startDate, endDate: year.endDate },
     term,
     // The terms side by side on a card of the whole year: only those in which the class has a result.
     ...(term === YEAR && { terms: TERMS.filter((of) => list.some((c) => c.subjects.some((s) => isGiven(s.terms[of])))) }),

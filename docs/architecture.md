@@ -46,7 +46,7 @@ tests/               jest + supertest against a real Postgres
 
 Feature modules: `auth`, `schools`, `users` (staff + teacher assignments), `structure` (class levels, classes, subjects,
 activities), `years` (academic years + rollover), `students` (+ import/export), `attendance` (+ holidays, register),
-`diary`, `syllabus`, `marks` (+ report cards), `health`, `books`, `search` (children, staff, classes, topics … in one query), `dashboard`
+`diary`, `syllabus`, `marks` (+ report cards, `forms.js`: the school's own printed card), `health`, `books`, `search` (children, staff, classes, topics … in one query), `dashboard`
 (+ teacher home, audit log).
 
 ## Request pipeline

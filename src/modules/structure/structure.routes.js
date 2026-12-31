@@ -17,6 +17,7 @@ const {
   SECTION_ORDER,
 } = require('../../db/models');
 const audit = require('../../utils/audit');
+const { formOf } = require('../marks/forms');
 const { findInSchool, assertSectionWrite, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
 const { copySubjects } = require('../syllabus/syllabus.service');
 const { giveRolls } = require('../../utils/rollNumbers');
@@ -117,7 +118,7 @@ router.get('/sections', yearScope(), cacheResponse('sections'), async (req, res)
     data: sections.map((s) => {
       const j = s.toJSON();
       const classTeacher = j.TeacherAssignments.find((a) => a.role === 'class_teacher');
-      return { ...j, studentCount: byId[s.id] || 0, classTeacher: classTeacher ? classTeacher.User : null };
+      return { ...j, reportForm: formOf(j.Grade?.name), studentCount: byId[s.id] || 0, classTeacher: classTeacher ? classTeacher.User : null };
     }),
   });
 });

@@ -23,6 +23,7 @@ const RELEASED = {
   '0011-look': '970b96a915ffe5d1',
   '0012-plan-by-month': 'be9b5599ecdace57',
   '0013-books': '2428c2b2c89f919d',
+  '0014-report-forms': 'e8d68662b78d6ad1',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {
