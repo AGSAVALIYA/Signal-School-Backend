@@ -75,9 +75,9 @@ async function makeSchool(label = 'A') {
     students.push({ student: st, enrollment: e });
   }
   await school.update({ nextGrNumber: 6 });
-  const chapter = await m.Chapter.create({ schoolId: school.id, subjectId: maths.id, name: 'Numbers', sortOrder: 0 });
-  const topic = await m.Topic.create({ schoolId: school.id, chapterId: chapter.id, content: 'Counting', sortOrder: 0 });
-  return { org, school, owner, admin, teacher, teacher2, g1, g2, year, s1, s2, maths, students, chapter, topic };
+  // Planned for this month.
+  const topic = await m.Topic.create({ schoolId: school.id, subjectId: maths.id, month: Number(today().slice(5, 7)), content: 'Counting', sortOrder: 0 });
+  return { org, school, owner, admin, teacher, teacher2, g1, g2, year, s1, s2, maths, students, topic };
 }
 
 module.exports = { api, as, reset, close, makeSchool, makeUser, today, m };

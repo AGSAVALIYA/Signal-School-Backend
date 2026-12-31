@@ -152,6 +152,7 @@ npm run stack                    # first run: creates .env.stack with random sec
 npm run stack -- owner --org "Samarth Bharat Vyaspeeth" --school "Signal Shala, Thane" --name "Principal" --phone 98XXXXXXXX
 npm run stack -- demo            # or: the demo school instead (WIPES the stack's database; ~40 s)
 npm run stack -- qa              # or: the demo plus the fixed data of the web app's manual-qa/ pack (WIPES it too)
+npm run stack -- load data/school.json --name "Principal" --phone 98XXXXXXXX    # or: your own schools and children from a file, see below
 npm run stack -- ps | logs | down
 npm run stack -- down -v         # also deletes the database and the photos, for a fresh start (.env.stack and backups/ stay)
 npm run stack -- update          # later: backup, newest version of API and web app, rebuild, restart
@@ -162,6 +163,40 @@ Options (environment variables or lines in `.env.stack`): `FRONTEND_REF` (branch
 `FRONTEND_REPO`, `FRONTEND_DIR` (use your own checkout as it is), `WEB_PORT`, `WEB_BIND`, `WEB_ORIGIN`, `S3_BUCKET`, `S3_ENDPOINT`,
 `AWS_REGION` and keys, `LOGIN_RATE_LIMIT`, `LOG_LEVEL`. Keep `.env.stack` private and backed up: changing `JWT_SECRET` logs everyone out,
 and `POSTGRES_PASSWORD` is fixed once the database volume exists.
+
+### Start with your own data
+
+One file can bring everything a new installation needs: the schools, their class levels, classes, children, and the subjects with their
+plan for every month. Keep it in `data/` (git-ignored) and off e-mail and chats: it holds children's names.
+
+```bash
+npm run stack -- load data/school.json --check          # says what is in the file, or every mistake in it; changes nothing
+npm run stack -- load data/school.json --name "Principal" --phone 98XXXXXXXX
+```
+
+The second command makes a backup, **replaces everything in the database** with the file and prints the login of the owner, who can open
+all schools of the file. Without `--password` that is a temporary password. Demo data gives way without asking; when the database has
+real accounts, it stops unless you add `--replace`. The file is loaded as a whole or not at all. Then add the staff in the app.
+
+```json
+{ "format": "signal-school-data/1", "organization": "Your Trust",
+  "year": { "start": "06-15", "end": "05-31" },
+  "levels": [ { "name": "Std 1", "plan": "low", "translations": { "mr": "इयत्ता 1" } }, { "name": "Std 2", "plan": "low" } ],
+  "plans": { "low": [ { "name": "Maths", "months": [ { "month": 6, "topics": ["Counting to 20", "Shapes"] } ] } ] },
+  "schools": [ { "name": "Your School", "location": "Thane", "grPrefix": "YS-", "language": "mr",
+                 "children": [ { "name": "Asha Example", "class": "Std 1", "age": 7 } ] } ] }
+```
+
+- `levels` in order: children move from each to the next, the last one finishes school. `plan` names one of `plans`; levels may share one.
+- A class is made for every level that has children, and called like it. More classes, also a second one of a level, are added in the app.
+- `month` is 1 to 12, a topic up to 500 characters. `year` is the first and last day of every school year; the one around today is made, or
+  the next one during the holidays.
+- `age` may be missing. Children get register numbers in the order of the file (`YS-1`, `YS-2` …) and roll numbers by name. They are in
+  class from today, so nothing before that counts as missed. Gender, birthday and parents stay empty until somebody fills them in.
+- `language` (`en`, `mr`, `hi`, `gu`) is the language in which the school's app opens.
+
+Without Docker: `npm run db:load -- --name "Principal" --phone 98XXXXXXXX < data/school.json` after `npm run db:migrate`, with a backup
+made by hand; then restart the API, which remembers old answers for up to a minute.
 
 **A managed database.** By default the stack runs its own Postgres. To use an outside one, add `EXTERNAL_DATABASE_URL` (and
 `EXTERNAL_DATABASE_SSL=true` if it needs TLS) to `.env.stack` (`POSTGRES_PASSWORD` must still have some value), then start

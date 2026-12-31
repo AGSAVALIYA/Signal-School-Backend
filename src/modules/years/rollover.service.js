@@ -3,6 +3,7 @@ const m = require('../../db/models');
 const { conflict, badRequest, notFound } = require('../../utils/errors');
 const { inClass } = require('../../utils/enrollment');
 const { yearsWork } = require('../marks/results.service');
+const { copySubjects } = require('../syllabus/syllabus.service');
 
 const suffixOf = (section, grade) => (section.name.startsWith(grade.name) ? section.name.slice(grade.name.length).trim() : section.name);
 
@@ -35,6 +36,15 @@ async function buildPlan(schoolId, sourceYearId, { name, startDate, endDate }) {
   const work = await yearsWork(schoolId, source.id);
 
   const targets = sections.map((s) => ({ key: `src-${s.id}`, sourceId: s.id, gradeId: s.gradeId, name: s.name, include: true }));
+  // Children move into a level that has no class this year (small schools have gaps): a new one, with the subjects of the
+  // class they come from.
+  for (const from of sections) {
+    const next = grades.get(grades.get(from.gradeId)?.nextGradeId);
+    if (!next || grades.get(from.gradeId).isFinal || targets.some((t) => t.gradeId === next.id) || !enrollments.some((e) => e.classSectionId === from.id))
+      continue;
+    targets.push({ key: `new-${next.id}`, sourceId: null, likeId: from.id, gradeId: next.id, name: next.name, include: true });
+  }
+  targets.sort((a, b) => grades.get(a.gradeId).sortOrder - grades.get(b.gradeId).sortOrder); // stable: classes of a level keep their order
   const sectionById = new Map(sections.map((s) => [s.id, s]));
   const position = new Map(sections.map((s, i) => [s.id, i]));
   enrollments.sort((a, b) => position.get(a.classSectionId) - position.get(b.classSectionId)); // stable: names stay sorted within a class
@@ -218,39 +228,13 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
       if (s.sourceId) sourceToNew[s.sourceId] = sections[i].id;
     });
 
-    // Subjects + syllabus (completions are never copied)
-    const subjectMap = {};
-    let topicCount = 0;
+    // Subjects with their plan. A class that does not exist yet takes them from the class its children come from.
+    const copied = { subjects: [], topics: 0 };
     if (plan.copy.subjects) {
-      const subjects = await m.Subject.findAll({ where: { classSectionId: Object.keys(sourceToNew).map(Number), schoolId }, transaction });
-      const copies = await m.Subject.bulkCreate(
-        subjects.map((sub) => ({
-          schoolId,
-          academicYearId: year.id,
-          classSectionId: sourceToNew[sub.classSectionId],
-          name: sub.name,
-          nameTranslations: sub.nameTranslations,
-          sortOrder: sub.sortOrder,
-          copiedFromId: sub.id,
-        })),
-        { transaction },
-      );
-      subjects.forEach((sub, i) => {
-        subjectMap[sub.id] = copies[i].id;
-      });
-      if (plan.copy.syllabus && subjects.length) {
-        const chapters = await m.Chapter.findAll({ where: { subjectId: subjects.map((s) => s.id) }, include: [m.Topic], transaction });
-        const newChapters = await m.Chapter.bulkCreate(
-          chapters.map((ch) => ({ schoolId, subjectId: subjectMap[ch.subjectId], name: ch.name, sortOrder: ch.sortOrder, copiedFromId: ch.id })),
-          { transaction },
-        );
-        const topics = chapters.flatMap((ch, i) =>
-          ch.Topics.map((t) => ({ schoolId, chapterId: newChapters[i].id, content: t.content, sortOrder: t.sortOrder, copiedFromId: t.id })),
-        );
-        await m.Topic.bulkCreate(topics, { transaction, returning: false });
-        topicCount = topics.length;
-      }
+      const from = included.map((s, i) => ({ from: s.sourceId || s.likeId, to: sections[i].id })).filter((p) => p.from);
+      Object.assign(copied, await copySubjects(from, { schoolId, yearId: year.id, syllabus: plan.copy.syllabus, transaction }));
     }
+    const newSubject = new Map(copied.subjects.map((x) => [`${x.sectionId}:${x.from}`, x.id]));
 
     // Activities (games, music …) by name; who takes part is chosen anew
     const activities = await m.ActivityGroup.findAll({ where: { academicYearId: source.id, schoolId }, transaction });
@@ -268,13 +252,14 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
         transaction,
       });
       const copies = rows
-        .filter((a) => !a.subjectId || subjectMap[a.subjectId])
+        .map((a) => ({ ...a.get(), section: sourceToNew[a.classSectionId], subject: newSubject.get(`${sourceToNew[a.classSectionId]}:${a.subjectId}`) }))
+        .filter((a) => !a.subjectId || a.subject)
         .map((a) => ({
           schoolId,
           academicYearId: year.id,
           userId: a.userId,
-          classSectionId: sourceToNew[a.classSectionId],
-          subjectId: a.subjectId ? subjectMap[a.subjectId] : null,
+          classSectionId: a.section,
+          subjectId: a.subject ?? null,
           role: a.role,
         }));
       await m.TeacherAssignment.bulkCreate(copies, { transaction });
@@ -291,8 +276,8 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
       academicYearId: year.id,
       name: year.name,
       sections: included.length,
-      subjects: Object.keys(subjectMap).length,
-      topics: topicCount,
+      subjects: copied.subjects.length,
+      topics: copied.topics,
       assignments: assignmentCount,
       promotions: counts,
     };

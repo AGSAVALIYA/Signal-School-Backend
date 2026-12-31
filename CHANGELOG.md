@@ -5,6 +5,23 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### The syllabus is a plan by month
+
+- **A subject has topics for every month of the school year; chapters are gone.** That is how the schools plan. Migration `0012-plan-by-month` spreads the
+  chapters of existing subjects over the year and puts their names in front of the topics, so nothing is lost.
+- `GET /syllabus/plan`: a month of a class, or of everything a teacher teaches, with the year at a glance. `GET /syllabus/progress` has the month, the year
+  and what is still open from earlier months. Months before the first child of a class came do not count as open.
+- `POST /syllabus/taught` and `/syllabus/not-taught` take several topics at once, for teachers with several classes in one room.
+- `PUT /syllabus/subjects/:id` saves the plan of the year, on request also for the same subject of other classes (`alsoFor`).
+- A new class takes over the subjects and the plan of another one (`POST /sections` with `likeId`). The new-year plan offers a class for a level that
+  children move into and that has none yet.
+
+### Start with your own data
+
+- **`npm run stack -- load data/school.json --name "…" --phone …`** replaces the demo data by the schools, classes, children and yearly plans of a file, after a
+  backup. `--check` lists every mistake in the file first. Real accounts are only replaced with `--replace`. See `docs/deployment.md`.
+- `create-owner.js` refuses phone numbers that are none and misspelt options.
+
 ### Logos
 
 - A see-through logo that is uploaded gets white behind it. It could turn black.

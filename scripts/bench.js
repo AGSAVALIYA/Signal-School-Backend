@@ -48,6 +48,9 @@ async function main() {
     dashboard: '/dashboard',
     'teacher home': '/today',
     'syllabus progress': '/syllabus/progress',
+    'syllabus of a teacher, a month': '/syllabus/plan', // empty for the owner: BENCH_USER=teacher@perf.test
+    'syllabus of a class, a month': `/syllabus/plan?sectionId=${sections[0].id}`,
+    'plan of a subject, the year': `/syllabus/subjects/${subject.id}`,
     'marks grid': `/marks?subjectId=${subject.id}&term=S1`,
     'report card': `/report-cards/${student.id}?term=S1`,
     'diary (student)': `/diary/students/${student.id}`,

@@ -150,9 +150,11 @@ or subject takes the last `sortOrder` of its level or class.
 | PUT | `/diary/students/:id/:date`, `/diary/sections/:id/:date` (multipart `note`, `subjectIds`, `photo?`, `removePhoto?`) | teacher (own class), admin, owner |
 | GET | `/diary/students/:id` (paged), `/diary/sections/:id?from&to` | any |
 | DELETE | `/diary/entries/:kind/:id` | author, admin, owner |
-| GET | `/syllabus/subjects/:id`, `/syllabus/progress` | any |
-| PUT | `/syllabus/subjects/:id` (whole tree; ids keep ticks) | owner, admin |
-| POST / DELETE | `/syllabus/topics/:id/complete` | teacher (own subject), admin, owner |
+| GET | `/syllabus/plan?month&sectionId` | any | One month of the plan. `{ month, months, subjects }`: `months` is the year at a glance, 12 × `{ month, total, done, late, when: past|now|later }` from the first month of the school year; `subjects` have their `topics` with who taught them and when. Without `sectionId` the subjects the person teaches. `mine`: this person may tick |
+| GET | `/syllabus/progress?month` | any | One line per class and subject: `monthTotal`, `monthDone`, `percent` (of the month), `late`, `total`, `done` (of the year), `children`; `meta.months` is the year at a glance of the school |
+| GET | `/syllabus/subjects/:id` | any | The plan of a subject for the whole year; `others` are the same subject in other classes, `same` when their plan is the same |
+| PUT | `/syllabus/subjects/:id` | owner, admin | `{ topics: [{ id?, month, content }], alsoFor: [subjectId] }`: the whole plan in its order. Ids keep their ticks; a taught topic that is missing is refused (`TOPIC_HAS_COMPLETION`). `alsoFor`: the same plan for these subjects, where what is taught stays taught |
+| POST | `/syllabus/taught`, `/syllabus/not-taught` | teacher (own subjects), admin, owner | `{ topicIds, date?, teacherId? }` → `{ count }`. Several topics or classes in one go. A teacher takes back only own ticks |
 | GET / PUT | `/marks?subjectId&term` / `/marks` | any / teacher (own subject), admin, owner |
 | GET | `/results` | any | `term` (`S1`, `S2`, `ANNUAL`, or `YEAR` for all together; without it the latest one with a result), `sectionId`, `format=json|xlsx`. One class: `{ section, term, subjects [{ id, name, teacher, missing }], students [{ …, results { subjectId: { grade, marks, maxMarks } }, total { marks, maxMarks, percent }, missing, attendance }] }`. Without `sectionId`: `{ term, sections [{ id, name, children, subjects, percent, missing [{ name, teacher, children }] }] }` |
 | GET | `/report-cards` | any | `sectionId`, `term`: `{ school, year, term, cards [{ student, section, rollNumber, subjects, total, attendance }] }` in the order of the roll numbers; with `YEAR` also `terms`, and `terms` in every subject |

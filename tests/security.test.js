@@ -47,7 +47,6 @@ function fill(path) {
     ['/diary/entries', ids.log],
     ['/attendance/sections', A.s1.id],
     ['/syllabus/subjects', A.maths.id],
-    ['/syllabus/topics', A.topic.id],
     ['/sections', A.s1.id],
     ['/subjects', A.maths.id],
     ['/grades', A.g1.id],

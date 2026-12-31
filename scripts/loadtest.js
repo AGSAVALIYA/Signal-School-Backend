@@ -1,8 +1,8 @@
-// Load test of a school day against a running API: teachers log in, open their home screen, take attendance for their class
-// and look at the class list; the office and principal use the dashboard and children's profiles, open and download registers;
-// somebody types into the search box, which asks after every letter. Runs stages of increasing virtual users and prints latency
-// per kind of request and the throughput reached. Users do not wait between requests (each is a worst-case busy phone), unless
-// a pause is given: with 2000 ms they are people who look at what they got, 1 to 3 s each time.
+// Load test of a school day against a running API: teachers log in, open their home screen, take attendance for their class,
+// look at the class list and tick what they taught; the office and principal use the dashboard and children's profiles, open
+// and download registers; somebody types into the search box, which asks after every letter. Runs stages of increasing virtual
+// users and prints latency per kind of request and the throughput reached. Users do not wait between requests (each is a
+// worst-case busy phone), unless a pause is given: with 2000 ms they are people who look at what they got, 1 to 3 s each time.
 // At the end a quiet school, whose people do wait between two taps, while others download big Excel files: nobody should
 // notice the files.
 //
@@ -73,7 +73,10 @@ async function teacherRound(ctx, i, turn) {
   }
   if (turn % 4 === 0) await visit('class calendar', 'GET', `/attendance/calendar?sectionId=${section.id}&month=${month}`, token);
   await visit('class list', 'GET', `/students?sectionId=${section.id}&pageSize=50`, token);
-  await visit('syllabus progress', 'GET', '/syllabus/progress', token);
+  const plan = await visit('syllabus of a class', 'GET', `/syllabus/plan?sectionId=${section.id}`, token);
+  const topicIds = plan?.subjects.map((s) => s.topics[turn % s.topics.length]?.id).filter(Boolean);
+  if (topicIds?.length) await visit('tick topics', 'POST', '/syllabus/taught', token, { topicIds });
+  if (turn % 4 === 0) await visit('syllabus progress', 'GET', '/syllabus/progress', token);
 }
 
 async function officeRound(ctx, i) {
@@ -99,10 +102,10 @@ async function registerRound(ctx, i, turn) {
   if (turn % 5 === 0) await visit('file: school, month', 'GET', `/attendance/register?month=${month}&format=xlsx`, token);
 }
 
-// Types a child's name, a subject of a class, a phone number … letter by letter, then opens the child.
+// Types a child's name, a subject of a class, a phone number, a topic … letter by letter, then opens the child.
 async function searchRound(ctx, i, turn) {
   const student = ctx.students[(i * 7) % ctx.students.length];
-  const typed = [student.name, 'maths 5', '98000 00' + (100 + (i % 900)), student.name.split(' ').at(-1), 'chapter 3'][turn % 5];
+  const typed = [student.name, 'maths 5', '98000 00' + (100 + (i % 900)), student.name.split(' ').at(-1), 'topic 13'][turn % 5];
   for (let n = 1; n <= typed.length; n += 1) await visit('search', 'GET', `/search?q=${encodeURIComponent(typed.slice(0, n))}`, ctx.token);
   await visit('student profile', 'GET', `/students/${student.id}`, ctx.token);
 }

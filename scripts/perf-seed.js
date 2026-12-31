@@ -43,12 +43,16 @@ async function run() {
            SELECT 1, cs.academic_year_id, cs.id, sub, i FROM class_sections cs, unnest(ARRAY['Marathi','English','Maths','EVS']) WITH ORDINALITY AS t(sub, i)`);
   await q(`INSERT INTO teacher_assignments (school_id, academic_year_id, user_id, class_section_id, role)
            SELECT 1, 2, 2, id, 'class_teacher' FROM class_sections WHERE academic_year_id = 2 ORDER BY id LIMIT 2`);
-  await q(`INSERT INTO chapters (school_id, subject_id, name, sort_order) SELECT 1, sb.id, 'Chapter ' || c, c FROM subjects sb, generate_series(1, 5) c`);
-  await q(`INSERT INTO topics (school_id, chapter_id, content, sort_order) SELECT 1, ch.id, 'Topic ' || t, t FROM chapters ch, generate_series(1, 4) t`);
+  // 20 topics per subject, two for each month from June to March. Taught: two of three up to last month, one of three this month.
+  await q(`INSERT INTO topics (school_id, subject_id, month, content, sort_order)
+           SELECT 1, sb.id, 1 + (5 + (t - 1) / 2) % 12, 'Topic ' || t, t FROM subjects sb, generate_series(1, 20) t`);
   await q(
     `INSERT INTO topic_completions (school_id, topic_id, completed_by, completed_on)
-           SELECT 1, id, 2, :c FROM topics WHERE id % 3 = 0`,
-    { c: startCur },
+           SELECT 1, t.id, 2, LEAST(y.start_date + (((t.month + 6) % 12) || ' months')::interval + interval '9 days', :t::date)
+           FROM topics t JOIN subjects sb ON sb.id = t.subject_id JOIN academic_years y ON y.id = sb.academic_year_id
+           WHERE y.start_date + (((t.month + 6) % 12) || ' months')::interval <= :t::date
+             AND t.id % 3 < CASE WHEN y.status = 'active' AND t.month = extract(month FROM :t::date) THEN 1 ELSE 2 END`,
+    { t: today },
   );
   // Children with guardians, photo keys left empty (photos are measured separately)
   await q(

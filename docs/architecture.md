@@ -68,7 +68,7 @@ activities), `years` (academic years + rollover), `students` (+ import/export), 
 ```
 organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     │
-                    ├─< academic_years ─< class_sections ─< subjects ─< chapters ─< topics ─ topic_completions
+                    ├─< academic_years ─< class_sections ─< subjects ─< topics (month) ─ topic_completions
                     │          │               │                │
                     │          │               └─< teacher_assignments (user, section, subject?, class/subject teacher)
                     ├─< grades (class levels, next level, final)

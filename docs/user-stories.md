@@ -35,7 +35,9 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-13b | As a teacher I see **which days I forgot** | Today shows earlier school days without attendance that can still be filled in; the date on the sheet opens the month of the class: how many came on each day, forgotten days and holidays marked; one tap opens a day | ✅ |
 | US-14 | As a teacher I am **warned before losing unsaved marks** | Leaving the page with changes asks first; screen says changes are not saved yet | ✅ |
 | US-15 | As a teacher I write a **diary note with a photo** for the class or one child | Photo compressed on the phone (~200 KB); class notes appear in each present child's diary | ✅ |
-| US-16 | As a teacher I **tick syllabus topics taught** | The next topic stands on top with one big button; own subjects come first, other classes on request; tick with date; untick only my own (admins any) | ✅ |
+| US-16 | As a teacher I **tick the topics I taught** | The plan is by month: this month's topics of my subjects, one tap each; several classes taught together in one line, single ones with a small button; the year at a glance shows done and open months; date; untick only my own (admins any) | ✅ |
+| US-16b | As a principal I **plan the year by month** | Topics per month, typed or pasted one per line; changed once for all classes that share the plan; taught topics are locked; a new class takes over subjects and plan of another | ✅ |
+| US-16c | As a principal I see **how far every class is** | One line per class: this month, what is open from earlier months, the year. Months before the first child came do not count as open | ✅ |
 | US-17 | As a teacher I **enter marks** for my subjects only | Only my subjects listed; grade or marks/max; marks above maximum blocked | ✅ |
 
 ## Children's records

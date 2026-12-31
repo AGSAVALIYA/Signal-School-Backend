@@ -18,6 +18,7 @@ npm test                              # Jest, 4 workers; needs Postgres at TEST_
                                       # postgres://postgres:postgres@localhost:5432/signal_test). Drops and recreates that
                                       # database's schema and those of signal_test_2 … _4 (created when missing)
 npm run check                         # lint, format, audit (must stay at 0) and tests: run it before pushing, there is no CI
+npm run db:load -- --name … --phone … < data/school.json   # REPLACES the database by the data of a file (see docs/deployment.md)
 npm run stack                         # whole app in Docker (db, api, web on :18080); `-- demo` loads demo data (WIPES),
                                       # `-- update` = backup, git pull, rebuild, restart on a live server
 npm run db:seed:perf && node scripts/bench.js   # 1,200-child benchmark per endpoint (see docs/performance.md)
@@ -85,6 +86,11 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
     lost answer happens once.
 17. `req.user`, `req.school` and `req.year` are remembered for up to 5 seconds (`src/middlewares/auth.js`). Their `update()` reads
     the row again first; do the same (`reload()`) before you use an old value of theirs, e.g. for the audit log.
+
+18. **The syllabus is a plan by month**: subject → month (1–12) → topics, no chapters. The order of the months comes from the first day
+    of the year (`monthsOf`, `syllabus.service.js`). Open topics count as late only from the month in which the first child of the class came.
+19. **This repository is public.** Real data of a school (names, lists, the file for `db:load`) stays in `data/`, which git ignores, or outside.
+    Tests, docs and the seed use made-up names.
 
 ## Adding an endpoint (checklist)
 - [ ] Route in the module's `*.routes.js` (static paths like `/students/possible-duplicates` **before** `/students/:id`).

@@ -5,6 +5,7 @@ const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
 const { cacheResponse } = require('../../utils/cache');
 const m = require('../../db/models');
+const { progress, percentOf } = require('../syllabus/syllabus.service');
 const attendance = require('../attendance/attendance.service');
 const { todayIn, addDays } = require('../../utils/dates');
 const storage = require('../../utils/storage');
@@ -36,6 +37,17 @@ const NO_TEACHER = `NOT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN users 
                  WHERE ta.class_section_id = cs.id AND ta.role = 'class_teacher')`;
 
 const q = (sql, replacements) => m.sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+
+// The plan of this month for every class with children: topics, those taught, and those of earlier months that are still open.
+async function syllabusOf(year, date) {
+  const classes = new Map();
+  for (const r of await progress(year, date)) {
+    if (!r.children) continue;
+    const c = classes.get(r.sectionId) ?? { sectionId: r.sectionId, sectionName: r.sectionName, total: 0, done: 0, late: 0 };
+    classes.set(r.sectionId, { ...c, total: c.total + r.monthTotal, done: c.done + r.monthDone, late: c.late + r.late });
+  }
+  return [...classes.values()].map((c) => ({ ...c, percent: percentOf(c.done, c.total) }));
+}
 
 // Principal's dashboard: setup checklist, today's attendance, trends, syllabus and at-risk students.
 router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: false }), cacheResponse('dashboard'), async (req, res) => {
@@ -77,13 +89,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
        ORDER BY percent ASC, st.name LIMIT 50`,
       { s, y, from: addDays(date, -29), to: date },
     ),
-    q(
-      `SELECT cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done
-       FROM class_sections cs JOIN grades g ON g.id = cs.grade_id LEFT JOIN subjects sb ON sb.class_section_id = cs.id
-       LEFT JOIN chapters c ON c.subject_id = sb.id LEFT JOIN topics t ON t.chapter_id = c.id LEFT JOIN topic_completions tc ON tc.topic_id = t.id
-       WHERE cs.academic_year_id = :y GROUP BY cs.id, g.sort_order ORDER BY g.sort_order, cs.sort_order, cs.name`,
-      { y },
-    ),
+    req.year ? syllabusOf(req.year, date) : [],
     q(
       `SELECT st.id, st.name, cs.name AS "sectionName" FROM students st
        JOIN enrollments e ON e.student_id = st.id AND e.academic_year_id = :y AND ${inClass('e')} JOIN class_sections cs ON cs.id = e.class_section_id
@@ -132,7 +138,7 @@ router.get('/dashboard', requirePerm('reports.view'), yearScope({ required: fals
       today,
       trend,
       atRisk: await storage.withThumbs(atRisk),
-      syllabus: syllabus.map((r) => ({ ...r, percent: r.total ? Math.round((100 * r.done) / r.total) : 0 })),
+      syllabus,
       birthdays,
       consecutiveAbsences: await storage.withThumbs(consecutiveAbsences),
     },
@@ -155,24 +161,18 @@ router.get('/today', yearScope({ required: false }), cacheResponse('today', { pe
      GROUP BY cs.id, s.id, g.sort_order ORDER BY bool_or(ta.role = 'class_teacher') DESC NULLS LAST, g.sort_order, cs.sort_order, cs.name`,
     { u: req.user.id, date, y: req.year.id, ...attendance.missedDays(req.school, req.year, date) },
   );
-  const subjectsQuery = q(
-    `SELECT sb.id, sb.name, cs.id AS "sectionId", cs.name AS "sectionName", count(t.id)::int AS total, count(tc.id)::int AS done
-     FROM subjects sb JOIN class_sections cs ON cs.id = sb.class_section_id
-     LEFT JOIN chapters c ON c.subject_id = sb.id LEFT JOIN topics t ON t.chapter_id = c.id LEFT JOIN topic_completions tc ON tc.topic_id = t.id
-     WHERE sb.academic_year_id = :y
-       -- Not a join: whoever is class teacher and subject teacher as well has two assignments, and every topic would count twice.
-       AND EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.class_section_id = cs.id AND ta.user_id = :u AND (ta.subject_id = sb.id OR ta.role = 'class_teacher'))
-     GROUP BY sb.id, cs.id ORDER BY cs.name, sb.sort_order, sb.name`,
-    { u: req.user.id, y: req.year.id },
-  );
-  const [holiday, sections, subjects] = await Promise.all([attendance.holidayOn(req.school, date), sectionsQuery, subjectsQuery]);
+  const [holiday, sections, subjects] = await Promise.all([
+    attendance.holidayOn(req.school, date),
+    sectionsQuery,
+    progress(req.year, date, { userId: req.user.id }),
+  ]);
   res.json({
     data: {
       date,
       year: { id: req.year.id, name: req.year.name, status: req.year.status },
       holiday,
       sections,
-      subjects: subjects.map((r) => ({ ...r, percent: r.total ? Math.round((100 * r.done) / r.total) : 0 })),
+      subjects,
     },
   });
 });

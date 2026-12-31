@@ -106,6 +106,7 @@ const planSchema = z.object({
         z.object({
           key: z.string(),
           sourceId: z.number().int().nullish(),
+          likeId: z.number().int().nullish(),
           gradeId: z.number().int(),
           name: z.string().trim().min(1).max(100),
           include: z.boolean(),

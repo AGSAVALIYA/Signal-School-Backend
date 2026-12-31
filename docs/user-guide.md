@@ -59,10 +59,13 @@ A button you tap opens into its page, and folds back when you go back. If you do
 - You have one note per day. Choosing a day that already has your note opens it, so you can add to it or change it.
 
 ### Syllabus
-- **Syllabus** → your subject. The topic that comes next stands on top: tap **Mark as taught** when it is done. The
-  other topics are in the list below. Pick another date first if you taught it earlier.
-- In the line under each subject every piece is one topic; the filled ones are taught. **Show the other classes** lists the
-  rest of the school.
+- **Syllabus** shows the school year at the top, one box per month, and below it the topics of this month in your subjects.
+  **Tap a topic when it is taught.** Tapped by mistake? Tap it again. Taught on an earlier day? Change **Taught on** first.
+- Do you teach several classes together? The topic stands there once: a tap counts for all of them, and the small button with
+  the name of a class for that one only.
+- **Green** month: everything is taught. **Orange** month: some topics are still open; tap the month to see them. **Whole year** opens the plan of
+  one subject from the first month to the last.
+- The field **Class** shows other classes too. There you can look, but not tick.
 
 ### Marks
 - In the first month of a new school year a line on top, **Marks of last year**, leads to the old year, to finish its results.
@@ -145,9 +148,9 @@ Later, **Today** says when a class has no class teacher or no subjects.
 
 ### Every day
 **Today** greets you and says how many classes have not taken attendance yet. The coloured numbers below are the school at one
-look: who came, who is absent, which classes are missing, how many children there are, who should see the doctor again, and the topics taught; tap one to open its page. Then
+look: who came, who is absent, which classes are missing, how many children there are, who should see the doctor again, and how much of this month's syllabus is taught; tap one to open its page. Then
 every class has one line: those still waiting come first, with the teacher to ask; the others show how many came. After that
-come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and the topics taught. Tap a line to open the page
+come the last two weeks, classes that forgot attendance on an earlier day, children who need a doctor or stay away, birthdays and how many topics of this month every class has done. Tap a line to open the page
 behind it.
 
 ### On a computer
@@ -156,7 +159,7 @@ adds a child, a teacher, a holiday or a class from every page. The button with t
 
 ### New academic year (once a year)
 **Academic years** → **Start new academic year** and follow the 4 steps: name and dates → classes → children → check and
-create. Classes, subjects, chapters, teachers and activities are taken over from this year. Every class moves up as a whole; open
+create. Classes, subjects, the plan of the year, teachers and activities are taken over from this year. Every class moves up as a whole; open
 **Change single children** to see the attendance and the result of each child, and to choose who stays in the same class, left or completed school.
 When marks are still missing, the first step says so.
 

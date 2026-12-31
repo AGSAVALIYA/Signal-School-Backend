@@ -6,6 +6,9 @@
 #   npm run stack -- backup       only the backup: backups/signal-<date>.dump (private, git-ignored)
 #   npm run stack -- demo         also load demo data (WIPES the stack's database)
 #   npm run stack -- qa           demo data plus the fixed children and logins of the manual QA pack (WIPES it too)
+#   npm run stack -- load data/school.json --name "Name" --phone 98XXXXXXXX
+#                                 your own schools, classes, plan and children instead of the demo (backs up, then REPLACES
+#                                 the database; with real accounts in it only with --replace; --check only checks the file)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
 #   npm run stack -- logs | ps | down
 #   npm run stack -- down -v      also deletes the database and the photos, for a fresh start
@@ -16,6 +19,7 @@
 # REAL_IP_FROM (visitor IPs behind Cloudflare Tunnel, see docs/deployment.md). Secrets are generated once into
 # .env.stack (git-ignored).
 set -eu
+CALLED_FROM=${INIT_CWD:-$PWD} # npm run changes the folder as well
 cd "$(dirname "$0")/.."
 
 ENV_FILE=.env.stack
@@ -121,13 +125,34 @@ case "$cmd" in
     compose up -d --wait
     echo "Demo logins (password password123): owner@demo.test, principal@demo.test, clerk@demo.test, sunita@demo.test (teacher)"
     ;;
+  load)
+    data=${1:-}
+    [ -f "$data" ] || data=$CALLED_FROM/$data
+    if [ ! -f "$data" ]; then
+      echo "No file ${1:-given}. Usage: npm run stack -- load data/school.json --name \"Owner Name\" --phone 98XXXXXXXX [--email …] [--password …] [--replace] [--check]" >&2
+      exit 1
+    fi
+    shift
+    HINTS=no
+    up # the file is read by the newest code
+    case " $* " in
+      *" --check "*)
+        compose exec -T api node scripts/load-school.js "$@" < "$data"
+        exit
+        ;;
+    esac
+    backup
+    compose exec -T api node scripts/load-school.js "$@" < "$data"
+    compose restart api # it remembers answers from the old data
+    compose up -d --wait
+    ;;
   owner) compose exec api node scripts/create-owner.js "$@" ;;
   thumbnails) compose exec api node scripts/make-thumbnails.js ;;
   logs) if [ -t 1 ]; then compose logs -f "$@"; else compose logs "$@"; fi ;; # follow only in a terminal
   ps) compose ps ;;
   down) compose down --remove-orphans "$@" ;; # also what an older version had started (Redis)
   *)
-    echo "Usage: npm run stack -- [up|update|backup|demo|qa|owner …|thumbnails|logs|ps|down]" >&2
+    echo "Usage: npm run stack -- [up|update|backup|demo|qa|load …|owner …|thumbnails|logs|ps|down]" >&2
     exit 1
     ;;
 esac

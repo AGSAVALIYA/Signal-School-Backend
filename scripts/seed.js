@@ -19,11 +19,14 @@ const C = require('./demo/content');
 const QA_DATA = require('./demo/qa');
 
 // Deterministic random numbers (no Math.random: reruns give the same school).
-let state = 20240615;
-const rand = () => {
-  state = (state * 1664525 + 1013904223) >>> 0;
-  return state / 2 ** 32;
+const random = (seed) => {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
 };
+const rand = random(20240615);
 const pick = (list) => list[Math.floor(rand() * list.length)];
 const between = (a, b) => a + Math.floor(rand() * (b - a + 1));
 const chance = (p) => rand() < p;
@@ -182,6 +185,26 @@ function simulate({ years, grades, size, lateJoin }) {
   return kids;
 }
 
+// ---- Syllabus: when each topic of a subject was taught, as [month][topic] → date or null. `pace` of them have their day in
+// their own month; of the others half came up to two weeks late, half are still open. In the running month the last topic is
+// always open, to try it out. Months without a school day (May) are planned only.
+const monthOf = (date) => Number(date.slice(5, 7));
+function teach(plan, { days, lastDay, running, pace }, luck) {
+  return plan.map(({ month, topics }) => {
+    const inMonth = days.filter((d) => monthOf(d) === month);
+    const after = days.slice(days.indexOf(inMonth.at(-1)) + 1);
+    return topics.map((_, i) => {
+      const [place, fate, delay] = [luck(), luck(), luck()];
+      let day = null;
+      if (fate < pace) day = inMonth[Math.floor(((i + place) / topics.length) * inMonth.length)];
+      else if (inMonth.length && fate < (1 + pace) / 2) day = after[Math.floor(delay * 10)];
+      return !day || day > lastDay || (month === running && i === topics.length - 1) ? null : day;
+    });
+  });
+}
+// Subjects of this year that are far behind: Std 4 English and Std 6 Science.
+const BEHIND = ['4 English', '6 Science'];
+
 async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoin, classTeachers, subjectTeachers, photoSeed, extraKids }) {
   // Years: the last one is the current year; earlier ones are closed.
   const years = [];
@@ -213,10 +236,15 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
     ),
   );
 
-  // Classes, subjects, teachers and syllabus for every year.
+  // Classes, subjects, teachers and the plan of every month for every year, with what was taught.
+  const holidays = new Set((await m.Holiday.findAll({ where: { schoolId: school.id }, raw: true })).map((h) => h.date));
   const sections = {}; // `${yearIndex}:${gradeIndex}` → section
   const subjects = []; // { subject, yearIndex, gradeIndex, teacherId }
   for (const [yi, year] of years.entries()) {
+    const lastDay = year.endDate < today ? year.endDate : yesterday;
+    const days = Array.from({ length: daysBetween(year.startDate, year.endDate) + 1 }, (_, i) => addDays(year.startDate, i)).filter(
+      (d) => !school.weeklyOffs.includes(weekdayOf(d)) && !holidays.has(d),
+    );
     for (const [gi, grade] of grades.entries()) {
       const section = await m.ClassSection.create({ schoolId: school.id, academicYearId: year.id, gradeId: grade.id, name: `${grade.name} A`, sortOrder: 0 });
       sections[`${yi}:${gi}`] = section;
@@ -228,7 +256,7 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
         classSectionId: section.id,
         role: 'class_teacher',
       });
-      for (const [si, [name, chapters]] of Object.entries(C.subjectsFor(gi)).entries()) {
+      for (const [si, [name, months]] of Object.entries(C.subjectsFor(gi)).entries()) {
         const subject = await m.Subject.create({ schoolId: school.id, academicYearId: year.id, classSectionId: section.id, name, sortOrder: si });
         const st = subjectTeachers.find(([subs, from, to]) => subs.includes(name) && gi >= from && gi <= to);
         const teacher = st ? users[st[3]] : classTeacher;
@@ -242,25 +270,19 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
             role: 'subject_teacher',
           });
         subjects.push({ subject, yearIndex: yi, gradeIndex: gi, teacherId: teacher.id });
-        // Syllabus with progress: past years nearly finished, this year in step with the calendar (some subjects behind).
-        const lastDay = year.endDate < today ? year.endDate : yesterday;
-        const elapsed = clamp(daysBetween(year.startDate, lastDay) / daysBetween(year.startDate, year.endDate), 0, 1);
-        const target = year.status === 'active' ? clamp(elapsed * (0.6 + rand() * 0.7), 0.05, 1) : 0.85 + rand() * 0.15;
-        const topics = [];
-        for (const [ci, [chapterName, topicNames]] of chapters.entries()) {
-          const chapter = await m.Chapter.create({ schoolId: school.id, subjectId: subject.id, name: chapterName, sortOrder: ci });
-          topicNames.forEach((content, ti) => topics.push({ schoolId: school.id, chapterId: chapter.id, content, sortOrder: ti }));
-        }
-        const created = await m.Topic.bulkCreate(topics, { returning: ['id'] });
-        const done = Math.round(created.length * target);
-        const span = daysBetween(year.startDate, lastDay);
+        const now = year.status === 'active';
+        const pace = !now ? 0.97 : BEHIND.includes(`${gi} ${name}`) ? 0.35 : 0.93;
+        const plan = months.map((topics, i) => ({ month: ((5 + i) % 12) + 1, topics })); // from June
+        // One number of the common sequence for every subject, however long its plan: the children stay the same.
+        const taught = teach(plan, { days, lastDay, running: now && monthOf(today), pace }, random(Math.floor(rand() * 1e9))).flat();
+        const created = await m.Topic.bulkCreate(
+          plan
+            .flatMap(({ month, topics }) => topics.map((content) => ({ schoolId: school.id, subjectId: subject.id, month, content })))
+            .map((t, i) => ({ ...t, sortOrder: i })),
+          { returning: ['id'] },
+        );
         await m.TopicCompletion.bulkCreate(
-          created.slice(0, done).map((t, i) => ({
-            schoolId: school.id,
-            topicId: t.id,
-            completedBy: teacher.id,
-            completedOn: addDays(year.startDate, Math.round(((i + 1) / (done + 1)) * span)),
-          })),
+          created.map((t, i) => ({ schoolId: school.id, topicId: t.id, completedBy: teacher.id, completedOn: taught[i] })).filter((t) => t.completedOn),
         );
       }
     }
@@ -530,7 +552,7 @@ async function activityLog(school, users, info) {
   for (const k of info.followUp)
     rows.push({ action: 'health.create', userId: users.clerk.id, entityType: 'student', entityId: k.id, summary: k.name, createdAt: at(3, 12) });
   rows.push({ action: 'marks.save', userId: users.rahul.id, entityType: 'subject', summary: 'Maths S1: 17', createdAt: at(2, 14) });
-  rows.push({ action: 'syllabus.complete', userId: users.sunita.id, entityType: 'topic', summary: 'Numbers up to 100', createdAt: at(1, 13) });
+  rows.push({ action: 'syllabus.complete', userId: users.sunita.id, entityType: 'topic', summary: 'Numbers up to 100, Std 1 A', createdAt: at(1, 13) });
   rows.push({ action: 'holiday.create', userId: users.principal.id, entityType: 'holiday', summary: 'Diwali vacation', createdAt: at(9, 16) });
   rows.push({ action: 'school.update', userId: users.principal.id, entityType: 'school', entityId: school.id, createdAt: at(10, 17) });
   await m.AuditLog.bulkCreate(rows.map((r) => ({ schoolId: school.id, ...r })));

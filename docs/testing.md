@@ -50,7 +50,7 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `xlsx.test.js` | Our Excel files, read again with ExcelJS: cells, header, printing, odd names of sheets |
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |
 | `year-dates.test.js` | The dates decide: a prepared year starts by itself and closes the old one, an empty one does not; children move with changed dates; late children move up; discarding a prepared year; forgotten days and the calendar of a class |
-| `syllabus.test.js` | Tree edits keep ticks, taught topics cannot be removed, teacher may untick only own, progress, marks → report card, dashboard, class diary |
+| `syllabus.test.js` | Plan edits keep ticks, taught topics cannot be removed, the same plan for several classes, ticks for several classes at once, teacher may untick only own, what is late, marks → report card, dashboard, class diary |
 | `followup.test.js` | Possible duplicates (names that sound the same but not a shared surname, same phone, isolation), absence streaks (holidays don't break them), one child's month, activity-log filters |
 | `concurrency.test.js` | Things that happen at the same moment: password reset and refresh, many logins, double saves, two people in the office |
 | `regressions.test.js` | One test per bug found by end-to-end testing, each seen failing before its fix. Add one here when you fix a bug |

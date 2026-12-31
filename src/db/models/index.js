@@ -22,7 +22,7 @@ m.ClassSection.hasMany(m.Subject, { foreignKey: 'classSectionId' });
 m.ClassSection.hasMany(m.Enrollment, { foreignKey: 'classSectionId' });
 m.ClassSection.hasMany(m.TeacherAssignment, { foreignKey: 'classSectionId' });
 m.Subject.belongsTo(m.ClassSection, { foreignKey: 'classSectionId' });
-m.Subject.hasMany(m.Chapter, { foreignKey: 'subjectId' });
+m.Subject.hasMany(m.Topic, { foreignKey: 'subjectId' });
 m.TeacherAssignment.belongsTo(m.User, { foreignKey: 'userId' });
 m.TeacherAssignment.belongsTo(m.ClassSection, { foreignKey: 'classSectionId' });
 m.TeacherAssignment.belongsTo(m.Subject, { foreignKey: 'subjectId' });
@@ -36,8 +36,7 @@ m.Enrollment.belongsTo(m.AcademicYear, { foreignKey: 'academicYearId' });
 m.ActivityGroup.belongsToMany(m.Enrollment, { through: m.ActivityMember, foreignKey: 'activityGroupId', otherKey: 'enrollmentId' });
 m.Enrollment.belongsToMany(m.ActivityGroup, { through: m.ActivityMember, foreignKey: 'enrollmentId', otherKey: 'activityGroupId' });
 
-m.Chapter.hasMany(m.Topic, { foreignKey: 'chapterId' });
-m.Topic.belongsTo(m.Chapter, { foreignKey: 'chapterId' });
+m.Topic.belongsTo(m.Subject, { foreignKey: 'subjectId' });
 m.Topic.hasOne(m.TopicCompletion, { foreignKey: 'topicId', as: 'completion' });
 m.TopicCompletion.belongsTo(m.User, { foreignKey: 'completedBy', as: 'teacher' });
 m.ReportEntry.belongsTo(m.Subject, { foreignKey: 'subjectId' });

@@ -58,6 +58,8 @@ test('rollover copies structure without completions and promotes students in one
   expect(newYear.status).toBe('active');
   expect((await A.year.reload()).status).toBe('closed');
   expect(await m.TopicCompletion.count()).toBe(1);
+  const copied = await m.Topic.findAll({ where: { copiedFromId: A.topic.id }, include: [m.Subject] });
+  expect(copied.map((t) => [t.content, t.month, t.Subject.name, t.Subject.academicYearId])).toEqual([['Counting', A.topic.month, 'Maths', newYear.id]]);
   const asha = A.students[0].student;
   expect(await m.Student.count({ where: { name: 'Asha A' } })).toBe(1);
   expect(await m.Enrollment.count({ where: { studentId: asha.id } })).toBe(2);
@@ -127,6 +129,70 @@ test('the plan says how each child came and learnt, activities go along, and the
     ['Bala A', 2],
     ['Chitra A', 3],
   ]);
+});
+
+test('a level without a class gets one, with the subjects and the plan of the class its children come from', async () => {
+  // Std 1 A → Std 2 A → Std 3, which nobody was in this year.
+  const g3 = await m.Grade.create({ schoolId: A.school.id, name: 'Std 3', sortOrder: 2, isFinal: true });
+  await A.g2.update({ isFinal: false, nextGradeId: g3.id });
+  const common = { schoolId: A.school.id, academicYearId: A.year.id };
+  const maths2 = await m.Subject.create({ ...common, classSectionId: A.s2.id, name: 'Maths', sortOrder: 1 });
+  const hindi = await m.Subject.create({ ...common, classSectionId: A.s2.id, name: 'Hindi', sortOrder: 0 });
+  await m.Topic.bulkCreate(
+    [
+      [maths2, 7, 'Division'],
+      [maths2, 6, 'Large numbers'],
+      [hindi, 6, 'संज्ञा'],
+    ].map(([subject, month, content], sortOrder) => ({ schoolId: A.school.id, subjectId: subject.id, month, content, sortOrder })),
+  );
+  await m.TeacherAssignment.bulkCreate([
+    { ...common, userId: A.teacher2.user.id, classSectionId: A.s2.id, role: 'class_teacher' },
+    { ...common, userId: A.teacher.user.id, classSectionId: A.s2.id, subjectId: hindi.id, role: 'subject_teacher' },
+  ]);
+
+  const plan = (await preview()).body.data;
+  expect(plan.sections.map((s) => [s.key, s.sourceId, s.likeId ?? null, s.name, s.include])).toEqual([
+    [`src-${A.s1.id}`, A.s1.id, null, 'Std 1 A', true],
+    [`src-${A.s2.id}`, A.s2.id, null, 'Std 2 A', true],
+    [`new-${g3.id}`, null, A.s2.id, 'Std 3', true],
+  ]);
+  expect(plan.promotions.find((p) => p.studentName === 'Dev A')).toMatchObject({ action: 'promote', targetKey: `new-${g3.id}` });
+
+  const { data } = (await as(A.admin).post('/academic-years/rollover').send({ idempotencyKey: 'new-level-1', plan }).expect(201)).body;
+  expect(data).toMatchObject({ sections: 3, subjects: 5, topics: 7, assignments: 3, promotions: { promote: 5, graduate: 0 } });
+  const year = { academicYearId: data.academicYearId };
+  const sections = await m.ClassSection.findAll({ where: year, order: ['sortOrder'] });
+  const planOf = async (section) =>
+    (await m.Subject.findAll({ where: { classSectionId: section.id }, include: [m.Topic], order: ['sortOrder', [m.Topic, 'sortOrder']] })).map((s) => [
+      s.name,
+      s.Topics.map((t) => `${t.month} ${t.content}`),
+    ]);
+  const second = [
+    ['Hindi', ['6 संज्ञा']],
+    ['Maths', ['7 Division', '6 Large numbers']],
+  ];
+  expect(await planOf(sections[1])).toEqual(second);
+  expect(await planOf(sections[2])).toEqual(second);
+  expect(sections[2]).toMatchObject({ gradeId: g3.id, name: 'Std 3', copiedFromId: null });
+  expect(await m.Enrollment.count({ where: { ...year, classSectionId: sections[2].id } })).toBe(2);
+  // Teachers go with their class, each to the subject in the new year; who teaches the new class is for the principal to say.
+  const teachers = await m.TeacherAssignment.findAll({ where: year, include: [m.Subject], order: ['classSectionId', 'role'] });
+  expect(teachers.map((t) => [t.classSectionId, t.userId, t.role, t.Subject?.name, t.Subject?.classSectionId])).toEqual([
+    [sections[0].id, A.teacher.user.id, 'class_teacher', undefined, undefined],
+    [sections[1].id, A.teacher2.user.id, 'class_teacher', undefined, undefined],
+    [sections[1].id, A.teacher.user.id, 'subject_teacher', 'Hindi', sections[1].id],
+  ]);
+});
+
+test('subjects without their plan, when the syllabus is not taken over; no class for a level nobody moves into', async () => {
+  const g3 = await m.Grade.create({ schoolId: A.school.id, name: 'Std 3', sortOrder: 2, isFinal: true });
+  await A.g2.update({ isFinal: false, nextGradeId: g3.id });
+  await m.Enrollment.update({ status: 'left', exitedOn: A.year.startDate }, { where: { classSectionId: A.s2.id } });
+  const plan = (await preview()).body.data;
+  expect(plan.sections.map((s) => s.sourceId)).toEqual([A.s1.id, A.s2.id]);
+  plan.copy.syllabus = false;
+  const { data } = (await as(A.admin).post('/academic-years/rollover').send({ idempotencyKey: 'bare-subjects-1', plan }).expect(201)).body;
+  expect(data).toMatchObject({ subjects: 1, topics: 0, assignments: 1 });
 });
 
 test('an invalid plan creates nothing', async () => {

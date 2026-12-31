@@ -8,12 +8,13 @@ const storage = require('../../utils/storage');
 const { can } = require('../../config/permissions');
 const { likeSafe, searchTerms } = require('../../utils/http');
 const { isStaff } = require('../../utils/scope');
+const { todayIn } = require('../../utils/dates');
 const { searchSql } = require('../students/students.service');
 
 const EACH = 6; // of every kind: more are found by typing more
 
 // Everything in the school with a name, for the one search box of the web app: children (also those who left), people, classes,
-// subjects, chapters and topics, holidays, activities, years. One query, so that a search costs one trip to the database; what
+// subjects and topics, holidays, activities, years. One query, so that a search costs one trip to the database; what
 // somebody may not open is not searched. The web app finds its own pages, tabs and settings by itself.
 router.get(
   '/search',
@@ -57,10 +58,10 @@ router.get(
                LEFT JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.role = 'class_teacher' LEFT JOIN users u ON u.id = ta.user_id
                WHERE cs.school_id = :s AND cs.academic_year_id = :y AND ${all(className)} ORDER BY g.sort_order, cs.sort_order, cs.name LIMIT ${EACH}`,
       subjects: `SELECT id, name, "sectionId", "sectionName" FROM taught WHERE ${any('names')} AND ${all('names', 'class')} ORDER BY place, id LIMIT ${EACH}`,
-      topics: `SELECT t.id, t.content AS name, ch.id AS "chapterId", ch.name AS "chapterName", sb.id AS "subjectId", sb.name AS "subjectName", sb."sectionName"
-             FROM taught sb JOIN chapters ch ON ch.subject_id = sb.id JOIN topics t ON t.chapter_id = ch.id
-             WHERE ${any('t.content', 'ch.name')} AND ${all('t.content', 'ch.name', 'sb.names', 'sb.class')}
-             ORDER BY sb.place, ch.sort_order, t.sort_order, t.id LIMIT ${EACH}`,
+      topics: `SELECT t.id, t.content AS name, t.month, sb.id AS "subjectId", sb.name AS "subjectName", sb."sectionName"
+             FROM taught sb JOIN topics t ON t.subject_id = sb.id
+             WHERE ${any('t.content')} AND ${all('t.content', 'sb.names', 'sb.class')}
+             ORDER BY sb.place, t.month <> :month, t.sort_order, t.id LIMIT ${EACH}`,
       holidays: `SELECT name, type, min(date)::text AS "from", max(date)::text AS "to" FROM holidays
                WHERE school_id = :s AND date BETWEEN :start_date AND :end_date AND ${all('name')} GROUP BY name, type ORDER BY min(date) LIMIT ${EACH}`,
       activities:
@@ -77,6 +78,7 @@ router.get(
       {
         type: QueryTypes.SELECT,
         replacements: {
+          month: Number(todayIn(req.school.timezone).slice(5, 7)),
           ...child.values,
           ...Object.fromEntries(words.map((w, i) => [`b${i}`, `% ${w.slice(1)}`])), // w is %word%
           s: req.school.id,

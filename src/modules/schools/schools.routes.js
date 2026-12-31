@@ -67,7 +67,7 @@ router.get('/organization/summary', requirePerm('org.manage'), async (req, res) 
        (SELECT round(100.0 * sum(present_count + late_count) / nullif(sum(present_count + late_count + absent_count + leave_count), 0))
           FROM attendance_sessions a WHERE a.school_id = s.id AND a.date > current_date - 30 AND ${countedDay('a', 's.id')})::int AS attendance_rate_30d,
        (SELECT round(100.0 * count(tc.id) / nullif(count(t.id), 0))
-          FROM topics t JOIN chapters c ON c.id = t.chapter_id JOIN subjects sb ON sb.id = c.subject_id
+          FROM topics t JOIN subjects sb ON sb.id = t.subject_id AND t.month = extract(month FROM now() AT TIME ZONE s.timezone)
           JOIN academic_years y ON y.id = sb.academic_year_id AND y.status = 'active'
           LEFT JOIN topic_completions tc ON tc.topic_id = t.id WHERE t.school_id = s.id)::int AS syllabus_percent
      FROM schools s WHERE s.organization_id = :org ORDER BY s.name`,

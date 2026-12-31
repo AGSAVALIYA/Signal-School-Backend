@@ -47,6 +47,30 @@ test('answers that depend on the user and school are cached separately', async (
   expect(b.body.data[0].id).not.toBe((await as(A.admin).get('/sections')).body.data[0].id);
 });
 
+test('a tick shows on the next look at the plan, the progress and the dashboard, to everybody', async () => {
+  const reads = [
+    [A.teacher, '/syllabus/plan', (d) => d.subjects[0].topics[0].completedOn],
+    [A.admin, `/syllabus/plan?sectionId=${A.s1.id}`, (d) => d.subjects[0].topics[0].completedOn],
+    [A.admin, '/syllabus/progress', (d) => d[0].monthDone],
+    [A.admin, '/dashboard', (d) => d.syllabus[0].done],
+    [A.teacher, '/today', (d) => d.subjects[0].monthDone],
+  ];
+  const look = async () => {
+    const out = [];
+    for (const [who, path, of] of reads) out.push(of((await as(who).get(path).expect(200)).body.data));
+    return out;
+  };
+  expect(await look()).toEqual([null, null, 0, 0, 0]);
+  expect((await as(A.teacher).get('/syllabus/plan')).headers['x-cache']).toBe('HIT');
+  // The plan of somebody else is not theirs.
+  expect((await as(A.teacher2).get('/syllabus/plan')).body.data.subjects).toEqual([]);
+  const topicIds = [A.topic.id];
+  await as(A.teacher).post('/syllabus/taught').send({ topicIds }).expect(200);
+  expect(await look()).toEqual([today(), today(), 1, 1, 1]);
+  await as(A.teacher).post('/syllabus/not-taught').send({ topicIds }).expect(200);
+  expect(await look()).toEqual([null, null, 0, 0, 0]);
+});
+
 test('a write in one school leaves the other school cached', async () => {
   await as(B.admin).get('/syllabus/progress');
   await as(A.teacher).put(`/attendance/sections/${A.s1.id}/${today()}`).send(sheet('P'));

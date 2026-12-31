@@ -220,7 +220,8 @@ describe('numbers and notes', () => {
       subjectId: S.maths.id,
       role: 'subject_teacher',
     });
-    expect((await as(S.teacher).get('/today')).body.data.subjects).toMatchObject([{ name: 'Maths', total: 1, done: 0 }]);
+    expect((await as(S.teacher).get('/today')).body.data.subjects).toMatchObject([{ subjectName: 'Maths', monthTotal: 1, monthDone: 0 }]);
+    expect((await as(S.teacher).get('/syllabus/plan')).body.data).toMatchObject({ subjects: [{ name: 'Maths', topics: [{ content: 'Counting' }] }] });
   });
 
   test('a teacher only looks at the attendance of a class that is not theirs', async () => {
@@ -255,9 +256,12 @@ describe('numbers and notes', () => {
   });
 
   test('a topic is taught within the school year', async () => {
-    const complete = (date) => as(S.teacher).post(`/syllabus/topics/${S.topic.id}/complete`).send({ date });
-    expect((await complete('2001-01-01')).body.error.code).toBe('DATE_OUTSIDE_YEAR');
-    await complete(today()).expect(200);
+    const taught = (date) =>
+      as(S.teacher)
+        .post('/syllabus/taught')
+        .send({ topicIds: [S.topic.id], date });
+    expect((await taught('2001-01-01')).body.error.code).toBe('DATE_OUTSIDE_YEAR');
+    await taught(today()).expect(200);
   });
 
   test('the activity log names whom or what, and keeps the rest as data that every language can say', async () => {

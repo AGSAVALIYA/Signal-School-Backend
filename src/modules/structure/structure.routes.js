@@ -18,6 +18,7 @@ const {
 } = require('../../db/models');
 const audit = require('../../utils/audit');
 const { findInSchool, assertSectionWrite, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
+const { copySubjects } = require('../syllabus/syllabus.service');
 const { giveRolls } = require('../../utils/rollNumbers');
 const { conflict, badRequest } = require('../../utils/errors');
 
@@ -123,13 +124,20 @@ router.get('/sections', yearScope(), cacheResponse('sections'), async (req, res)
 
 const sectionBody = z.object({ gradeId: z.number().int(), name: name.optional(), sortOrder: z.number().int().optional() });
 
-router.post('/sections', manage, yearScope(), validate({ body: sectionBody }), async (req, res) => {
+// `likeId`: the new class gets the subjects of this class and their plan for the year.
+router.post('/sections', manage, yearScope(), validate({ body: sectionBody.extend({ likeId: z.number().int().nullish() }) }), async (req, res) => {
   assertYearWritable(req.year);
-  const grade = await findInSchool(Grade, req.v.body.gradeId, req);
+  const { likeId, ...body } = req.v.body;
+  const grade = await findInSchool(Grade, body.gradeId, req);
+  if (likeId) await findInSchool(ClassSection, likeId, req);
   const year = { schoolId: req.school.id, academicYearId: req.year.id };
-  await assertNameFree(ClassSection, year, req.v.body.name ?? grade.name);
+  await assertNameFree(ClassSection, year, body.name ?? grade.name);
   const sortOrder = await lastNumber(ClassSection, { ...year, gradeId: grade.id });
-  const section = await ClassSection.create({ name: grade.name, sortOrder, ...req.v.body, ...year });
+  const section = await sequelize.transaction(async (transaction) => {
+    const created = await ClassSection.create({ name: grade.name, sortOrder, ...body, ...year }, { transaction });
+    if (likeId) await copySubjects([{ from: likeId, to: created.id }], { schoolId: req.school.id, yearId: req.year.id, transaction });
+    return created;
+  });
   await audit(req, 'section.create', { entityType: 'section', entityId: section.id, summary: section.name });
   res.status(201).json({ data: section });
 });
@@ -195,7 +203,7 @@ router.delete('/subjects/:id', manage, async (req, res) => {
   await assertYearIdWritable(subject.academicYearId);
   const [{ used }] = await sequelize.query(
     `SELECT (EXISTS (SELECT 1 FROM report_entries WHERE subject_id = :id)
-          OR EXISTS (SELECT 1 FROM topic_completions tc JOIN topics t ON t.id = tc.topic_id JOIN chapters c ON c.id = t.chapter_id WHERE c.subject_id = :id)) AS used`,
+          OR EXISTS (SELECT 1 FROM topic_completions tc JOIN topics t ON t.id = tc.topic_id WHERE t.subject_id = :id)) AS used`,
     { replacements: { id: subject.id }, type: QueryTypes.SELECT },
   );
   if (used) throw conflict('IN_USE');

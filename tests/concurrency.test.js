@@ -118,18 +118,40 @@ describe('two people in the office', () => {
     }
   });
 
-  it('a topic ticked while the syllabus is saved without it is refused, not lost', async () => {
+  it('a topic ticked while the plan is saved without it is refused, not lost', async () => {
     const S = await makeSchool('Tick');
     for (let i = 0; i < 10; i += 1) {
-      const topic = await m.Topic.create({ schoolId: S.school.id, chapterId: S.chapter.id, content: `T${i}` });
-      const chapters = [{ id: S.chapter.id, name: 'Numbers', topics: [{ id: S.topic.id, content: 'Counting' }] }];
+      const { month } = S.topic;
+      const topic = await m.Topic.create({ schoolId: S.school.id, subjectId: S.maths.id, month, content: `T${i}` });
       const [tick, save] = await Promise.all([
-        as(S.teacher).post(`/syllabus/topics/${topic.id}/complete`).send({}),
-        as(S.admin).put(`/syllabus/subjects/${S.maths.id}`).send({ chapters }),
+        as(S.teacher)
+          .post('/syllabus/taught')
+          .send({ topicIds: [S.topic.id, topic.id] }),
+        as(S.admin)
+          .put(`/syllabus/subjects/${S.maths.id}`)
+          .send({ topics: [{ id: S.topic.id, month, content: 'Counting' }] }),
       ]);
-      const kept = await m.TopicCompletion.count({ where: { topicId: topic.id } });
-      expect([tick.status, save.status, kept]).toEqual(tick.status === 200 ? [200, 409, 1] : [404, 200, 0]);
-      if (kept) await m.Topic.destroy({ where: { id: topic.id } });
+      // All of the ticks or none, also of the topic that stays.
+      const kept = await m.TopicCompletion.count();
+      expect([tick.status, save.status, kept]).toEqual(tick.status === 200 ? [200, 409, 2] : [404, 200, 0]);
+      await m.TopicCompletion.destroy({ where: {} });
+      await m.Topic.destroy({ where: { id: topic.id } });
+    }
+  });
+
+  it('two people who save the plan of the same classes at the same moment never mix it, nor wait for each other', async () => {
+    const S = await makeSchool('Plans');
+    const { month } = S.topic;
+    const second = await m.Subject.create({ schoolId: S.school.id, academicYearId: S.year.id, classSectionId: S.s2.id, name: 'Maths' });
+    for (let i = 0; i < 8; i += 1) {
+      const save = (who, [subject, other], name) =>
+        as(who)
+          .put(`/syllabus/subjects/${subject.id}`)
+          .send({ topics: Array.from({ length: 20 }, (_, n) => ({ month, content: `${name} ${n}` })), alsoFor: [other.id] });
+      const saves = await Promise.all([save(S.admin, [S.maths, second], 'One'), save(S.owner, [second, S.maths], 'Two')]);
+      expect(statuses(saves)).toEqual([200, 200]);
+      const { topics, others } = (await as(S.admin).get(`/syllabus/subjects/${S.maths.id}`)).body.data;
+      expect([topics.length, new Set(topics.map((t) => t.content.split(' ')[0])).size, others[0].same]).toEqual([20, 1, true]);
     }
   });
 

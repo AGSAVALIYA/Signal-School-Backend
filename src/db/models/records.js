@@ -62,23 +62,12 @@ module.exports = (sequelize, DT) => {
     { tableName: 'class_daily_logs' },
   );
 
-  const Chapter = sequelize.define(
-    'Chapter',
-    {
-      schoolId: { type: DT.INTEGER, allowNull: false },
-      subjectId: { type: DT.INTEGER, allowNull: false },
-      name: { type: DT.TEXT, allowNull: false },
-      sortOrder: { type: DT.INTEGER, defaultValue: 0 },
-      copiedFromId: DT.INTEGER,
-    },
-    { tableName: 'chapters' },
-  );
-
   const Topic = sequelize.define(
     'Topic',
     {
       schoolId: { type: DT.INTEGER, allowNull: false },
-      chapterId: { type: DT.INTEGER, allowNull: false },
+      subjectId: { type: DT.INTEGER, allowNull: false },
+      month: { type: DT.SMALLINT, allowNull: false }, // 1–12
       content: { type: DT.TEXT, allowNull: false },
       sortOrder: { type: DT.INTEGER, defaultValue: 0 },
       copiedFromId: DT.INTEGER,
@@ -142,5 +131,5 @@ module.exports = (sequelize, DT) => {
     { tableName: 'audit_logs', updatedAt: false },
   );
 
-  return { Attendance, AttendanceSession, DailyLog, ClassDailyLog, Chapter, Topic, TopicCompletion, ReportEntry, RolloverRun, AuditLog };
+  return { Attendance, AttendanceSession, DailyLog, ClassDailyLog, Topic, TopicCompletion, ReportEntry, RolloverRun, AuditLog };
 };
