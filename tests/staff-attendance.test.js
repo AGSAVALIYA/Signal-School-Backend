@@ -248,6 +248,57 @@ describe('a machine that speaks FKWeb', () => {
     expect((await as(S.admin).get(`${base}/machines`)).body.data[0]).toMatchObject({ punches: 3, problem: null });
   });
 
+  test('names that did not come are asked for again, and are found in every form of an answer', async () => {
+    const S = await makeSchool('H');
+    const { serial, id } = await connect(S);
+    const problem = async () => (await m.StaffMachine.findByPk(id)).problem;
+    await call(serial, 'receive_cmd'); // the old punches
+    for (const n of [1001, 1002, 1003, 1004]) await call(serial, 'realtime_glog', { user_id: String(n), io_time: `${day.replaceAll('-', '')}090000` });
+    const ask = async () => {
+      const res = await call(serial, 'receive_cmd');
+      return [fk.readJson(res.body)?.user_id, { trans_id: res.headers.trans_id, cmd_return_code: 'OK' }];
+    };
+    const asked = [await ask(), await ask(), await ask(), await ask()];
+    expect(asked.map(([number]) => number)).toEqual(['1001', '1002', '1003', '1004']);
+    expect(new Set(asked.map(([, head]) => head.trans_id)).size).toBe(4);
+    expect((await ask())[0]).toBeUndefined();
+
+    // Without its number, inside something else, or cut off in the middle of a photo, with more parts to follow.
+    await call(serial, 'send_cmd_result', { user_name: 'Asha' }, asked[0][1]);
+    await call(serial, 'send_cmd_result', { user_info: { UserName: 'Ravi' }, department: { id: 3, name: 'Office' } }, asked[1][1]);
+    const cut = Buffer.from('{"user_id":"1003", "user_name":"Leela \\u0915", "user_photo":"FFD8FFE0');
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(90000);
+    const part = (body, blk_no) =>
+      api()
+        .post('/')
+        .set({ request_code: 'send_cmd_result', dev_id: serial, 'Content-Type': 'application/octet-stream', blk_no, ...asked[2][1] })
+        .send(body);
+    await part(Buffer.concat([length, cut]), '1');
+    await part(Buffer.from([0xff, 1, 2, 3]), '2');
+    await part(Buffer.from([0xff, 1, 2, 3]), '0');
+    expect(await problem()).toBeNull();
+    // It says no: that stands beside the machine.
+    await call(serial, 'send_cmd_result', null, { ...asked[3][1], cmd_return_code: 'ERROR_NO_USER' });
+    expect(await problem()).toBe('send_cmd_result ERROR_NO_USER: 0 bytes');
+    const names = async () => (await people(S)).data.map((p) => [p.number, p.name]).sort();
+    expect(await names()).toEqual([
+      ['1001', 'Asha'],
+      ['1002', 'Ravi'],
+      ['1003', 'Leela क'],
+      ['1004', ''],
+    ]);
+
+    // Only the one without a name is asked for again, after a while.
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60000);
+    const [again, head] = await ask();
+    now.mockRestore();
+    expect(again).toBe('1004');
+    await call(serial, 'send_cmd_result', { users: [{ user_id: '1004', user_name: 'Meera' }] }, head);
+    expect((await names())[3]).toEqual(['1004', 'Meera']);
+    expect((await ask())[0]).toBeUndefined();
+  });
+
   test('says what it sent when that is not understood, without who it is about', async () => {
     const { serial, id } = await connect(A, 'Other');
     const problem = async () => (await m.StaffMachine.findByPk(id)).problem;

@@ -9,12 +9,28 @@ function readJson(body) {
   const framed = body.length > 4 && body[4] === 0x7b; // {
   const rest = framed ? body.subarray(4, 4 + Math.min(body.readUInt32LE(0), body.length - 4)) : body;
   const end = rest.indexOf(0);
+  const text = (end < 0 ? rest : rest.subarray(0, end)).toString('utf8');
   try {
-    const data = JSON.parse((end < 0 ? rest : rest.subarray(0, end)).toString('utf8'));
+    const data = JSON.parse(text);
     return data && typeof data === 'object' ? data : null;
   } catch {
-    return null;
+    return readPart(text);
   }
+}
+
+// Something long comes in several parts, and the first one may end in the middle: the fields that are there in full.
+function readPart(text) {
+  if (!/^\s*\{/.test(text)) return null;
+  const pairs = [...text.slice(0, 20000).matchAll(/"([\w ]{1,40})"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?=\s*[,}]))/g)];
+  const fields = {};
+  for (const [, key, value] of pairs) {
+    try {
+      fields[key] ??= JSON.parse(value);
+    } catch {
+      // not a field
+    }
+  }
+  return pairs.length ? fields : null;
 }
 
 const frame = (data) => {
@@ -34,7 +50,7 @@ function pick(data, names) {
 }
 const NUMBER = ['userid', 'enrollid', 'enrollnumber', 'enrollno', 'uid', 'pin', 'employeeid', 'personid', 'id'];
 const TIME = ['iotime', 'logtime', 'checktime', 'punchtime', 'eventtime', 'time', 'datetime', 'timestamp'];
-const NAME = ['username', 'name', 'personname', 'employeename'];
+const NAME = ['username', 'name', 'personname', 'employeename', 'fullname', 'nickname', 'staffname', 'empname', 'uname', 'firstname'];
 const numberOf = (data) => pick(data, NUMBER).slice(0, 41);
 
 // { user_id: "12", io_time: "20261231095811", … }: the number of the person and the clock of the machine.
@@ -50,6 +66,22 @@ const readPerson = (data) => {
   const number = numberOf(data);
   return number && !/^0+$/.test(number) && number.length <= 40 ? { number, name: pick(data, NAME).slice(0, 120) } : null;
 };
+
+// Everybody in an answer: the person itself, or somebody further inside (`{ user_info: { … } }`, `{ users: [ … ] }`).
+// `asked` is the number the question was about, for a machine that does not repeat it.
+function readPersons(data, asked) {
+  if (!data) return [];
+  const number = readPerson(data)?.number ?? asked;
+  const own = number ? [{ number, name: pick(data, NAME).slice(0, 120) }] : [];
+  if (own[0]?.name) return own;
+  const inside = Object.entries(data).flatMap(([key, value]) => {
+    if (!value || typeof value !== 'object' || !/user|person|employee|info|data|list|result/i.test(key)) return [];
+    if (Array.isArray(value)) return value.slice(0, 5000).map(readPerson);
+    return { number: readPerson(value)?.number ?? number, name: pick(value, NAME).slice(0, 120) };
+  });
+  const named = new Map(inside.filter((p) => p?.number && p.name).map((p) => [p.number, p]));
+  return named.size ? [...named.values()] : own;
+}
 
 // What something looks like, without what it says: every letter is an a, every digit a 9. For whoever has to teach this file another machine.
 const mask = (value) =>
@@ -72,4 +104,4 @@ const askPunches = (today) => ({
   data: { begin_time: `${Number(today.slice(0, 4)) - 3}0101000000`, end_time: `${today.replaceAll('-', '')}235959` },
 });
 
-module.exports = { readJson, frame, numberOf, readPunch, readPerson, shapeOf, askName, askPunches };
+module.exports = { readJson, frame, numberOf, readPunch, readPersons, shapeOf, askName, askPunches };

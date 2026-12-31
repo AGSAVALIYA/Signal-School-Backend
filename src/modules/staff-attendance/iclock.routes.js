@@ -108,7 +108,8 @@ const answer = (res, code, headers = {}, body = Buffer.alloc(0)) =>
 // Something that could not be used: how it looks, never what it says, stands beside the machine and in the log, each kind once in a while.
 const seen = new Map();
 async function odd({ machine, headers, body }, asked, data) {
-  const problem = `${asked}: ${fk.shapeOf(data, body)}`;
+  const code = String(headers.cmd_return_code ?? '').replace(/[^\w-]/g, '');
+  const problem = `${asked}${code && code !== 'OK' ? ` ${code}` : ''}: ${fk.shapeOf(data, body)}`.slice(0, 480);
   if ((seen.get(`${machine.id}${problem}`) ?? 0) > Date.now() - 600000) return;
   if (seen.size > 500) seen.clear();
   seen.set(`${machine.id}${problem}`, Date.now());
@@ -119,34 +120,61 @@ async function odd({ machine, headers, body }, asked, data) {
   await change(machine, { problem });
 }
 
+// Names of the numbers that have none are asked for one by one, again after a while when no answer brought one: it may have been busy, or somebody
+// types the name later. Kept in memory: after a restart it asks once more.
+const WAIT = [0, 2 * 60000, 3600000]; // before the first, second and third question; then once a day
+const asking = new Map(); // `machine number` → { times, at }
+const questions = new Map(); // `machine trans_id` → number
+const parts = new Set(); // what came in part so far
+async function nextName(machine) {
+  const nameless = await m.MachinePerson.findAll({ where: { machineId: machine.id, name: '' }, attributes: ['number'], order: ['id'], raw: true });
+  const due = nameless.find(({ number }) => {
+    const before = asking.get(`${machine.id} ${number}`);
+    return !before || Date.now() - before.at > (WAIT[before.times] ?? 86400000);
+  });
+  if (!due) return null;
+  const key = `${machine.id} ${due.number}`;
+  if (asking.size > 5000) asking.clear();
+  asking.set(key, { times: (asking.get(key)?.times ?? 0) + 1, at: Date.now() });
+  return fk.askName(due.number);
+}
+
+let lastTrans = 0;
 router.post('/fk', async (req, res) => {
   const { machine, body } = req;
   const { request_code: asked, trans_id: trans = '' } = req.headers;
   const done = () => answer(res, 'OK', { trans_id: trans });
   const data = fk.readJson(body);
   if (asked === 'receive_cmd') {
-    // It asks every few seconds whether there is a question: first for its old punches, and for the names of the numbers that have none.
-    let { commands } = machine;
-    if (machine.fetchAll) {
-      const nameless = await m.MachinePerson.findAll({ where: { machineId: machine.id, name: '' }, attributes: ['number'], raw: true });
-      commands = [fk.askPunches(todayIn(machine.School.timezone)), ...nameless.map((p) => fk.askName(p.number))];
-    }
-    const [next, ...later] = commands;
-    if (!next?.code) return answer(res, 'ERROR_NO_CMD', { trans_id: trans });
-    await change(machine, { fetchAll: false, commands: later, ...(machine.fetchAll && { problem: null }) });
-    return answer(res, 'OK', { trans_id: String(Date.now() % 1000000000), cmd_code: next.code }, fk.frame(next.data));
+    // It asks every few seconds whether there is a question: first for its old punches, then for the names of the numbers that have none.
+    if (machine.fetchAll) for (const key of asking.keys()) if (key.startsWith(`${machine.id} `)) asking.delete(key);
+    const next = machine.fetchAll ? fk.askPunches(todayIn(machine.School.timezone)) : await nextName(machine);
+    if (machine.fetchAll || machine.commands.length) await change(machine, { fetchAll: false, commands: [], ...(machine.fetchAll && { problem: null }) });
+    if (!next) return answer(res, 'ERROR_NO_CMD', { trans_id: trans });
+    lastTrans = Math.max(lastTrans + 1, Date.now() % 1000000000);
+    if (questions.size > 500) questions.clear();
+    if (next.data.user_id) questions.set(`${machine.id} ${lastTrans}`, next.data.user_id);
+    logger.info({ machine: machine.id, question: next.code }, 'an attendance machine was asked');
+    return answer(res, 'OK', { trans_id: String(lastTrans), cmd_code: next.code }, fk.frame(next.data));
   }
   const block = Number(req.headers.blk_no ?? 0);
   if (['realtime_glog', 'realtime_enroll_data', 'send_cmd_result'].includes(asked)) {
     // One log, or a list of them; or somebody it knows, with or without a name.
     const list = [data?.log_array, data?.logs, data?.records].find(Array.isArray);
     const punches = (list ?? [data]).map(fk.readPunch).filter(Boolean);
-    const person = punches.length ? null : fk.readPerson(data);
-    const fresh = await save(machine, punches);
-    if (person) await people(machine, [person]);
-    if (fresh.length) await change(machine, { commands: [...machine.commands, ...fresh.map(fk.askName)] });
-    // Later parts of something long are pictures and fingerprints.
-    if (!punches.length && (!person || asked === 'realtime_glog') && block < 2) await odd(req, asked, data);
+    const about = asked === 'send_cmd_result' ? questions.get(`${machine.id} ${trans}`) : undefined;
+    const persons = punches.length ? [] : fk.readPersons(data, about);
+    const named = persons.filter((p) => p.name);
+    await save(machine, punches);
+    if (persons.length) await people(machine, named.length ? named : persons);
+    // Something long comes in parts, 1, 2, … and 0 for the last: after the first they are pictures and fingerprints. A name that was asked for
+    // and did not come is worth a word too.
+    const whole = `${machine.id} ${asked} ${trans}`;
+    const later = block > 1 || (block === 0 && parts.delete(whole));
+    if (parts.size > 500) parts.clear();
+    if (block > 0) parts.add(whole);
+    const useless = !punches.length && (!persons.length || asked === 'realtime_glog' || (about && !named.length));
+    if (useless && !later) await odd(req, asked, data);
     return done();
   }
   await odd(

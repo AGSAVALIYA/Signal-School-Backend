@@ -116,7 +116,8 @@ the words of ZKTeco's "ADMS" or "cloud server" protocol, which eSSL and others u
   years ago. The same punch sent twice is one row.
 - Two languages are understood. Machines with a "Cloud ID" that call themselves `fk_device` speak **FKWeb** (`fk.js`): a POST without a path, what it wants in the headers
   `request_code`, `dev_id` and `trans_id`, the body a length and JSON. nginx (`underscores_in_headers`) and `src/app.js` lead it to `/iclock/fk`. A proxy in front must pass
-  these headers on. Makers name the fields differently, so `fk.js` knows several names. What it
+  these headers on. Names are asked for one number at a time (`nextName`), again after
+  2 minutes, an hour and then daily while there is none. Makers name the fields differently, so `fk.js` knows several names. What it
   cannot use is described in `problem` and the log by its shape (`user_id=99, io_time=9999…`: a 9 for each digit, an a for each letter), never by what it says.
 - Punches are kept as the machine sent them (number and time on its clock). Who that is stands in `machine_people.user_id`, so linking somebody later counts for all old
   punches, and in, out and between are worked out when somebody looks.

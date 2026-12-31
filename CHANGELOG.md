@@ -5,6 +5,11 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Names from the attendance machine
+
+- A machine that speaks FKWeb is asked again for names that did not come, and more forms of its answer are understood: in parts, without the number, or with the person
+  further inside. An answer without a name is described on the page of the machine.
+
 ### Work of the teachers
 
 - **Teachers need one to three photos to mark a topic as taught** (`POST /syllabus/photos`, then `photoIds` with `/syllabus/taught`), one activity at a time. Phones with the web
