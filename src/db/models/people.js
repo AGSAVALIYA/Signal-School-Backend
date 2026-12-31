@@ -94,6 +94,7 @@ module.exports = (sequelize, DT) => {
       organizationId: { type: DT.INTEGER, allowNull: false },
       builtin: DT.TEXT,
       name: DT.TEXT,
+      nameTranslations: { type: DT.JSONB, defaultValue: {} },
       scope: DT.TEXT,
       permissions: { type: DT.JSONB, defaultValue: {} },
     },

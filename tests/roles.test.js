@@ -150,3 +150,108 @@ test('names are given once, wrong rights are refused, a role in use stays', asyn
   expect((await permissionsOf(A.teacher)).roleName).toBeNull();
   await as(A.owner).delete(`/roles/${id}`).expect(204);
 });
+
+const HEAD = { name: 'Project Head', scope: 'trust', nameTranslations: { mr: 'प्रकल्प प्रमुख', hi: ' ', en: null } };
+
+test('a role has names in other languages, and everybody gets them with it', async () => {
+  const made = (
+    await as(A.owner)
+      .post('/roles')
+      .send({ name: 'Coordinator', scope: 'classes', nameTranslations: { mr: 'समन्वयक' } })
+      .expect(201)
+  ).body.data;
+  expect(made).toMatchObject({ name: 'Coordinator', nameTranslations: { mr: 'समन्वयक' }, permissions: [] });
+  await give(A.owner, A.teacher, made.id).expect(200);
+  expect(await permissionsOf(A.teacher)).toMatchObject({ roleName: 'Coordinator', roleNames: { mr: 'समन्वयक' } });
+  for (const path of ['/users', `/users?q=Teacher`]) {
+    const row = (await as(A.admin).get(path)).body.data.find((u) => u.id === A.teacher.user.id);
+    expect(row.roleNames).toEqual({ mr: 'समन्वयक' });
+  }
+  const body = { name: 'Coordinator', scope: 'classes', permissions: [], nameTranslations: { xx: 'no' } };
+  await as(A.owner).patch(`/roles/${made.id}`).send(body).expect(400);
+  await as(A.owner)
+    .patch(`/roles/${made.id}`)
+    .send({ ...body, nameTranslations: {} })
+    .expect(200);
+  expect((await permissionsOf(A.teacher)).roleNames).toEqual({});
+});
+
+test('the head of the project has all rights under another name, in every school', async () => {
+  const second = (await as(A.owner).post('/schools').send({ name: 'School Two' }).expect(201)).body.data;
+  const head = (await as(A.owner).post('/roles').send(HEAD).expect(201)).body.data;
+  expect(head).toMatchObject({ role: 'owner', scope: 'trust', mayGive: true, nameTranslations: { mr: 'प्रकल्प प्रमुख' } });
+  expect(head.permissions).toContain('org.manage');
+  // An owner may take the name for themselves: no right changes.
+  await give(A.owner, A.owner, head.id).expect(200);
+  const { schools } = (await as(A.owner).get('/me')).body.data;
+  expect(schools.map((s) => [s.role, s.roleName])).toEqual([
+    ['owner', 'Project Head'],
+    ['owner', 'Project Head'],
+  ]);
+  expect(schools.map((s) => s.id)).toContain(second.id);
+  await as(A.owner).get('/organization/summary').expect(200);
+  // A school that is added later knows the name too.
+  await as(A.owner).post('/schools').send({ name: 'School Three' }).expect(201);
+  expect((await as(A.owner).get('/me')).body.data.schools.every((s) => s.roleName === 'Project Head')).toBe(true);
+  // And back.
+  await as(A.owner).patch(`/users/${A.owner.user.id}`).send({ role: 'owner' }).expect(200);
+  expect((await permissionsOf(A.owner)).roleName).toBeNull();
+});
+
+test('only an owner gives it, and nobody loses or gets everything by a change of the role itself', async () => {
+  const head = (await as(A.owner).post('/roles').send(HEAD)).body.data;
+  expect((await give(A.admin, A.teacher, head.id)).status).toBe(403);
+  expect((await roles(A.admin)).find((r) => r.id === head.id).mayGive).toBe(false);
+  await give(A.owner, A.teacher, head.id).expect(200);
+  await as(A.admin).post(`/users/${A.teacher.user.id}/reset-password`).expect(403); // now an owner
+  const small = { name: 'Project Head', scope: 'classes', permissions: [] };
+  expect((await as(A.owner).patch(`/roles/${head.id}`).send(small)).body.error.code).toBe('IN_USE');
+  const helper = (await create('Helper', 'classes', [])).body.data;
+  await give(A.owner, A.teacher2, helper.id).expect(200);
+  expect((await as(A.owner).patch(`/roles/${helper.id}`).send({ name: 'Helper', scope: 'trust' })).body.error.code).toBe('IN_USE');
+  // An owner still does not make themselves less than an owner.
+  await as(A.owner).patch(`/users/${A.owner.user.id}`).send({ role: 'teacher' }).expect(403);
+});
+
+describe('suggestions for the name in other languages', () => {
+  const ask = (name, language) => as(A.owner).post('/roles/translate').send({ name, language });
+  const memory = (translatedText, responseStatus = 200) => ({ ok: true, json: async () => ({ responseData: { translatedText }, responseStatus }) });
+  const google = (text) => ({ ok: true, json: async () => [[[text, 'the name']], null, 'en'] });
+  const isGoogle = (url) => new URL(url).hostname === 'translate.googleapis.com';
+  afterEach(() => jest.restoreAllMocks());
+
+  test('usual titles come from the list, in any direction, without asking anybody', async () => {
+    const fetch = jest.spyOn(global, 'fetch');
+    expect((await ask(' project  head ').expect(200)).body.data).toEqual({ mr: 'प्रकल्प प्रमुख', hi: 'परियोजना प्रमुख', gu: 'પ્રોજેક્ટ વડા' });
+    expect((await ask('प्रकल्प प्रमुख', 'mr')).body.data.en).toBe('Project Head');
+    expect(fetch).not.toHaveBeenCalled();
+    await as(A.admin).post('/roles/translate').send({ name: 'Teacher' }).expect(403);
+  });
+
+  test('others are asked for once; only the name is sent', async () => {
+    const say = { mr: 'नृत्य शिक्षक', hi: 'नृत्य शिक्षक', gu: 'નૃત્ય શિક્ષક' };
+    const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url) => google(say[new URL(url).searchParams.get('tl')]));
+    expect((await ask('Dance Teacher')).body.data).toEqual(say);
+    expect((await ask('dance teacher')).body.data).toEqual(say);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(Object.fromEntries(new URL(fetch.mock.calls[0][0]).searchParams)).toEqual({ client: 'gtx', sl: 'en', tl: 'hi', dt: 't', q: 'Dance Teacher' });
+  });
+
+  test('when Google shows its page for robots, the second service is asked', async () => {
+    const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      if (isGoogle(url)) throw new TypeError('unexpected redirect');
+      return memory({ mr: 'संगीत शिक्षक', hi: 'संगीत शिक्षक', gu: 'સંગીત શિક્ષક' }[new URL(url).searchParams.get('langpair').split('|')[1]]);
+    });
+    expect((await ask('Music Teacher')).body.data).toEqual({ mr: 'संगीत शिक्षक', hi: 'संगीत शिक्षक', gu: 'સંગીત શિક્ષક' });
+    expect(fetch.mock.calls.every(([, options]) => options.redirect === 'error')).toBe(true);
+  });
+
+  test('a warning, an answer in other letters or no internet is no translation', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      if (isGoogle(url)) return google('Yoga Teacher');
+      if (url.includes('gu')) throw new Error('offline');
+      return memory('MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS', 429);
+    });
+    expect((await ask('Yoga Teacher').expect(200)).body.data).toEqual({});
+  });
+});

@@ -85,9 +85,10 @@ router.post('/schools', requirePerm('org.manage'), validate({ body: schoolFields
       include: [{ model: School, where: { organizationId: req.school.organizationId }, attributes: [] }],
       transaction,
     });
-    const ownerIds = [...new Set([req.user.id, ...owners.map((o) => o.userId)])];
+    // Under the name that their role has in the other schools (Project Head).
+    const names = new Map([[req.user.id, null], ...owners.map((o) => [o.userId, o.staffRoleId])]);
     await UserSchool.bulkCreate(
-      ownerIds.map((userId) => ({ userId, schoolId: s.id, role: 'owner' })),
+      [...names].map(([userId, staffRoleId]) => ({ userId, schoolId: s.id, role: 'owner', staffRoleId })),
       { transaction, ignoreDuplicates: true },
     );
     return { id: s.id };

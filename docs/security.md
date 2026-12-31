@@ -70,6 +70,11 @@ Pages are painted (canvas), never shown as pictures or files with an address: no
 somebody who is logged in, with `no-store`. Copies on a phone are encrypted (AES-GCM) with a key that the browser does not give out. This keeps
 people from passing files on; it cannot stop a photo or a screenshot of the screen.
 
+## Services outside
+
+When an owner asks for the name of a role in other languages, that name (at most 60 letters, no person, no school) is sent by the server to Google or
+MyMemory, unless it is a usual title that the app knows. The key of Google stays on the server. Nothing else of the app goes to a service for translation.
+
 ## Files of health check-ups
 
 Photos and PDFs of check-ups are the most private files of the app. They are stored under `health/<school>/`, opened only through links that expire (like

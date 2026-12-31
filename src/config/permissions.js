@@ -30,6 +30,7 @@ const STAFF = ['owner', 'admin']; // roles that bypass teacher section assignmen
 // is only for owners. Those who work with their own classes cannot get what concerns the whole school.
 const EVERYTHING = Object.keys(P);
 const OFFERED = {
+  trust: EVERYTHING, // not a choice: a role 'trust' is an owner under another name
   school: EVERYTHING.filter((perm) => perm !== 'org.manage'),
   classes: [
     'students.write',
@@ -44,6 +45,8 @@ const OFFERED = {
   ],
 };
 const EDITABLE = ['admin', 'clerk', 'teacher'];
+// Which built-in role an own one of the trust stands on.
+const BASE = { classes: 'teacher', school: 'clerk', trust: 'owner' };
 const scopeOf = (role) => (role === 'teacher' ? 'classes' : 'school');
 const standard = (role) => EVERYTHING.filter((perm) => P[perm].includes(role));
 
@@ -62,4 +65,4 @@ const can = (who, perm) => (typeof who === 'string' ? standard(who) : (who.permi
 const POWERS = ['org.manage', 'school.manage', 'years.manage', 'structure.manage', 'users.manage', 'audit.view'];
 const mayManage = (who, theirs) => POWERS.every((perm) => !theirs.includes(perm) || can(who, perm));
 
-module.exports = { ROLES, P, STAFF, EDITABLE, OFFERED, scopeOf, standard, permissionsOf, can, mayManage };
+module.exports = { ROLES, P, STAFF, BASE, EDITABLE, OFFERED, scopeOf, standard, permissionsOf, can, mayManage };

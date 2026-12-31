@@ -70,6 +70,7 @@ async function meDto(userId) {
           name: m.School.name,
           role: m.role,
           roleName: may(m).roleName,
+          roleNames: may(m).roleNames,
           permissions: may(m).permissions,
           isDefault: m.isDefault,
           defaultLanguage: m.School.defaultLanguage,

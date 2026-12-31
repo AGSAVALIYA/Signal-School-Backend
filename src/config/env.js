@@ -18,6 +18,8 @@ const schema = z.object({
   // S3-compatible storage other than AWS, e.g. Cloudflare R2: https://<account id>.r2.cloudflarestorage.com (AWS_REGION=auto).
   S3_ENDPOINT: z.string().url().optional().or(z.literal('')),
   UPLOAD_DIR: z.string().default('uploads'),
+  // Google Cloud Translation, for the names of roles in other languages. Without a key free services are asked.
+  GOOGLE_TRANSLATE_KEY: z.string().optional(),
   LOG_LEVEL: z.string().default('info'),
   // Failed logins per IP per 15 minutes. Raise only for local end-to-end test runs (many logins from one machine).
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(20),

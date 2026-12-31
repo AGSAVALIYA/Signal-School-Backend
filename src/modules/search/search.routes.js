@@ -50,7 +50,7 @@ router.get(
                ORDER BY x.status <> 'active', x.name NOT ILIKE :start, x.name, x.id`,
       staff:
         office &&
-        `SELECT u.id, u.name, us.role, sr.name AS "roleName", u.status, u.photo_key AS "photoKey" FROM users u
+        `SELECT u.id, u.name, us.role, sr.name AS "roleName", sr.name_translations AS "roleNames", u.status, u.photo_key AS "photoKey" FROM users u
        JOIN user_schools us ON us.user_id = u.id AND us.school_id = :s LEFT JOIN staff_roles sr ON sr.id = us.staff_role_id
        WHERE (${words.map((_, i) => `u.name ILIKE :w${i}`).join(' AND ')}) OR u.email ILIKE :part OR u.username ILIKE :part OR (:digits <> '' AND u.phone LIKE '%' || :digits || '%')
        ORDER BY u.status <> 'active', u.name NOT ILIKE :start, u.name, u.id LIMIT ${EACH}`,

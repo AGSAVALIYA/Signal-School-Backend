@@ -56,7 +56,7 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 permission, and nobody logs in as `support`: somebody who is only that in all their schools gets `403 NO_SCHOOL`, and for others the
 school in which they are `support` is not among their schools. The full matrix is in
 [`src/config/permissions.js`](../src/config/permissions.js); it is the **standard**, which a trust can change, and it can add roles of its own (`/roles`). `GET /me`
-says for every school what the person may do (`permissions`) and how the role is called (`roleName`; null for a built-in one). Teachers additionally write only to classes/subjects
+says for every school what the person may do (`permissions`) and how the role is called (`roleName`, `roleNames` in other languages; null for a built-in one). Teachers additionally write only to classes/subjects
 assigned to them; owners and admins bypass assignment checks.
 
 ## Endpoints
@@ -95,9 +95,10 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 | POST | `/users` | owner, admin | `role` or `staffRoleId` (a role of the trust), `name` and at least one of `phone`, `email`, `username` (login name: 3–40 of `a-z 0-9 . _ -` with a letter; lower case), which `support` does not need. Returns `tempPassword` once (null when an existing trust user is linked, and for `support`). A login name that is taken links only somebody with the same name, else `DUPLICATE`. Repeated with the same `Idempotency-Key`: a new `tempPassword` while the first login is still to come |
 | PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile, email and login name cannot all be empty, except for `support`. Somebody who becomes `support` is logged out; somebody who was `support` gets a first password with `/reset-password` |
 | POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner; someone who also works in another school: only by an owner or an admin of all their schools (`403 SHARED_ACCOUNT`). The same rule protects email, phone and login name in `PATCH`. No password for somebody who is only `support` (`403 NO_SCHOOL`) |
-| GET | `/roles` | those who manage staff | `{ roles [{ id, role, name, scope, permissions, standard?, people, mayGive }], offered }`: the built-in roles (`id` null) and those of the trust. `scope`: `classes` (own classes) or `school`; `offered`: what a role of each scope can get |
+| GET | `/roles` | those who manage staff | `{ roles [{ id, role, name, scope, permissions, standard?, people, mayGive }], offered }`: the built-in roles (`id` null) and those of the trust. `scope`: `classes` (own classes), `school`, or `trust` (everything in all schools: an owner under another name, e.g. Project Head); `nameTranslations`: `{ mr, hi, gu, en }`, shown instead of `name` in that language; `offered`: what a role of each scope can get |
 | PUT | `/roles/:role` | owner | `{ permissions }` of `admin`, `clerk` or `teacher`, for all schools of the trust. The owner always has everything |
-| POST / PATCH | `/roles`, `/roles/:id` | owner | `{ name, scope, permissions }`: a role of the trust. POST takes an `Idempotency-Key` |
+| POST / PATCH | `/roles`, `/roles/:id` | owner | `{ name, nameTranslations, scope, permissions }`: a role of the trust. POST takes an `Idempotency-Key` |
+| POST | `/roles/translate` | owner | `{ name, language }` → `{ mr, hi, gu }`: suggestions for the other languages, to be read before they are saved. Usual titles from a list, others from Google (with `GOOGLE_TRANSLATE_KEY`, else its free address without a key), then MyMemory. What nobody could translate is missing |
 | DELETE | `/roles/:id` | owner | `409 IN_USE` while somebody has it |
 | GET | `/users/:id/activity` | owner, admin | paged |
 | GET | `/assignments` | any | `userId`, `classSectionId` |

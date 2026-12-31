@@ -219,6 +219,10 @@ Give them a **login name** such as `rekha.patil` instead; it works at the login 
 - **Usual roles** (principal, office clerk, teacher): tap one and set or take away ticks. **Back to the usual permissions** undoes it.
 - **Your own roles**, for example coordinator or assistant teacher: **Add a role**, give it a name, choose **Own classes** (only the classes given to the
   person) or **Whole school**, and tick what is allowed. Then choose it as **Role** when you add a person, or on the person's page.
+- **Name in other languages** opens a box for each language and fills in suggestions. Read and correct them, then **Save**: nothing is saved before. Everybody
+  sees the name in the language of their app.
+- **All schools** is for somebody who may do everything, like the trust owner, but is called differently. **Project Head** (प्रकल्प प्रमुख) is there already: open the
+  person under **Teachers & staff** and choose it as **Role**. Owners can also choose it for themselves.
 - A change counts at once. Everybody can see children and classes; the ticks are about what can be changed, printed or managed.
 - The trust owner may always do everything, so that nobody is locked out. A principal can give roles, but none with more rights than they have.
 

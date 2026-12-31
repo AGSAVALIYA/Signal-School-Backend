@@ -7,6 +7,9 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ### Roles and permissions
 
+- **Names of roles in every language** (`nameTranslations`), with suggestions from `POST /roles/translate`. Optional `GOOGLE_TRANSLATE_KEY`.
+- **Project Head**: a role with `scope: 'trust'` is an owner under another name. Migration `0017-role-names` adds it to trusts that are there; nobody has it until
+  an owner gives it.
 - **A trust decides what its roles may do** (`PUT /roles/:role`) **and adds roles of its own** (`POST /roles`), for the own classes or the whole school. Migration
   `0015-staff-roles`: nothing changes for anybody until an owner changes something.
 - `GET /me` says what the person may do in every school. Nobody can give a role, or change the account of somebody, that runs more of the school than they do.

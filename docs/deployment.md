@@ -20,6 +20,7 @@ A small NGO server is enough: 1 vCPU, 1–2 GB RAM. Two ways to run it:
 | `PUBLIC_API_URL` | when web and API are on different origins and local storage is used | `https://api.signalschool.org` | Makes photo links absolute |
 | `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | | Leave `S3_BUCKET` empty to store files on disk |
 | `S3_ENDPOINT` | for Cloudflare R2 or another S3-compatible store | `https://<account id>.r2.cloudflarestorage.com` | With R2: `AWS_REGION=auto` and the keys of an R2 API token with read/write on the bucket. The bucket stays private (photos are shown through signed links, pages of books come through the API) |
+| `GOOGLE_TRANSLATE_KEY` | no | an API key of Google Cloud Translation | For the names of roles in other languages. Without it free services are asked: `translate.googleapis.com` (Google promises nothing about it and may refuse at times), then `api.mymemory.translated.net`. The server must be able to reach them. Only the name of the role is sent |
 | `UPLOAD_DIR` | | `uploads` | Must be persistent and backed up when used |
 | `LOG_LEVEL` | | `info` | |
 | `LOGIN_RATE_LIMIT` | | `20` | Logins per IP per 15 min. Keep the default in production; raise only for local e2e runs |
@@ -169,7 +170,7 @@ npm run stack -- backup          # only the backup
 ```
 
 Options (environment variables or lines in `.env.stack`): `FRONTEND_REF` (branch/tag of the web app, default `main`),
-`FRONTEND_REPO`, `FRONTEND_DIR` (use your own checkout as it is), `WEB_PORT`, `WEB_BIND`, `WEB_ORIGIN`, `S3_BUCKET`, `S3_ENDPOINT`,
+`FRONTEND_REPO`, `FRONTEND_DIR` (use your own checkout as it is), `WEB_PORT`, `WEB_BIND`, `WEB_ORIGIN`, `S3_BUCKET`, `S3_ENDPOINT`, `GOOGLE_TRANSLATE_KEY`,
 `AWS_REGION` and keys, `LOGIN_RATE_LIMIT`, `LOG_LEVEL`. Keep `.env.stack` private and backed up: changing `JWT_SECRET` logs everyone out,
 and `POSTGRES_PASSWORD` is fixed once the database volume exists.
 

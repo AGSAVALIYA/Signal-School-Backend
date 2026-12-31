@@ -26,6 +26,7 @@ const RELEASED = {
   '0014-report-forms': 'e8d68662b78d6ad1',
   '0015-staff-roles': 'db723f5ccf2d2d99',
   '0016-health-files': '7ea67bf8e6720cf1',
+  '0017-role-names': '520a19f53461205a',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {
@@ -38,6 +39,20 @@ test('released migrations are unchanged, and new ones are listed', () => {
       .slice(0, 16),
   ]);
   expect(Object.fromEntries(sums)).toEqual(RELEASED);
+});
+
+test('0017 gives a trust that is there the role of the project head, once, and takes it back without a loss', async () => {
+  await reset();
+  const A = await makeSchool('A');
+  while ((await migrator.down()) !== '0017-role-names');
+  await migrator.up();
+  const [role] = await m.StaffRole.findAll({ raw: true });
+  expect(role).toMatchObject({ organizationId: A.org.id, name: 'Project Head', scope: 'trust', nameTranslations: { mr: 'प्रकल्प प्रमुख' } });
+  await m.UserSchool.update({ staffRoleId: role.id }, { where: { userId: A.owner.user.id } });
+  while ((await migrator.down()) !== '0017-role-names');
+  await migrator.up();
+  expect(await m.UserSchool.findOne({ where: { userId: A.owner.user.id }, raw: true })).toMatchObject({ role: 'owner', staffRoleId: null });
+  await reset();
 });
 
 test('0012 keeps every topic and tick of a school that planned by chapters', async () => {

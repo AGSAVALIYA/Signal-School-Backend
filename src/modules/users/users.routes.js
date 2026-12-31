@@ -3,7 +3,7 @@ const { z } = require('zod');
 const { Op } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
-const { can, mayManage, permissionsOf, ROLES } = require('../../config/permissions');
+const { BASE, can, mayManage, permissionsOf, ROLES } = require('../../config/permissions');
 const { User, UserSchool, StaffRole, TeacherAssignment, ClassSection, Subject, AuditLog, sequelize } = require('../../db/models');
 const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
@@ -27,7 +27,6 @@ const contact = {
 
 // The role that was asked for: a built-in one (`role`), or one of the trust (`staffRoleId`), which stands on a built-in one.
 // Nobody gives a role that runs more of the school than they do; only owners make owners.
-const BASE = { classes: 'teacher', school: 'clerk' };
 async function roleToGive(req, { role, staffRoleId }) {
   const roles = await rolesOf(req.school.organizationId);
   const own = staffRoleId && roles.find((r) => r.id === staffRoleId && !r.builtin);
@@ -83,6 +82,7 @@ async function userDto(user, schoolId) {
     role: m?.role,
     staffRoleId: m?.staffRoleId ?? null,
     roleName: m?.StaffRole?.name ?? null, // of a role of the trust; the built-in ones are named by the app
+    roleNames: m?.StaffRole?.nameTranslations ?? {},
     lastLoginAt: user.lastLoginAt,
     mustChangePassword: user.mustChangePassword,
     photoUrl: await storage.urlFor(user.photoKey),
@@ -90,7 +90,7 @@ async function userDto(user, schoolId) {
   };
 }
 
-const WITH_ROLE = { model: StaffRole, attributes: ['name'] };
+const WITH_ROLE = { model: StaffRole, attributes: ['name', 'nameTranslations'] };
 async function memberOrThrow(req, id) {
   const user = await User.findOne({
     where: { id, organizationId: req.school.organizationId },
@@ -139,7 +139,7 @@ router.get(
     const meta = { total: count };
     // Teachers only need colleagues' names; contact details and login data stay with the office.
     if (!can(req, 'users.manage')) {
-      const named = ({ role: of, StaffRole: own } = {}) => ({ role: of, roleName: own?.name ?? null });
+      const named = ({ role: of, StaffRole: own } = {}) => ({ role: of, roleName: own?.name ?? null, roleNames: own?.nameTranslations ?? {} });
       return res.json({ data: users.map((u) => ({ id: u.id, name: u.name, ...named(u.memberships[0]), status: u.status })), meta });
     }
     res.json({ data: await Promise.all(users.map((u) => userDto(u, req.school.id))), meta });
@@ -219,15 +219,18 @@ router.patch(
     user.set(fields);
     const account = LOGINS.some((key) => user.changed(key)); // role and name open no other school
     await assertMayManage(req, user, { account });
-    // Nobody changes their own role, so a school can never lose its last owner by accident.
-    if (other && user.id === req.user.id) throw forbidden();
     const given = other ? await roleToGive(req, { role: asked, staffRoleId: askedOwn }) : null;
+    // An owner under another name (Project Head) stays an owner: only what the role is called changes, in all schools at once.
+    const onlyName = given?.role === 'owner' && membership.role === 'owner';
+    // Nobody changes their own role, so a school can never lose its last owner by accident.
+    if (given && !onlyName && user.id === req.user.id) throw forbidden();
     const role = given?.role;
     if (!LOGINS.some((key) => user[key]) && !((role ?? membership.role) === 'support' && (await onlySupportElsewhere(user.id, req.school.id))))
       throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
     await assertLoginFree(fields, user.id);
     await sequelize.transaction(async (transaction) => {
-      if (given) await membership.update(given, { transaction });
+      if (onlyName) await UserSchool.update({ staffRoleId: given.staffRoleId }, { where: { userId: user.id, role: 'owner' }, transaction });
+      else if (given) await membership.update(given, { transaction });
       await user.save({ transaction });
     });
     if (role === 'support' && (await auth.isSupportOnly(user.id))) await auth.withUser(user.id, auth.revokeAll);
