@@ -18,6 +18,8 @@ module.exports = (sequelize, DT) => {
       guardianPhone: DT.TEXT,
       guardianPhone2: { type: DT.TEXT, field: 'guardian_phone_2' },
       aadhaarLast4: { type: DT.CHAR(4), field: 'aadhaar_last4' },
+      aadhaarEncrypted: DT.TEXT,
+      aadhaarLookup: DT.TEXT,
       photoKey: DT.TEXT,
       admissionDate: DT.DATEONLY,
       status: { type: DT.TEXT, defaultValue: 'active' },
@@ -29,6 +31,12 @@ module.exports = (sequelize, DT) => {
     },
     { tableName: 'students' },
   );
+  // Answers and the audit log say only that there is a whole number.
+  Student.prototype.toJSON = function toJSON() {
+    const { aadhaarEncrypted, ...s } = this.get({ plain: true });
+    delete s.aadhaarLookup;
+    return { ...s, hasAadhaar: Boolean(aadhaarEncrypted) };
+  };
 
   const Enrollment = sequelize.define(
     'Enrollment',

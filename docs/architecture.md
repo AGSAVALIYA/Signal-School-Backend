@@ -90,7 +90,8 @@ Key decisions:
   classes of one year (Std 1 A in 2026-27). Ordering everywhere is level order, then section.
 - **Never delete children.** Leaving sets status, date, reason and destination school; re-admission is one click.
 - **Approximate age.** `dob_is_approximate` + `estimated_birth_year` for children without documents.
-- **Aadhaar** is never stored in full — only the last 4 digits, for matching.
+- **Aadhaar** is stored encrypted, with the last 4 digits readable. A keyed hash (`aadhaar_lookup`) is the same for the same number in a school, so that a
+  child who is added twice is noticed without a readable number in the database.
 - **Tenancy.** Every table carries `school_id`; queries always filter by the request's school. Users belong to one
   organization; a teacher in two schools of the same trust has two memberships.
 - **Books** are pictures of their pages in three sizes, because a PDF of a textbook is 20–100 MB and slow on a cheap phone. The pictures come

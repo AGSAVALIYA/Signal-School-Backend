@@ -4,6 +4,7 @@ const storage = require('../../utils/storage');
 const { conflict } = require('../../utils/errors');
 const { daysInMonth, weekday, addDays } = require('../../utils/dates');
 const { countedDay } = require('../../utils/enrollment');
+const { columnsOf, lookupOf } = require('../../utils/aadhaar');
 const { likeSafe, searchTerms } = require('../../utils/http');
 
 // Everybody who takes a register number, typed or automatic, holds the school's row first. Two admissions at the same
@@ -46,6 +47,26 @@ const ageOf = (s, today = new Date()) => {
   }
   return s.estimatedBirthYear ? today.getUTCFullYear() - s.estimatedBirthYear : null;
 };
+
+// `aadhaar` as it was typed becomes what is stored. Yesterday's web app sends the last 4 digits only: when they are others than
+// those of the whole number, that one is wrong.
+function sealAadhaar(schoolId, { aadhaar, ...fields }, student) {
+  if (aadhaar !== undefined) return { ...fields, ...columnsOf(schoolId, aadhaar) };
+  if (fields.aadhaarLast4 === undefined || fields.aadhaarLast4 === (student?.aadhaarLast4 ?? null)) return fields;
+  return { ...fields, aadhaarEncrypted: null, aadhaarLookup: null };
+}
+
+// Two children with one number are one child who was added twice.
+async function assertAadhaarFree(schoolId, numbers, transaction, exceptId = 0) {
+  const owner =
+    numbers.length &&
+    (await m.Student.findOne({
+      where: { schoolId, aadhaarLookup: numbers.map((n) => lookupOf(schoolId, n)), id: { [Op.ne]: exceptId } },
+      attributes: ['name', 'grNumber'],
+      transaction,
+    }));
+  if (owner) throw conflict('AADHAAR_TAKEN', { params: { name: owner.name, gr: owner.grNumber }, fields: { aadhaar: 'DUPLICATE' } });
+}
 
 async function studentDto(student, enrollment) {
   const s = student.toJSON ? student.toJSON() : student;
@@ -157,6 +178,8 @@ module.exports = {
   lockGr,
   allocateGr,
   assertGrFree,
+  sealAadhaar,
+  assertAadhaarFree,
   studentDto,
   history,
   ageOf,

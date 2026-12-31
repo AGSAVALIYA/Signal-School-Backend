@@ -3,6 +3,7 @@ const { Readable } = require('stream');
 const { badRequest } = require('../../utils/errors');
 const { normalizePhone, isPhone } = require('../../utils/phone');
 const { cleanText } = require('../../utils/text');
+const { isAadhaar, digitsOf } = require('../../utils/aadhaar');
 const { dateErrors } = require('./students.service');
 
 // Column keys accepted in uploaded sheets (header row, case/space-insensitive).
@@ -19,6 +20,7 @@ const COLUMNS = [
   'address',
   'gr_number',
   'admission_date',
+  'aadhaar',
 ];
 const REQUIRED = ['name', 'class'];
 const MAX_ROWS = 2000;
@@ -96,6 +98,7 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
   const currentYear = Number(today.slice(0, 4));
   const byName = new Map(sections.map((s) => [s.name.trim().toLowerCase(), s]));
   const seenGr = new Set();
+  const seenAadhaar = new Set();
   return rawRows.map((r, index) => {
     const errors = {};
     for (const key of REQUIRED) if (!r[key]) errors[key] = 'REQUIRED';
@@ -116,6 +119,10 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
     const gr = r.gr_number || null;
     if (gr && seenGr.has(gr)) errors.gr_number = 'DUPLICATE';
     if (gr) seenGr.add(gr);
+    const aadhaar = digitsOf(r.aadhaar) || null;
+    if (aadhaar && !isAadhaar(aadhaar)) errors.aadhaar = 'AADHAAR';
+    else if (seenAadhaar.has(aadhaar)) errors.aadhaar = 'DUPLICATE';
+    if (aadhaar) seenAadhaar.add(aadhaar);
     return {
       row: r.rowNumber ?? index + 2,
       errors,
@@ -134,6 +141,7 @@ function validateRows(rawRows, sections, today = new Date().toISOString().slice(
         address: r.address || null,
         grNumber: gr,
         admissionDate: admissionDate || null,
+        aadhaar,
       },
     };
   });
@@ -177,12 +185,15 @@ async function template(sectionNames, labels = {}) {
   // The example lives on the help sheet only, so it can never be imported by mistake.
   const help = wb.addWorksheet(labels.help || 'Help');
   help.addRow(['Example row (copy the layout, not the data):']);
-  help.addRow(['Asha Pawar', sectionNames[0] || 'Std 1 A', 'F', '15/06/2018', '', 'Sunita Pawar', '9876543210', '', '', 'Thane', '', '']);
+  help.addRow(['Asha Pawar', sectionNames[0] || 'Std 1 A', 'F', '15/06/2018', '', 'Sunita Pawar', '9876543210', '', '', 'Thane', '', '', '']);
   help.addRow([]);
   help.addRow(['Classes you can use:']);
   sectionNames.forEach((n) => help.addRow([n]));
   help.addRow([]);
   help.addRow(['gender: F / M / O. Dates: DD/MM/YYYY. If date of birth is unknown, fill approx_age. Leave gr_number empty to number automatically.']);
+  help.addRow(['aadhaar: all 12 digits, or empty. Delete this file when the children are imported.']);
+  // As text: Excel would write 12 digits as 2.34E+11.
+  ws.getColumn(COLUMNS.indexOf('aadhaar') + 1).numFmt = '@';
   return wb.xlsx.writeBuffer();
 }
 

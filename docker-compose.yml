@@ -44,6 +44,7 @@ services:
       DATABASE_URL: ${EXTERNAL_DATABASE_URL:-postgres://signal:${POSTGRES_PASSWORD}@db:5432/signal}
       DATABASE_SSL: ${EXTERNAL_DATABASE_SSL:-false}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (npm run stack creates one)}
+      AADHAAR_KEY: ${AADHAAR_KEY:?set AADHAAR_KEY (scripts/stack.sh creates one)}
       CORS_ORIGINS: ${WEB_ORIGIN:-http://localhost:18080}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-20}
       LOG_LEVEL: ${LOG_LEVEL:-info}

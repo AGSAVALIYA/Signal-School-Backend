@@ -14,6 +14,7 @@ A small NGO server is enough: 1 vCPU, 1–2 GB RAM. Two ways to run it:
 | `DATABASE_URL` | yes | `postgres://signal:…@db:5432/signal` | Use a non-superuser role |
 | `DATABASE_SSL` / `DATABASE_CA` | | `true` / PEM with `\n` | For managed/remote databases |
 | `JWT_SECRET` | yes | `openssl rand -base64 48` | ≥ 32 chars in production; changing it logs everyone out |
+| `AADHAAR_KEY` | in production | `openssl rand -base64 48` | ≥ 32 chars. Encrypts the Aadhaar numbers of children. **Never change or lose it**: numbers saved with another key cannot be read any more (the last 4 digits can). `scripts/stack.sh` creates it, also at the update of an older server |
 | `ACCESS_TOKEN_TTL` | | `15m` | |
 | `REFRESH_TOKEN_DAYS` | | `30` | |
 | `CORS_ORIGINS` | yes | `https://app.signalschool.org` | Comma-separated exact origins |
@@ -171,7 +172,7 @@ npm run stack -- backup          # only the backup
 
 Options (environment variables or lines in `.env.stack`): `FRONTEND_REF` (branch/tag of the web app, default `main`),
 `FRONTEND_REPO`, `FRONTEND_DIR` (use your own checkout as it is), `WEB_PORT`, `WEB_BIND`, `WEB_ORIGIN`, `S3_BUCKET`, `S3_ENDPOINT`, `GOOGLE_TRANSLATE_KEY`,
-`AWS_REGION` and keys, `LOGIN_RATE_LIMIT`, `LOG_LEVEL`. Keep `.env.stack` private and backed up: changing `JWT_SECRET` logs everyone out,
+`AWS_REGION` and keys, `LOGIN_RATE_LIMIT`, `LOG_LEVEL`. Keep `.env.stack` private and backed up, in another place than the database backups: without its `AADHAAR_KEY` the Aadhaar numbers in a backup cannot be read. Changing `JWT_SECRET` logs everyone out,
 and `POSTGRES_PASSWORD` is fixed once the database volume exists.
 
 ### Start with your own data

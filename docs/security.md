@@ -31,7 +31,10 @@ least access their job needs.
 
 ## Privacy choices
 
-- **Aadhaar:** only the last 4 digits are stored. No PAN or bank data for children.
+- **Aadhaar:** the whole number is stored encrypted (AES-256-GCM, key `AADHAAR_KEY` outside the database), because government forms ask for it. The
+  database, its backups, lists, Excel files, the audit log and the server log hold no readable number, only the last 4 digits. Whoever has the
+  right `students.aadhaar` (owner, principal, office; a trust can change it) sees it one child at a time, and each look is in the audit log. Phones
+  do not keep it. The key and the backups belong in different places. No PAN or bank data for children.
 - **Photo consent** flag per child. Photos are compressed and stripped of location data.
 - **Teachers** see colleagues' names only, not their phones, emails, login names or login history.
 - **Health notes** are visible to staff of the child's school only; deletion limited to the author or admins.
@@ -50,7 +53,7 @@ least access their job needs.
 ## Operational checklist (production)
 
 - [ ] HTTPS only (TLS at the reverse proxy), HSTS on.
-- [ ] `NODE_ENV=production`, a random `JWT_SECRET` of 32+ characters (`openssl rand -base64 48`), kept outside git.
+- [ ] `NODE_ENV=production`, a random `JWT_SECRET` of 32+ characters (`openssl rand -base64 48`), kept outside git. The same for `AADHAAR_KEY`, with a copy in a safe place.
 - [ ] `CORS_ORIGINS` set to the web app's exact origin(s).
 - [ ] Database user without superuser rights; `DATABASE_SSL=true` when the DB is remote.
 - [ ] S3 bucket with **Block all public access**, or a persistent `UPLOAD_DIR` included in backups.

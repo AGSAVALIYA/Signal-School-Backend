@@ -12,6 +12,7 @@ const P = {
   'students.write': ['owner', 'admin', 'clerk', 'teacher'],
   'students.leave': ['owner', 'admin', 'clerk'],
   'students.import': ['owner', 'admin', 'clerk'],
+  'students.aadhaar': ['owner', 'admin', 'clerk'], // read the whole number; to enter it, students.write is enough
   'attendance.write': ['owner', 'admin', 'teacher'],
   'attendance.override': ['owner', 'admin'],
   'diary.write': ['owner', 'admin', 'teacher'],
@@ -34,6 +35,7 @@ const OFFERED = {
   school: EVERYTHING.filter((perm) => perm !== 'org.manage'),
   classes: [
     'students.write',
+    'students.aadhaar',
     'attendance.write',
     'diary.write',
     'health.write',

@@ -19,6 +19,8 @@ const MESSAGES = {
   LAST_SCHOOL: 'This is your only open school, so it cannot be archived',
   TOO_MANY_ROWS: 'The file has more than 2,000 rows. Split it into smaller files',
   GR_DUPLICATE: 'This register (GR) number is already used',
+  AADHAAR_TAKEN: 'Another child of this school has this Aadhaar number',
+  AADHAAR_UNREADABLE: 'This Aadhaar number was saved with another key of the server. Enter it again',
   ROLL_TAKEN: 'Another child in this class has this roll number',
   GRADE_CIRCLE: 'That level already leads to this one',
   IMPORT_HEADINGS: 'The first row of the file must hold the headings of the template',

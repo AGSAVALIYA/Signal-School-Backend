@@ -63,7 +63,9 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
 5. **Validate input with zod** via `validate({ body, query, params })`; read parsed values from `req.v.*` (Express 5 `req.query` is read-only).
    Dates and months use `zDate` / `zMonth` (a pattern alone lets 31 February through to Postgres), phone numbers go
    through `normalizePhone`.
-6. **Never hard-delete children**; leaving/readmission change status. Never store full Aadhaar (last 4 digits only).
+6. **Never hard-delete children**; leaving/readmission change status. Aadhaar numbers are stored encrypted only (`src/utils/aadhaar.js`, key `AADHAAR_KEY`, which never
+   changes): write them with `sealAadhaar`, answer with the last 4 digits; the whole number leaves the server only through `GET /students/:id/aadhaar`
+   (`students.aadhaar`, audited). Never in logs, lists, exports, caches or the audit log.
    Ask who is in a class with `IN_CLASS` / `inClass(alias)`, and whether a child is still at school with `atSchool(alias)`,
    not `status = 'active'`: the new-year wizard marks children promoted, left or graduated while the old year still runs.
    Attendance totals use `countedDay(alias)`, so holidays don't count.

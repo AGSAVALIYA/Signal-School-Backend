@@ -5,6 +5,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Aadhaar numbers
+
+- **The whole Aadhaar number** of a child is stored, encrypted (migration `0018-aadhaar`, `AADHAAR_KEY`; `scripts/stack.sh update` creates the key). Checked by
+  its last digit, once per school. `GET /students/:id/aadhaar` for the new right `students.aadhaar`, audited. The Excel template has a column for it. Phones
+  with the web app of before still send the last 4 digits.
+
 ### Roles and permissions
 
 - **Names of roles in every language** (`nameTranslations`), with suggestions from `POST /roles/translate`. Optional `GOOGLE_TRANSLATE_KEY`.

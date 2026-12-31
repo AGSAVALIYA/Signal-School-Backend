@@ -118,6 +118,10 @@ number everybody anew: by name, girls first or boys first. A new child gets the 
 5. In spring, once next year is prepared, the form first asks **For which school year?** Choose next year for a child who
    starts in June. It is then in its class from the first day; until then its page says when it starts.
 
+**Aadhaar number:** under **More details**, all 12 digits. The app says when a digit is wrong or when another child already has the number. On the child's page
+(**Details**) it is hidden as XXXX XXXX 1234. **Show** opens it for a minute; who looked is in the activity log. The trust owner, principal and office can do
+this. For others, tick **See whole Aadhaar numbers** under **Teachers & staff → Roles**. Teachers can enter it for their own class.
+
 ### Many children at once (Excel)
 **Students** → **Import from Excel** → download the template → fill one row per child (only name and class are required)
 → upload. The app shows the rows with problems first, each with the reason. Import the good rows now, then correct the

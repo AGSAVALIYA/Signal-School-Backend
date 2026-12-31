@@ -26,8 +26,8 @@ CALLED_FROM=${INIT_CWD:-$PWD} # npm run changes the folder as well
 cd "$(dirname "$0")/.."
 
 ENV_FILE=.env.stack
+secret() { head -c 48 /dev/urandom | base64 | tr -d '\n/+='; }
 if [ ! -f "$ENV_FILE" ]; then
-  secret() { head -c 48 /dev/urandom | base64 | tr -d '\n/+='; }
   # Private file, without changing the umask for the rest of the script (the web app clone must stay readable).
   touch "$ENV_FILE" && chmod 600 "$ENV_FILE"
   cat > "$ENV_FILE" <<EOF
@@ -39,6 +39,11 @@ WEB_ORIGIN=http://localhost:18080
 EOF
   echo "Created $ENV_FILE with new secrets."
   FIRST_START=yes
+fi
+# Servers from before Aadhaar numbers were kept get their key now. Only once: another key could not read the numbers any more.
+if ! grep -q '^AADHAAR_KEY=.' "$ENV_FILE"; then
+  printf '\n# Encrypts the Aadhaar numbers of children. NEVER change or lose it: keep a copy of this file in a safe place.\nAADHAAR_KEY=%s\n' "$(secret)" >> "$ENV_FILE"
+  echo "Added a key for Aadhaar numbers to $ENV_FILE. Keep a copy of that file in a safe place."
 fi
 set -a
 . "./$ENV_FILE"

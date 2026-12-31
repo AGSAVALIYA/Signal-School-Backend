@@ -10,10 +10,11 @@ const imp = require('./import.service');
 const audit = require('../../utils/audit');
 const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable, wholeSchool } = require('../../utils/scope');
-const { badRequest, conflict } = require('../../utils/errors');
+const { badRequest, conflict, forbidden, notFound } = require('../../utils/errors');
 const { page, safeName } = require('../../utils/http');
 const xlsx = require('../../utils/xlsx');
 const { IN_CLASS, inClass } = require('../../utils/enrollment');
+const { isAadhaar, digitsOf, decrypt, lookupOf } = require('../../utils/aadhaar');
 const { isPhone } = require('../../utils/phone');
 const { sounds } = require('../../utils/names');
 const once = require('../../utils/once');
@@ -44,7 +45,14 @@ const profile = {
   guardianRelation: opt(z.enum(RELATIONS)),
   guardianPhone: phone,
   guardianPhone2: phone,
-  aadhaarLast4: opt(z.string().regex(/^\d{4}$/)),
+  aadhaar: opt(
+    z
+      .string()
+      .trim()
+      .max(20)
+      .refine((n) => !n || isAadhaar(n), { message: 'AADHAAR' }),
+  ),
+  aadhaarLast4: opt(z.string().regex(/^\d{4}$/)), // from phones with the web app of before
   admissionDate: date,
   consentPhoto: z.boolean().optional(),
   grNumber: str(30),
@@ -203,8 +211,9 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
     const roll = rollNumber || (await nextRoll(section.id, transaction));
     if (fields.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction);
     else [fields.grNumber] = await svc.allocateGr(req.school, 1, transaction);
+    if (fields.aadhaar) await svc.assertAadhaarFree(req.school.id, [fields.aadhaar], transaction);
     const s = await m.Student.create(
-      { ...fields, schoolId: req.school.id, admissionDate: fields.admissionDate || todayIn(req.school.timezone) },
+      { ...svc.sealAadhaar(req.school.id, fields), schoolId: req.school.id, admissionDate: fields.admissionDate || todayIn(req.school.timezone) },
       { transaction },
     );
     await m.Enrollment.create(
@@ -273,6 +282,17 @@ router.get('/students/:id', yearScope({ required: false }), async (req, res) => 
   res.json({ data: { ...(await svc.studentDto(student, enrollment)), activities } });
 });
 
+// The whole number, for forms of the government. Who looked at it stands in the audit log.
+router.get('/students/:id/aadhaar', requirePerm('students.aadhaar'), yearScope({ required: false }), async (req, res) => {
+  const { student, enrollment } = await loadStudent(req, req.params.id);
+  if (enrollment) await assertSectionWrite(req, enrollment.classSectionId);
+  else if (!wholeSchool(req)) throw forbidden();
+  if (!student.aadhaarEncrypted) throw notFound();
+  const aadhaar = decrypt(student.aadhaarEncrypted);
+  await audit(req, 'student.aadhaar', { entityType: 'student', entityId: student.id, summary: student.name });
+  res.set('Cache-Control', 'private, no-store').json({ data: { aadhaar } });
+});
+
 router.get('/students/:id/history', async (req, res) => {
   const student = await findInSchool(m.Student, req.params.id, req);
   res.json({ data: await svc.history(req.school.id, student.id) });
@@ -309,7 +329,8 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   const before = student.toJSON();
   await m.sequelize.transaction(async (transaction) => {
     if (fields.grNumber && fields.grNumber !== student.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction, student.id);
-    await student.update(fields, { transaction });
+    if (fields.aadhaar) await svc.assertAadhaarFree(req.school.id, [fields.aadhaar], transaction, student.id);
+    await student.update(svc.sealAadhaar(req.school.id, fields, student), { transaction });
     if (next) place.rollNumber = await nextRoll(place.classSectionId, transaction);
     if (Object.keys(place).length) await enrollment.update(place, { transaction });
     if (enrollment && activityIds) {
@@ -317,7 +338,10 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
       await enrollment.setActivityGroups(groups, { transaction });
     }
   });
-  await audit(req, 'student.update', { entityType: 'student', entityId: student.id, summary: student.name, before, after: req.v.body });
+  // The log shows that the number was changed, never the number.
+  const { aadhaar, ...after } = req.v.body;
+  if (aadhaar !== undefined) after.aadhaarLast4 = student.aadhaarLast4;
+  await audit(req, 'student.update', { entityType: 'student', entityId: student.id, summary: student.name, before, after });
   const fresh = await loadStudent(req, student.id);
   res.json({ data: await svc.studentDto(fresh.student, fresh.enrollment) });
 });
@@ -425,6 +449,15 @@ router.post('/students-import/preview', requirePerm('students.import'), yearScop
       if (!r.already && taken.has(r.data.grNumber)) r.errors.gr_number = 'DUPLICATE';
     });
   }
+  const byLookup = new Map(rows.filter((r) => !r.already && r.data.aadhaar).map((r) => [lookupOf(req.school.id, r.data.aadhaar), r]));
+  if (byLookup.size) {
+    const taken = await m.Student.findAll({
+      where: { schoolId: req.school.id, aadhaarLookup: [...byLookup.keys()] },
+      attributes: ['aadhaarLookup'],
+      raw: true,
+    });
+    taken.forEach((s) => (byLookup.get(s.aadhaarLookup).errors.aadhaar = 'DUPLICATE'));
+  }
   res.json({ data: { rows, valid: rows.filter((r) => !Object.keys(r.errors).length).length, total: rows.length } });
 });
 
@@ -457,11 +490,14 @@ router.post(
         const taken = await m.Student.findOne({ where: { schoolId: req.school.id, grNumber: manual }, attributes: ['grNumber', 'name'], transaction });
         if (taken) throw conflict('GR_DUPLICATE', { params: { gr: taken.grNumber, name: taken.name }, fields: { grNumber: 'DUPLICATE' } });
       }
+      const numbers = rows.map((r) => r.aadhaar && digitsOf(r.aadhaar)).filter(Boolean);
+      if (new Set(numbers).size !== numbers.length) throw badRequest('VALIDATION', { fields: { aadhaar: 'DUPLICATE' } });
+      await svc.assertAadhaarFree(req.school.id, numbers, transaction);
       const auto = await svc.allocateGr(req.school, rows.length - manual.length, transaction, manual);
       const today = todayIn(req.school.timezone);
       const students = await m.Student.bulkCreate(
         rows.map(({ classSectionId: _c, rollNumber: _r, ...fields }) => ({
-          ...fields,
+          ...svc.sealAadhaar(req.school.id, fields),
           grNumber: fields.grNumber || auto.shift(),
           schoolId: req.school.id,
           admissionDate: fields.admissionDate || today,
