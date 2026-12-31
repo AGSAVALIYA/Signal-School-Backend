@@ -5,6 +5,11 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Logos
+
+- A see-through logo that is uploaded gets white behind it. It could turn black.
+- The organisation of the demo data is called Samarth Bharat Vyaspeeth.
+
 ### Results of a class, roll numbers, and a year change without loose ends
 
 - **Roll numbers by themselves when a new year begins.** Until now every child lost the number with the year, and somebody had to type a new one

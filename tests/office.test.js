@@ -1,5 +1,6 @@
 // Slips of the office and of a new school that hand tests found: what the server refuses, notices or puts right.
-const { as, reset, close, makeSchool, today, m } = require('./helpers');
+const sharp = require('sharp');
+const { api, as, reset, close, makeSchool, today, m } = require('./helpers');
 const { addDays } = require('../src/utils/dates');
 
 beforeAll(reset);
@@ -276,12 +277,19 @@ describe('numbers and notes', () => {
   });
 
   test('everybody sees the logo of the school, and a report card has a birth year and a parent when that is all there is', async () => {
-    const png = await require('sharp')({ create: { width: 40, height: 40, channels: 3, background: '#c00' } })
+    const png = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#c00' } })
       .png()
       .toBuffer();
     expect((await as(S.teacher).get('/me')).body.data.schools[0].logoUrl).toBeNull();
     await as(S.admin).post('/school/logo').attach('logo', png, 'a.png').expect(200);
     expect((await as(S.teacher).get('/me')).body.data.schools[0].logoUrl).toMatch(/^\/files\/schools\//);
+    // A see-through logo gets white behind it, not black.
+    const clear = await sharp({ create: { width: 40, height: 40, channels: 4, background: '#0000' } })
+      .png()
+      .toBuffer();
+    const { logoUrl } = (await as(S.admin).post('/school/logo').attach('logo', clear, 'b.png').expect(200)).body.data;
+    const saved = await api().get(logoUrl).buffer().expect(200);
+    expect((await sharp(saved.body).stats()).channels.map((c) => Math.round(c.mean))).toEqual([255, 255, 255]);
     const [asha] = S.students;
     await asha.student.update({ dob: null, estimatedBirthYear: 2018, guardianName: null, fatherName: 'Ram' });
     const card = (await as(S.teacher).get(`/report-cards/${asha.student.id}?term=S1`)).body.data.student;

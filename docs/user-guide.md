@@ -138,7 +138,8 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
 4. **Teachers & staff**: add teachers with their mobile number; **Copy message** gives you a text with the link that logs them in.
 5. **Students**: add or import.
 6. **Holidays** (a vacation with its first and last day) and the **weekly holidays** (School settings).
-7. The **logo** (School settings): it stands at the top left of the app and on report cards and certificates.
+7. The **logo** (School settings), if the school has an own one: it stands at the top left of the app and on report cards and
+   certificates. Without it the Signal Shala logo is there. Samarth Bharat Vyaspeeth always stands beside it on paper.
 
 Later, **Today** says when a class has no class teacher or no subjects.
 

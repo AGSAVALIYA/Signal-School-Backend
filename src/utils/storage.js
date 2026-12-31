@@ -40,6 +40,7 @@ const localDir = path.resolve(env.UPLOAD_DIR);
 const toJpeg = (buffer, width = 1024, quality = 78) =>
   sharp(buffer, { limitInputPixels: 40_000_000 })
     .rotate()
+    .flatten({ background: '#fff' }) // a logo is often see-through, which would turn black
     .resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
     .jpeg({ quality, mozjpeg: true })
     .toBuffer();

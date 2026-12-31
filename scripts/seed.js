@@ -543,7 +543,7 @@ async function seed() {
   await m.sequelize.query(`TRUNCATE organizations RESTART IDENTITY CASCADE`);
   const pw = await hashPassword('password123');
   const weeklyOffs = [SCHOOL_DAY && weekdayOf(today) === 0 ? 1 : 0];
-  const org = await m.Organization.create({ name: 'Signal Shala Trust (demo)', headOffice: 'Thane', contactNumber: '022 2500 0000' });
+  const org = await m.Organization.create({ name: 'Samarth Bharat Vyaspeeth', headOffice: 'Thane', contactNumber: '022 2500 0000' });
   const thane = await m.School.create({
     organizationId: org.id,
     name: 'Signal Shala, Thane',
