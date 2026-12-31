@@ -24,18 +24,46 @@ const frame = (data) => {
   return Buffer.concat([length, text]);
 };
 
+// The makers do not agree on the names of the fields: user_id, userId, enroll_id, … The first one that is there, whatever its capitals and signs.
+const plain = (key) => key.toLowerCase().replace(/[^a-z]/g, '');
+function pick(data, names) {
+  if (!data || typeof data !== 'object') return '';
+  const fields = new Map(Object.entries(data).map(([key, value]) => [plain(key), value]));
+  const name = names.find((n) => ['string', 'number'].includes(typeof fields.get(n)) && String(fields.get(n)).trim());
+  return name ? String(fields.get(name)).trim() : '';
+}
+const NUMBER = ['userid', 'enrollid', 'enrollnumber', 'enrollno', 'uid', 'pin', 'employeeid', 'personid', 'id'];
+const TIME = ['iotime', 'logtime', 'checktime', 'punchtime', 'eventtime', 'time', 'datetime', 'timestamp'];
+const NAME = ['username', 'name', 'personname', 'employeename'];
+const numberOf = (data) => pick(data, NUMBER).slice(0, 41);
+
 // { user_id: "12", io_time: "20261231095811", … }: the number of the person and the clock of the machine.
 function readPunch(log) {
-  const number = String(log?.user_id ?? '').trim();
-  const [, y, mo, d, h, mi, s] = /^(\d{4})(\d{2})(\d{2})([01]\d|2[0-3])([0-5]\d)([0-5]\d)$/.exec(String(log?.io_time ?? '').replace(/\D/g, '')) ?? [];
-  if (!number || number === '0' || number.length > 40 || !y || !isDate(`${y}-${mo}-${d}`)) return null;
+  const number = numberOf(log);
+  const [, y, mo, d, h, mi, s = '00'] = /^(\d{4})(\d{2})(\d{2})([01]\d|2[0-3])([0-5]\d)([0-5]\d)?/.exec(pick(log, TIME).replace(/\D/g, '')) ?? [];
+  if (!number || /^0+$/.test(number) || number.length > 40 || !y || !isDate(`${y}-${mo}-${d}`)) return null;
   return { number, at: `${y}-${mo}-${d} ${h}:${mi}:${s}` };
 }
 
+// Somebody the machine knows. Often they have only a number there.
 const readPerson = (data) => {
-  const [number, name] = [String(data?.user_id ?? '').trim(), String(data?.user_name ?? '').trim()];
-  return number && number.length <= 40 && name ? { number, name: name.slice(0, 120) } : null;
+  const number = numberOf(data);
+  return number && !/^0+$/.test(number) && number.length <= 40 ? { number, name: pick(data, NAME).slice(0, 120) } : null;
 };
+
+// What something looks like, without what it says: every letter is an a, every digit a 9. For whoever has to teach this file another machine.
+const mask = (value) =>
+  String(value)
+    .slice(0, 24)
+    .replace(/\p{L}|\p{M}/gu, 'a')
+    .replace(/\d/g, '9');
+function shapeOf(data, body) {
+  if (!data) return `${body?.length ?? 0} bytes ${body?.length ? mask(body.subarray(0, 24).toString('latin1')).replace(/[^\x20-\x7e]/g, '.') : ''}`.trim();
+  return Object.entries(data)
+    .map(([key, v]) => `${key.slice(0, 30)}=${Array.isArray(v) ? `[${v.length}]` : v && typeof v === 'object' ? `{${Object.keys(v).join(' ')}}` : mask(v)}`)
+    .join(', ')
+    .slice(0, 400);
+}
 
 const askName = (number) => ({ code: 'GET_USER_INFO', data: { user_id: number } });
 // All punches it still has, back to the start of the year three years ago.
@@ -44,4 +72,4 @@ const askPunches = (today) => ({
   data: { begin_time: `${Number(today.slice(0, 4)) - 3}0101000000`, end_time: `${today.replaceAll('-', '')}235959` },
 });
 
-module.exports = { readJson, frame, readPunch, readPerson, askName, askPunches };
+module.exports = { readJson, frame, numberOf, readPunch, readPerson, shapeOf, askName, askPunches };

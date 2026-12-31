@@ -105,6 +105,20 @@ const answer = (res, code, headers = {}, body = Buffer.alloc(0)) =>
     .set({ 'Cache-Control': 'no-store', 'Content-Type': 'application/octet-stream', response_code: code, ...headers })
     .send(body);
 
+// Something that could not be used: how it looks, never what it says, stands beside the machine and in the log, each kind once in a while.
+const seen = new Map();
+async function odd({ machine, headers, body }, asked, data) {
+  const problem = `${asked}: ${fk.shapeOf(data, body)}`;
+  if ((seen.get(`${machine.id}${problem}`) ?? 0) > Date.now() - 600000) return;
+  if (seen.size > 500) seen.clear();
+  seen.set(`${machine.id}${problem}`, Date.now());
+  const said = Object.fromEntries(
+    ['trans_id', 'blk_no', 'blk_len', 'dev_model', 'cmd_return_code', 'content-type'].map((k) => [k, String(headers[k] ?? '').slice(0, 60)]),
+  );
+  logger.warn({ machine: machine.id, asked, ...said, bytes: body?.length, looks: problem }, 'an attendance machine sent something unknown');
+  await change(machine, { problem });
+}
+
 router.post('/fk', async (req, res) => {
   const { machine, body } = req;
   const { request_code: asked, trans_id: trans = '' } = req.headers;
@@ -122,37 +136,26 @@ router.post('/fk', async (req, res) => {
     await change(machine, { fetchAll: false, commands: later, ...(machine.fetchAll && { problem: null }) });
     return answer(res, 'OK', { trans_id: String(Date.now() % 1000000000), cmd_code: next.code }, fk.frame(next.data));
   }
-  if (asked === 'realtime_glog') {
-    const punch = fk.readPunch(data);
-    if (!punch) {
-      // Somebody it does not know (number 0) is no mistake.
-      if (!data || !/^0*$/.test(String(data.user_id ?? '')))
-        await change(machine, { problem: `punch not understood (${Object.keys(data ?? {}).join(' ')})`.slice(0, 200) });
-      return done();
-    }
-    const fresh = await save(machine, [punch]);
-    if (fresh.length) await change(machine, { commands: [...machine.commands, ...fresh.map(fk.askName)] });
-    return done();
-  }
-  if (asked === 'realtime_enroll_data' || asked === 'send_cmd_result') {
-    const person = fk.readPerson(data);
+  const block = Number(req.headers.blk_no ?? 0);
+  if (['realtime_glog', 'realtime_enroll_data', 'send_cmd_result'].includes(asked)) {
+    // One log, or a list of them; or somebody it knows, with or without a name.
+    const list = [data?.log_array, data?.logs, data?.records].find(Array.isArray);
+    const punches = (list ?? [data]).map(fk.readPunch).filter(Boolean);
+    const person = punches.length ? null : fk.readPerson(data);
+    const fresh = await save(machine, punches);
     if (person) await people(machine, [person]);
-    if (Array.isArray(data?.log_array)) {
-      const punches = data.log_array.map(fk.readPunch).filter(Boolean);
-      const fresh = await save(machine, punches);
-      if (fresh.length) await change(machine, { commands: [...machine.commands, ...fresh.map(fk.askName)] });
-    } else if (data?.log_array && Number(data.log_count) > 0)
-      await change(machine, {
-        problem: `old punches in another form (${data.log_count} of ${data.one_log_size} bytes, ${req.headers.dev_model ?? data.fk_bin_data_lib ?? '-'})`,
-      });
-    const said = String(req.headers.cmd_return_code ?? 'OK');
-    if (said !== 'OK') logger.info({ machine: machine.id, said: said.slice(0, 60) }, 'an attendance machine did not answer a question');
+    if (fresh.length) await change(machine, { commands: [...machine.commands, ...fresh.map(fk.askName)] });
+    // Later parts of something long are pictures and fingerprints.
+    if (!punches.length && (!person || asked === 'realtime_glog') && block < 2) await odd(req, asked, data);
     return done();
   }
-  const problem = `POST ${String(asked)
-    .replace(/[^\w-]/g, '')
-    .slice(0, 60)}`;
-  if (problem !== machine.problem) await change(machine, { problem });
+  await odd(
+    req,
+    String(asked)
+      .replace(/[^\w-]/g, '')
+      .slice(0, 60),
+    data,
+  );
   return done();
 });
 

@@ -231,18 +231,35 @@ describe('a machine that speaks FKWeb', () => {
     await link(S, [{ id: found[0].id, userId: S.teacher.user.id }]);
     expect((await register(S, day)).staff.find((p) => p.userId === S.teacher.user.id).days[day]).toMatchObject({ in: '09:58', out: '18:15' });
     const [state] = (await as(S.admin).get(`${base}/machines`)).body.data;
-    expect(state).toMatchObject({ id, connected: true, punches: 3, people: 2, problem: null });
+    expect(state).toMatchObject({ id, connected: true, punches: 3, people: 2 });
+  });
+
+  test('other names for the fields, and people without a name, are understood too', async () => {
+    const S = await makeSchool('G');
+    const { serial } = await connect(S);
+    await call(serial, 'realtime_enroll_data', { user_id: '7', user_name: '', user_privilege: 'USER' });
+    await call(serial, 'realtime_glog', { userId: 7, time: `${day} 09:15:30`, mode: 1 });
+    await call(serial, 'realtime_glog', { enroll_id: '00000008', ioTime: `${day}T10:00` });
+    await call(serial, 'realtime_glog', { logs: [{ UserID: '7', IOTime: `${day.replaceAll('-', '')}170000` }] });
+    expect((await people(S)).data.map((p) => [p.number, p.name, p.lastPunchAt])).toEqual([
+      ['7', '', `${day}T17:00`],
+      ['00000008', '', `${day}T10:00`],
+    ]);
+    expect((await as(S.admin).get(`${base}/machines`)).body.data[0]).toMatchObject({ punches: 3, problem: null });
   });
 
   test('says what it sent when that is not understood, without who it is about', async () => {
     const { serial, id } = await connect(A, 'Other');
     const problem = async () => (await m.StaffMachine.findByPk(id)).problem;
     expect((await call(serial, 'realtime_glog', { user_id: '5', io_time: 'yesterday' })).headers.response_code).toBe('OK');
-    expect(await problem()).toBe('punch not understood (user_id io_time)');
+    expect(await problem()).toBe('realtime_glog: user_id=9, io_time=aaaaaaaaa');
     await call(serial, 'send_cmd_result', { log_count: 40, one_log_size: 12, log_array: 'BIN_1' }, { cmd_return_code: 'OK', dev_model: 'N-F22' });
-    expect(await problem()).toBe('old punches in another form (40 of 12 bytes, N-F22)');
-    await call(serial, 'realtime_door_status', { x: 1 });
-    expect(await problem()).toBe('POST realtime_door_status');
+    expect(await problem()).toBe('send_cmd_result: log_count=99, one_log_size=99, log_array=aaa_9');
+    await call(serial, 'realtime_door_status', { who: 'Asha 12', list: [1, 2], more: { a: 1 } });
+    expect(await problem()).toBe('realtime_door_status: who=aaaa 99, list=[2], more={a}');
+    // Later parts of a photo are no news.
+    await call(serial, 'realtime_glog', null, { blk_no: '2' });
+    expect(await problem()).toContain('door');
     expect((await api().post('/iclock/fk').set({ request_code: 'realtime_glog', dev_id: serial }).send(Buffer.from('rubbish'))).status).toBe(200);
   });
 });
@@ -250,7 +267,7 @@ describe('a machine that speaks FKWeb', () => {
 test('a machine that is removed is refused, its attendance stays, and it can come back', async () => {
   const { serial, id } = await connect(A, 'Back door');
   await send(`cdata?SN=${serial}&table=ATTLOG`, `5\t${day} 08:00:00`);
-  const [person] = (await people(A, '?show=open')).data;
+  const person = (await people(A, '?show=open')).data.find((p) => p.machine === 'Back door');
   await link(A, [{ id: person.id, userId: A.owner.user.id }]);
   expect((await as(A.admin).delete(`${base}/machines/${id}`)).status).toBe(204);
   expect((await send(`cdata?SN=${serial}&table=ATTLOG`, `5\t${day} 18:00:00`)).status).toBe(404);
