@@ -52,6 +52,12 @@ module.exports = (sequelize, DT) => {
           this.setDataValue('phone', normalizePhone(v));
         },
       },
+      username: {
+        type: DT.CITEXT,
+        set(v) {
+          this.setDataValue('username', v ? String(v).trim().toLowerCase() : null);
+        },
+      },
       passwordHash: { type: DT.TEXT, allowNull: false },
       mustChangePassword: { type: DT.BOOLEAN, defaultValue: true },
       status: { type: DT.TEXT, defaultValue: 'active' },

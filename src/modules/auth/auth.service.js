@@ -53,6 +53,7 @@ async function meDto(userId) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    username: user.username,
     preferredLanguage: user.preferredLanguage,
     look: user.look,
     mustChangePassword: user.mustChangePassword,
@@ -60,7 +61,7 @@ async function meDto(userId) {
     thumbUrl: await storage.thumbUrlFor(user.photoKey),
     schools: await Promise.all(
       user.memberships
-        .filter((m) => m.School.status === 'active')
+        .filter((m) => m.School.status === 'active' && m.role !== 'support')
         .map(async (m) => ({
           id: m.School.id,
           name: m.School.name,
@@ -74,10 +75,19 @@ async function meDto(userId) {
   };
 }
 
+// Staff who do not teach in any of their schools: they are only on the list and have no login.
+async function isSupportOnly(userId, transaction) {
+  const memberships = await UserSchool.findAll({ where: { userId }, attributes: ['role'], raw: true, transaction });
+  return memberships.length > 0 && memberships.every((m) => m.role === 'support');
+}
+
 async function login(identifier, password) {
   const id = identifier.trim();
-  const phones = phoneVariants(id);
-  const matches = await User.scope('withSecret').findAll({ where: { [Op.or]: [{ email: id.toLowerCase() }, { phone: phones }] }, limit: 5 });
+  const phones = /\p{L}/u.test(id) ? [] : phoneVariants(id); // the login name "asha.98…" is not that phone number
+  const matches = await User.scope('withSecret').findAll({
+    where: { [Op.or]: [{ email: id.toLowerCase() }, { username: id.toLowerCase() }, { phone: phones }] },
+    limit: 5,
+  });
   // Numbers saved before 1.1 may carry +91 or 0; the plainest spelling wins if two accounts ever share a number.
   const user = matches.sort((a, b) => phones.indexOf(a.phone) - phones.indexOf(b.phone))[0];
   if (!user) {
@@ -95,6 +105,7 @@ async function login(identifier, password) {
     throw new AppError(401, 'INVALID_CREDENTIALS');
   }
   if (user.status !== 'active') throw new AppError(403, 'ACCOUNT_INACTIVE');
+  if (await isSupportOnly(user.id)) throw new AppError(403, 'NO_SCHOOL');
   const rehashed = needsRehash(user.passwordHash) && (await hashPassword(password));
   const tokens = await withUser(user.id, async (fresh, transaction) => {
     if (fresh.passwordHash !== user.passwordHash || fresh.status !== 'active') throw new AppError(401, 'INVALID_CREDENTIALS'); // changed meanwhile
@@ -156,4 +167,4 @@ async function changePassword(session, current, next) {
   });
 }
 
-module.exports = { hashPassword, tempPassword, login, refresh, logout, withUser, revokeAll, changePassword, meDto, issueTokens };
+module.exports = { hashPassword, tempPassword, login, refresh, logout, withUser, revokeAll, changePassword, meDto, issueTokens, isSupportOnly };

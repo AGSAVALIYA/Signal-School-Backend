@@ -12,6 +12,17 @@ const sequelize = require('./config/db');
 const errorHandler = require('./middlewares/errorHandler');
 const { AppError } = require('./utils/errors');
 
+// Requests per IP address and minute.
+const limiter = (limit, skip) =>
+  rateLimit({
+    windowMs: 60000,
+    limit: env.NODE_ENV === 'test' ? 100000 : limit,
+    skip,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment', requestId: req.id } }),
+  });
+
 function createApp() {
   const app = express();
   app.set('trust proxy', 1);
@@ -51,16 +62,15 @@ function createApp() {
     app.use('/files', express.static(storage.localDir, { maxAge: '1h', fallthrough: false, dotfiles: 'deny', index: false }));
   }
 
+  // Pages of books have a limit of their own: a phone that keeps a book offline asks for a hundred of them at once, and a whole
+  // school may do that behind one address, while everybody else goes on working.
+  const isBookPage = (req) => req.method === 'GET' && /^\/books\/\d+\/pages\/\d+$/.test(req.path);
+
   // Broad per-IP ceiling against scripted abuse; a whole school behind one mobile IP stays far below it.
   app.use(
     '/api/v1',
-    rateLimit({
-      windowMs: 60000,
-      limit: env.NODE_ENV === 'test' ? 100000 : env.API_RATE_LIMIT,
-      standardHeaders: 'draft-7',
-      legacyHeaders: false,
-      handler: (req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment', requestId: req.id } }),
-    }),
+    limiter(env.API_RATE_LIMIT, isBookPage),
+    limiter(env.API_RATE_LIMIT * 20, (req) => !isBookPage(req)),
   );
   app.use('/api/v1', require('./routes'));
   app.use((_req, _res, next) => next(new AppError(404, 'NOT_FOUND')));

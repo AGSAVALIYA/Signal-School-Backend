@@ -31,7 +31,8 @@ beforeAll(async () => {
     note: 'x',
     createdBy: A.teacher.user.id,
   });
-  ids = { holiday: holiday.id, activity: activity.id, assignment: assignment.id, log: log.id };
+  const book = await m.Book.create({ organizationId: A.org.id, title: 'Reader', pageCount: 1, folder: 'none', ready: true });
+  ids = { holiday: holiday.id, activity: activity.id, assignment: assignment.id, log: log.id, book: book.id };
 });
 afterAll(close);
 
@@ -54,11 +55,13 @@ function fill(path) {
     ['/assignments', ids.assignment],
     ['/activities', ids.activity],
     ['/holidays', ids.holiday],
+    ['/books', ids.book],
   ];
   const id = (byPrefix.find(([p]) => path.startsWith(p)) || [null, 1])[1];
   return path
     .replace(':kind', 'student')
     .replace(':date', today())
+    .replace(':n', '1')
     .replace(/:[a-zA-Z]+/g, String(id));
 }
 

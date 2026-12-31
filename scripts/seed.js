@@ -1,6 +1,6 @@
 // Demo data that looks like a working Signal Shala: two schools, three academic years with promotions, children who
 // joined, moved away or finished school, daily attendance, syllabus progress, marks, health check-ups, diary notes,
-// activity groups, holidays and an activity log. Children and teachers get drawn faces (never real photos).
+// activity groups, holidays, two books and an activity log. Children and teachers get drawn faces (never real photos).
 // DESTROYS all existing data in the target database. Deterministic: the same date gives the same data.
 //
 // Usage: npm run db:seed            (refuses NODE_ENV=production unless --force)
@@ -15,7 +15,9 @@ const { hashPassword } = require('../src/modules/auth/auth.service');
 const storage = require('../src/utils/storage');
 const { todayIn, addDays } = require('../src/utils/dates');
 const realAccounts = require('./lib/realAccounts');
+const { addWholeBook } = require('../src/modules/books/books.service');
 const avatars = require('./demo/avatars');
+const demoBooks = require('./demo/books');
 const C = require('./demo/content');
 const QA_DATA = require('./demo/qa');
 
@@ -627,13 +629,19 @@ async function seed() {
     photoSeed: 5003,
   });
 
+  // For all schools of the organization.
+  for (const { title, levels, pages, contents, frontPages, ...drawn } of demoBooks.BOOKS)
+    await addWholeBook({ organizationId: org.id, title, levels, contents, frontPages, pageCount: pages, createdBy: users.owner.id }, (n) =>
+      demoBooks.picture({ title, frontPages, ...drawn }, n),
+    );
+
   const [{ attendance }] = await q(`SELECT count(*)::int AS attendance FROM attendance`);
   console.log(
     [
       `Seeded in ${((Date.now() - started) / 1000).toFixed(1)} s:`,
       `  ${thane.name}: ${main.kids.length} children over ${main.years.length} years (${main.active.length} in school now), ${main.grades.length} classes`,
       `  ${nerul.name}: ${small.kids.length} children over ${small.years.length} years (${small.active.length} now)`,
-      `  ${attendance} attendance marks`,
+      `  ${attendance} attendance marks, ${demoBooks.BOOKS.length} books`,
       'Logins (password "password123"): owner@demo.test, principal@demo.test, clerk@demo.test,',
       '  sunita@demo.test (class teacher, Std 1 A), rahul@demo.test (Maths/English Std 5–7), imran@demo.test (Nerul)',
       ...(QA ? ['QA: newteacher@demo.test (temporary password Welcome@123), inactive@demo.test; children in manual-qa/'] : []),

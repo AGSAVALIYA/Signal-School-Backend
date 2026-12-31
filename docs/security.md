@@ -16,12 +16,14 @@ least access their job needs.
 | Taking over a stronger account | A principal resets an owner's password and logs in as the owner | Only owners change, reset or deactivate somebody who is an owner in any school of the trust; nobody changes their own role; tests |
 | Entering another school | A principal adds a person of another school to their own and resets their password | Email, phone, password and status of someone who works in several schools: only an owner, or an admin of all those schools; tests |
 | First-login link read by somebody else | The message with the link is forwarded | The link holds the temporary password and nothing more: it works only until the person has chosen their own password, and a reset makes a new one. It stands after the `#`, so it never reaches a server or its log, and the app removes it from the address at once |
+| Login names are easier to guess than phone numbers | Somebody tries `rekha` with common passwords | The same limits as for every login; first passwords are random and must be changed. Staff who do not teach have no login at all; tests |
+| Books of another trust | Someone counts through book ids | Books are filtered by organization and school, pages are served only to members (404 otherwise); tests |
 | Forged tokens | `alg: none`, other secret | JWT verified with HS256 only; secret ≥ 32 chars enforced in production; example secret refused |
 | Public photo links | Photo URL shared or guessed | S3 bucket private with 2-hour signed URLs; local storage serves files only with HMAC-signed, expiring links; random UUID keys |
-| Malicious uploads | Script disguised as JPEG; decompression bomb | Type allow-list, size limits (8 MB photo, 5 MB sheet), every image decoded and re-encoded by sharp (EXIF/GPS stripped, ≤ 40 MP), invalid images → `FILE_TYPE` |
+| Malicious uploads | Script disguised as JPEG; decompression bomb | Type allow-list, size limits (8 MB photo or page of a book, 5 MB sheet), every image decoded and re-encoded by sharp (EXIF/GPS stripped, ≤ 40 MP), invalid images → `FILE_TYPE` |
 | Injection | SQL in search box; formula in Excel | Parameterised queries only (Sequelize replacements); zod strips unknown fields (no mass assignment); Excel cells written as text values |
 | XSS | Note containing `<script>` | React escapes all text; no `dangerouslySetInnerHTML`; recommended CSP in [deployment](deployment.md) |
-| Abuse / DoS | Flood of requests | 1 MB JSON limit (5 MB for the student import), per-IP rate limit (600/min), list page size ≤ 100, import ≤ 2000 rows |
+| Abuse / DoS | Flood of requests | 1 MB JSON limit (5 MB for the student import), per-IP rate limit (600/min; 12,000/min for pages of books, so that keeping a book offline stops nobody), list page size ≤ 100, import ≤ 2000 rows |
 | Children's data or tokens in logs | Somebody reads the server log | Request lines hold method, path, names of query fields, status, time and IP only: no headers, search words, photo-link signatures or SQL values (`src/utils/logger.js`, tested) |
 | Log injection | Crafted `X-Request-Id` | Accepted only if `[\w.-]{1,64}`, else replaced |
 | Insider mistakes | Clerk deletes a year with data | Children are never hard-deleted; years with data cannot be deleted; closed years read-only; a year that has begun, or into which children were admitted, cannot be discarded; **audit log** of every change (2 years) |
@@ -30,7 +32,7 @@ least access their job needs.
 
 - **Aadhaar:** only the last 4 digits are stored. No PAN or bank data for children.
 - **Photo consent** flag per child. Photos are compressed and stripped of location data.
-- **Teachers** see colleagues' names only, not their phones/emails or login history.
+- **Teachers** see colleagues' names only, not their phones, emails, login names or login history.
 - **Health notes** are visible to staff of the child's school only; deletion limited to the author or admins.
 - **Families' phone numbers** are on the child's own page only; no list holds them. The app sends no messages and shares no
   numbers with third parties.
@@ -60,3 +62,9 @@ least access their job needs.
 
 Email the maintainer (see repository owner) with steps to reproduce. Please do not open public issues containing
 children's data.
+
+## Books
+
+Pages are painted (canvas), never shown as pictures or files with an address: nothing to save, drag or hold, no printing. They are sent only to
+somebody who is logged in, with `no-store`. Copies on a phone are encrypted (AES-GCM) with a key that the browser does not give out. This keeps
+people from passing files on; it cannot stop a photo or a screenshot of the screen.

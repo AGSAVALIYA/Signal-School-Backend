@@ -6,6 +6,7 @@ const m = {
   ...require('./structure')(sequelize, DataTypes),
   ...require('./students')(sequelize, DataTypes),
   ...require('./records')(sequelize, DataTypes),
+  ...require('./books')(sequelize, DataTypes),
 };
 
 // All associations live here, defined once.

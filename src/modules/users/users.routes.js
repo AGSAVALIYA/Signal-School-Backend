@@ -3,7 +3,7 @@ const { z } = require('zod');
 const { Op } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
-const { can } = require('../../config/permissions');
+const { can, ROLES } = require('../../config/permissions');
 const { User, UserSchool, TeacherAssignment, ClassSection, Subject, AuditLog, sequelize } = require('../../db/models');
 const auth = require('../auth/auth.service');
 const audit = require('../../utils/audit');
@@ -13,11 +13,15 @@ const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../.
 const { AppError, badRequest, conflict, forbidden, notFound } = require('../../utils/errors');
 const { page, likeSafe, searchTerms } = require('../../utils/http');
 const { phoneVariants, isPhone } = require('../../utils/phone');
+const { USERNAME } = require('./users.service');
 
-const ROLE = z.enum(['owner', 'admin', 'clerk', 'teacher']);
+const ROLE = z.enum(ROLES);
+// What somebody logs in with: one of these. The login name is for staff without a phone or email of their own.
+const LOGINS = ['email', 'phone', 'username'];
 const contact = {
   email: z.string().trim().email().max(200).nullish(),
   phone: z.string().trim().refine(isPhone).nullish(),
+  username: z.string().trim().toLowerCase().regex(USERNAME).nullish(),
 };
 
 // Admins may manage clerks/teachers/admins; only owners may grant owner.
@@ -36,14 +40,21 @@ const assertMayManage = async (req, user, { account = true } = {}) => {
 };
 
 // The box to correct: the one that the other account has too.
-const taken = (other, email) => ({ fields: { [email && other.email?.toLowerCase() === email.toLowerCase() ? 'email' : 'phone']: 'DUPLICATE' } });
+const taken = (other, { email, username }) => {
+  const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
+  return { fields: { [same(other.email, email) ? 'email' : same(other.username, username) ? 'username' : 'phone']: 'DUPLICATE' } };
+};
 
 // The same phone saved in an older spelling (+91…, 0…) is not a different phone.
-const assertLoginFree = async ({ email, phone }, exceptId) => {
-  const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
-  const other = or.length && (await User.findOne({ where: { [Op.or]: or, id: { [Op.ne]: exceptId } }, attributes: ['email'] }));
-  if (other) throw conflict('DUPLICATE', taken(other, email));
+const assertLoginFree = async ({ email, phone, username }, exceptId) => {
+  const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }, username && { username }].filter(Boolean);
+  const other = or.length && (await User.findOne({ where: { [Op.or]: or, id: { [Op.ne]: exceptId } }, attributes: ['email', 'username'] }));
+  if (other) throw conflict('DUPLICATE', taken(other, { email, username }));
 };
+
+// Without any of the three, somebody must not need a login in another school either.
+const onlySupportElsewhere = async (userId, schoolId) =>
+  !(await UserSchool.count({ where: { userId, schoolId: { [Op.ne]: schoolId }, role: { [Op.ne]: 'support' } } }));
 
 async function userDto(user, schoolId) {
   const m = user.memberships?.find((x) => x.schoolId === schoolId);
@@ -52,6 +63,7 @@ async function userDto(user, schoolId) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    username: user.username,
     status: user.status,
     role: m?.role,
     lastLoginAt: user.lastLoginAt,
@@ -87,7 +99,13 @@ router.get(
     const { words, digits } = searchTerms(q ?? '');
     const found = [
       { [Op.and]: words.map((w) => ({ name: { [Op.iLike]: w } })) },
-      ...(can(req.role, 'users.manage') ? [{ email: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } }, digits && { phone: { [Op.like]: `%${digits}%` } }] : []),
+      ...(can(req.role, 'users.manage')
+        ? [
+            { email: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } },
+            { username: { [Op.iLike]: `%${likeSafe(q ?? '')}%` } },
+            digits && { phone: { [Op.like]: `%${digits}%` } },
+          ]
+        : []),
     ].filter(Boolean);
     const paged = req.v.query.page || req.v.query.pageSize ? page(req.v.query) : null; // pickers need everybody
     const { rows: users, count } = await User.findAndCountAll({
@@ -116,24 +134,34 @@ router.get('/users/:id', requirePerm('users.manage'), async (req, res) => {
 router.post(
   '/users',
   requirePerm('users.manage'),
-  validate({ body: z.object({ name: z.string().trim().min(1).max(100), role: ROLE, ...contact }).refine((b) => b.email || b.phone, { path: ['email'] }) }),
+  validate({
+    body: z
+      .object({ name: z.string().trim().min(1).max(100), role: ROLE, ...contact })
+      .refine((b) => b.role === 'support' || LOGINS.some((key) => b[key]), { path: ['email'], message: 'REQUIRED' }),
+  }),
   async (req, res) => {
-    const { name, role, email, phone } = req.v.body;
+    const { name, role, email, phone, username } = req.v.body;
     assertCanGrant(req, role);
     let password = null;
     const { result, repeated } = await once(req, async (transaction) => {
       const or = [email && { email: email.toLowerCase() }, phone && { phone: phoneVariants(phone) }].filter(Boolean);
-      let user = await User.findOne({ where: { [Op.or]: or }, transaction });
-      if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', taken(user, email));
+      let user = or.length ? await User.findOne({ where: { [Op.or]: or }, transaction }) : null;
+      if (!user && username) {
+        // Anybody can come up with the same login name, so it says who somebody is only together with their name.
+        user = await User.findOne({ where: { username }, transaction });
+        if (user && user.name.toLowerCase() !== name.toLowerCase()) throw badRequest('DUPLICATE', taken(user, { username }));
+      }
+      if (user && user.organizationId !== req.school.organizationId) throw badRequest('DUPLICATE', taken(user, { email, username }));
       if (!user) {
-        password = auth.tempPassword();
+        const first = auth.tempPassword();
+        if (role !== 'support') password = first; // staff who do not teach cannot log in
         user = await User.create(
-          { name, email, phone, organizationId: req.school.organizationId, passwordHash: await auth.hashPassword(password) },
+          { name, email, phone, username, organizationId: req.school.organizationId, passwordHash: await auth.hashPassword(first) },
           { transaction },
         );
       }
       const [membership, created] = await UserSchool.findOrCreate({ where: { userId: user.id, schoolId: req.school.id }, defaults: { role }, transaction });
-      if (!created) throw badRequest('DUPLICATE', taken(user, email));
+      if (!created) throw badRequest('DUPLICATE', taken(user, { email, username }));
       return { id: membership.userId, isNew: Boolean(password) };
     });
     if (!repeated) await audit(req, 'user.create', { entityType: 'user', entityId: result.id, summary: name, after: { role } });
@@ -160,19 +188,21 @@ router.patch(
     const { role, ...fields } = req.v.body;
     const membership = user.memberships[0];
     user.set(fields);
-    const account = ['email', 'phone'].some((key) => user.changed(key)); // role and name open no other school
+    const account = LOGINS.some((key) => user.changed(key)); // role and name open no other school
     await assertMayManage(req, user, { account });
     if (role && role !== membership.role) {
       assertCanGrant(req, role);
       // Nobody changes their own role, so a school can never lose its last owner by accident.
       if (user.id === req.user.id) throw forbidden();
     }
-    if (!user.email && !user.phone) throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
+    if (!LOGINS.some((key) => user[key]) && !((role ?? membership.role) === 'support' && (await onlySupportElsewhere(user.id, req.school.id))))
+      throw badRequest('VALIDATION', { fields: { email: 'REQUIRED' } });
     await assertLoginFree(fields, user.id);
     await sequelize.transaction(async (transaction) => {
       if (role) await membership.update({ role }, { transaction });
       await user.save({ transaction });
     });
+    if (role === 'support' && (await auth.isSupportOnly(user.id))) await auth.withUser(user.id, auth.revokeAll);
     await audit(req, 'user.update', { entityType: 'user', entityId: user.id, summary: user.name, after: req.v.body });
     res.json({ data: await userDto(await memberOrThrow(req, user.id), req.school.id) });
   },
@@ -181,6 +211,7 @@ router.patch(
 router.post('/users/:id/reset-password', requirePerm('users.manage'), async (req, res) => {
   const user = await memberOrThrow(req, req.params.id);
   await assertMayManage(req, user);
+  if (await auth.isSupportOnly(user.id)) throw new AppError(403, 'NO_SCHOOL'); // nobody could log in with it
   const password = auth.tempPassword();
   const passwordHash = await auth.hashPassword(password);
   await auth.withUser(user.id, async (fresh, transaction) => {
@@ -261,6 +292,7 @@ router.post(
     const year = await section.getAcademicYear();
     assertYearWritable(year);
     const person = await memberOrThrow(req, userId);
+    if (person.memberships[0].role === 'support') throw badRequest('VALIDATION', { fields: { userId: 'INVALID' } });
     if (role === 'subject_teacher' && !subjectId) throw badRequest('VALIDATION', { fields: { subjectId: 'REQUIRED' } });
     if (subjectId) {
       const subject = await findInSchool(Subject, subjectId, req);

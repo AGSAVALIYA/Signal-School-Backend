@@ -13,45 +13,22 @@ const { allocateGr } = require('../src/modules/students/students.service');
 const { firstDay, settleYears } = require('../src/modules/years/years.service');
 const { isDate, todayIn } = require('../src/utils/dates');
 const { giveRolls } = require('../src/utils/rollNumbers');
-const { cleanDeep } = require('../src/utils/text');
+const { list, key, quote, text, whole, oneOf, named, formatIs, readFile } = require('./lib/dataFile');
 const { ownerFrom, readOptions, saveOwner } = require('./lib/owner');
 const realAccounts = require('./lib/realAccounts');
 
 const FORMAT = 'signal-school-data/1';
-const SHOWN = 30; // so many mistakes are listed at once
 
 // ---- The file ----
 
-const list = (x) => (Array.isArray(x) ? x : []);
-const key = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
-const quote = (x) => JSON.stringify(x);
-
-const text = (max) => z.string().trim().min(1).max(max);
-const whole = (from, to) =>
-  z.unknown().refine((v) => Number.isInteger(v) && v >= from && v <= to, {
-    error: ({ input }) => (input === undefined ? 'is missing' : `must be a whole number from ${from} to ${to}, not ${quote(input)}`),
-  });
 const day = z.string().refine((v) => isDate(`2025-${v}`), { error: 'must be a day written as MM-DD, for example "06-15"' });
-// A list of things with names, in which no name is there twice.
-const named = (item, least = 0) =>
-  z
-    .array(item)
-    .min(least)
-    .refine((all) => new Set(all.map((x) => key(x.name))).size === all.length, {
-      error: ({ input }) => {
-        const twice = input.find((x, i) => input.findIndex((y) => key(y.name) === key(x.name)) !== i);
-        return `has ${quote(twice.name)} more than once`;
-      },
-    });
 
 // The names that classes and plans may have are taken from the file itself, so that every mistake is found in one go.
 function schemaFor(raw) {
   const levels = list(raw?.levels).map((l) => String(l?.name).trim());
   const plans = Object.keys(raw?.plans ?? {});
-  const oneOf = (names, what) =>
-    text(100).refine((v) => names.includes(v), { error: (i) => `is ${quote(i.input)}, which is not one of the ${what}: ${names.join(', ')}` });
   return z.strictObject({
-    format: z.literal(FORMAT, { error: `must be "${FORMAT}": is this the right file?` }),
+    format: formatIs(FORMAT),
     organization: text(300),
     year: z.strictObject({ start: day, end: day }).refine((y) => y.start !== y.end, { error: 'must not end on the day it starts' }),
     levels: named(
@@ -79,64 +56,9 @@ function schemaFor(raw) {
   });
 }
 
-// What is wrong with a value, when the schema has no words of its own for it.
-function explain({ code, input, origin, maximum, keys, values }) {
-  if (code === 'unrecognized_keys') return `has ${keys.map(quote).join(', ')}, which this script does not know`;
-  if (input === undefined || input === null) return 'is missing';
-  if (code === 'too_small') return 'is empty';
-  if (code === 'too_big' && origin === 'string') return `is longer than ${maximum} characters (${input.length})`;
-  if (code === 'invalid_value') return `must be one of ${values.join(', ')}, not ${quote(input)}`;
-  return 'is not written the right way';
-}
-
-// Where it is, in words: School "Signal Shala", child "Asha" (no. 3): "age"
-const THINGS = { schools: 'school', children: 'child', levels: 'level', months: 'month', topics: 'topic' };
-function placeOf(raw, path) {
-  const words = [];
-  let at = raw;
-  let thing;
-  let field;
-  for (const [i, k] of path.entries()) {
-    at = at?.[k];
-    field = undefined;
-    if (typeof k === 'number') {
-      if (thing === 'month') words.push(`month ${at?.month ?? '?'}`);
-      else if (!at?.name?.trim?.()) words.push(`${thing} no. ${k + 1}`);
-      else words.push(`${thing} ${quote(at.name)}${thing === 'child' ? ` (no. ${k + 1})` : ''}`);
-    } else if (i === 1 && path[0] === 'plans') {
-      words.push(`plan ${quote(k)}`);
-      thing = 'subject';
-    } else {
-      field = k;
-      thing = THINGS[k];
-    }
-  }
-  const place = words.join(', ');
-  return [place && place[0].toUpperCase() + place.slice(1), field && quote(field)].filter(Boolean).join(': ') || 'The file';
-}
-
 // The checked data of a file and what somebody should look at. Throws with every mistake in it.
 function readData(content) {
-  let raw;
-  try {
-    raw = cleanDeep(JSON.parse(content.replace(/^\uFEFF/, '')));
-  } catch (e) {
-    throw new Error(content.trim() ? `This is not a data file: ${e.message}` : 'No data came in. Give the file with:  < data/school.json', { cause: e });
-  }
-  const { data, error } = schemaFor(raw).safeParse(raw, { error: explain });
-  if (error) {
-    // The first thing that is wrong with a value is enough.
-    const mistakes = [...new Map(error.issues.map((i) => [i.path.join('.'), `${placeOf(raw, i.path)} ${i.message}`]).reverse()).values()].reverse();
-    const rest = mistakes.length - SHOWN;
-    throw new Error(
-      [`The file cannot be loaded (${mistakes.length} ${mistakes.length === 1 ? 'mistake' : 'mistakes'}). Nothing was changed.`]
-        .concat(
-          mistakes.slice(0, SHOWN).map((x) => `  - ${x}`),
-          rest > 0 ? `  … and ${rest} more` : [],
-        )
-        .join('\n'),
-    );
-  }
+  const data = readFile(content, schemaFor, { empty: 'No data came in. Give the file with:  < data/school.json' });
   const warnings = data.schools.flatMap((school) => {
     const same = Map.groupBy(school.children, (c) => key(c.name));
     return [...same.values()]

@@ -22,6 +22,7 @@ const RELEASED = {
   '0010-no-guardian-language': 'f8380b81d575879d',
   '0011-look': '970b96a915ffe5d1',
   '0012-plan-by-month': 'be9b5599ecdace57',
+  '0013-books': '2428c2b2c89f919d',
 };
 
 test('released migrations are unchanged, and new ones are listed', () => {

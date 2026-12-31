@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { Op } = require('sequelize');
 const JWT_KEY = require('../config/jwtKey');
 const { can } = require('../config/permissions');
 const { User, UserSchool, School, AcademicYear } = require('../db/models');
@@ -74,7 +75,8 @@ async function authenticate(req, _res, next) {
   }
   const found = await cached.users.get(payload.sub, async () => {
     const user = await User.findByPk(payload.sub, { raw: true });
-    return user && { user, memberships: await UserSchool.findAll({ where: { userId: user.id }, raw: true }) };
+    // Being on the staff list of a school without teaching there (`support`) opens nothing.
+    return user && { user, memberships: await UserSchool.findAll({ where: { userId: user.id, role: { [Op.ne]: 'support' } }, raw: true }) };
   });
   if (!found || found.user.status !== 'active' || found.user.tokenVersion !== payload.tv) throw unauth('SESSION_EXPIRED');
   req.user = build(User, found.user);

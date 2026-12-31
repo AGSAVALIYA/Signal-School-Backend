@@ -10,6 +10,7 @@
 #   npm run stack -- load data/school.json --name "Name" --phone 98XXXXXXXX
 #                                 your own schools, classes, plan and children instead of the demo (backs up, then REPLACES
 #                                 the database; with real accounts in it only with --replace; --check only checks the file)
+#   npm run stack -- add additions.tar [--check]     staff and books for a server in use (backs up, then only adds; prints the new logins)
 #   npm run stack -- owner --org "Trust" --school "School" --name "Name" --phone 98XXXXXXXX
 #   npm run stack -- logs | ps | down
 #   npm run stack -- down -v      also DELETES the database and the photos, for a fresh start (backs up and asks first)
@@ -191,6 +192,27 @@ case "$cmd" in
     compose restart api # it remembers answers from the old data
     compose up -d --wait
     ;;
+  add)
+    data=${1:-}
+    [ -f "$data" ] || data=$CALLED_FROM/$data
+    if [ ! -f "$data" ]; then
+      echo "No file ${1:-given}. Usage: npm run stack -- add data/additions.tar [--check]" >&2
+      exit 1
+    fi
+    shift
+    # The server goes on working, so nothing is rebuilt or restarted here.
+    if ! compose exec -T api test -f scripts/add-to-school.js; then
+      echo "The API is not running, or it is older than this command:  sh scripts/stack.sh update" >&2
+      exit 1
+    fi
+    case " $* " in *" --check "*) ;; *) backup ;; esac
+    # Unpacked in the container's /tmp (in memory, gone afterwards): the rest of it is read-only.
+    compose exec -T api sh -c '
+      dir=$(mktemp -d /tmp/add-XXXXXX) || exit 1
+      trap "rm -rf $dir" EXIT
+      tar x -f - -C "$dir" || { echo "This is not a tar file, or there is no room for it in memory. Nothing was changed." >&2; exit 1; }
+      node scripts/add-to-school.js "$dir" "$@"' add "$@" < "$data"
+    ;;
   owner) compose exec api node scripts/create-owner.js "$@" ;;
   thumbnails) compose exec api node scripts/make-thumbnails.js ;;
   logs) if [ -t 1 ]; then compose logs -f "$@"; else compose logs "$@"; fi ;; # follow only in a terminal
@@ -208,7 +230,7 @@ case "$cmd" in
     compose down --remove-orphans "$@" # also what an older version had started (Redis)
     ;;
   *)
-    echo "Usage: npm run stack -- [up|update|backup|restore …|demo|qa|load …|owner …|thumbnails|logs|ps|down]" >&2
+    echo "Usage: npm run stack -- [up|update|backup|restore …|demo|qa|load …|add …|owner …|thumbnails|logs|ps|down]" >&2
     exit 1
     ;;
 esac

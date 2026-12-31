@@ -1,5 +1,6 @@
 // Single source of truth for who may do what. Roles are per school (user_schools.role).
-const ROLES = ['owner', 'admin', 'clerk', 'teacher'];
+// `support` is staff who do not teach (helpers, drivers, cooks): in the list of staff, without a login and without any permission.
+const ROLES = ['owner', 'admin', 'clerk', 'teacher', 'support'];
 
 const P = {
   'org.manage': ['owner'],
@@ -17,6 +18,7 @@ const P = {
   'syllabus.edit': ['owner', 'admin'],
   'syllabus.complete': ['owner', 'admin', 'teacher'],
   'marks.write': ['owner', 'admin', 'teacher'],
+  'books.manage': ['owner', 'admin'], // a book of all schools: owner only
   'reports.view': ['owner', 'admin', 'clerk', 'teacher'],
   'audit.view': ['owner', 'admin'],
 };

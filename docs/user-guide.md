@@ -67,6 +67,16 @@ A button you tap opens into its page, and folds back when you go back. If you do
   one subject from the first month to the last.
 - The field **Class** shows other classes too. There you can look, but not tick.
 
+### Books
+- **In the syllabus every topic has a small book beside it.** A tap opens the textbook at the page about that topic; **Back** leads to the topic again.
+- All books: **Today** → **Books**, or below the syllabus of a class. On a computer in the menu.
+- **Turn the page** by pulling it over with your finger, or tap at the left or right edge. **Page**: type a number. The list at the top shows the contents by
+  month and topic, or all pages small. Tap twice, or pull two fingers apart, to make a page larger. A tap in the middle hides the buttons.
+- **Make available offline** gets the whole book (2 to 4 MB), so that it opens without internet. Without it, pages you have read stay for a while. The copy is
+  locked and works in this app only; pages cannot be saved or printed.
+- Principal: **Add a book** takes a PDF, also a very large one (best on a computer). The pencil changes title and classes. In the contents of a book, **Say what is on
+  page …** connects the open page to topics of the syllabus.
+
 ### Marks
 - In the first month of a new school year a line on top, **Marks of last year**, leads to the old year, to finish its results.
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
@@ -190,6 +200,10 @@ size**).
 ### Who changed what?
 **Activity log** → choose a person and/or a kind of change (attendance, students, staff …). Use **Older** to go back in
 time.
+
+### Staff without a phone number
+Give them a **login name** such as `rekha.patil` instead; it works at the login like a number. For staff who do not teach (cook, driver, helper) choose
+**Non-teaching staff**: they stand in the list and have no login.
 
 ### Staff leaving
 **Teachers & staff** → the person → **Make inactive**. They are logged out on every phone immediately; their past work stays.

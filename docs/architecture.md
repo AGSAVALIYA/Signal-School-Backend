@@ -40,19 +40,19 @@ src/
   middlewares/       authenticate, schoolScope (X-School-Id), yearScope (X-Academic-Year), requirePerm, validate, upload, errorHandler
   modules/<feature>/ <feature>.routes.js (+ .service.js for logic)
   utils/             errors (stable codes), scope (findInSchool, teacher checks, closed years), dates (school timezone), audit, storage
-scripts/             migrate, seed (dev only), create-owner
+scripts/             migrate, seed (dev only), create-owner, load-school (a new server), add-to-school (a server in use)
 tests/               jest + supertest against a real Postgres
 ```
 
 Feature modules: `auth`, `schools`, `users` (staff + teacher assignments), `structure` (class levels, classes, subjects,
 activities), `years` (academic years + rollover), `students` (+ import/export), `attendance` (+ holidays, register),
-`diary`, `syllabus`, `marks` (+ report cards), `health`, `search` (children, staff, classes, topics … in one query), `dashboard`
+`diary`, `syllabus`, `marks` (+ report cards), `health`, `books`, `search` (children, staff, classes, topics … in one query), `dashboard`
 (+ teacher home, audit log).
 
 ## Request pipeline
 
 1. `X-Request-Id` (validated) → log line per request (pino).
-2. Per-IP rate limit on `/api/v1` (600/min) and stricter limits on failed logins (20 / 15 min) and refresh.
+2. Per-IP rate limit on `/api/v1` (600/min; pictures of book pages have one of their own, 12,000/min) and stricter limits on failed logins (20 / 15 min) and refresh.
 3. `authenticate` — verifies the JWT and that the user is still active and the token version matches (password change,
    reset and deactivation end every session immediately).
 4. `schoolScope` — picks the school from `X-School-Id` among the user's memberships (default school otherwise) and sets
@@ -76,6 +76,7 @@ organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     │       ├─< attendance (one per child per day)        attendance_sessions (per class per day, counts)
                     │       ├─< daily_logs (child diary)                   class_daily_logs (class diary)
                     │       ├─< report_entries (subject × term)            health_checks
+                    ├─< books (pages in the file storage; without a school: of all schools of the organization)
                     ├─< holidays, activity_groups ─< activity_members
                     └─< audit_logs, rollover_runs, request_keys (idempotency)
 ```
@@ -92,6 +93,11 @@ Key decisions:
 - **Aadhaar** is never stored in full — only the last 4 digits, for matching.
 - **Tenancy.** Every table carries `school_id`; queries always filter by the request's school. Users belong to one
   organization; a teacher in two schools of the same trust has two memberships.
+- **Books** are pictures of their pages in three sizes, because a PDF of a textbook is 20–100 MB and slow on a cheap phone. The pictures come
+  through the API and not by signed links: their address never changes, so a phone keeps them for good, also for reading offline.
+  A book of all schools is matched to a class by the name of its level, and its contents to the plan by the text of the topics, so they
+  fit every school and every year without being linked again.
+- **Staff who do not teach** (`support`) are only in the list. `authenticate` leaves these memberships out, so no check of a role can forget them.
 - **Concurrency.** GR numbers are allocated with an atomic `UPDATE … RETURNING`; attendance upserts keep the newest
   `marked_at` (offline saves never overwrite newer marks); rollover runs once per idempotency key.
 

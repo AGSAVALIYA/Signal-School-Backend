@@ -30,6 +30,7 @@ const AUDIT_AREAS = [
   'activity',
   'grade',
   'holiday',
+  'book',
 ];
 
 // A class nobody takes attendance for: no class teacher, or one who no longer works here.

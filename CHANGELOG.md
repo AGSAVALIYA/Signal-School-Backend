@@ -5,6 +5,18 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Books, login names, and staff who do not teach
+
+- **Textbooks in the app.** `GET /books` and `/books/:id/pages/:n`: every page as a picture in three sizes, for one school or all schools of the trust, and
+  for the class levels it is for. Principals and owners add them page by page (`books.manage`). Migration `0013-books`.
+- **From a topic to its page**: the `contents` of a book name the topics of the plan that a page explains, by month and subject.
+- Pictures of pages have a rate limit of their own, so that phones that keep whole books do not use up that of the school.
+- **Login names** (`username`) for staff without a phone or email of their own; they work at the login like the others.
+- **Role `support`** for staff who do not teach: in the list, without login, password or any permission.
+- **`stack.sh add additions.tar`** (`npm run db:add`) brings staff and books to a server in use: only adds, may run twice, `--check` first. See
+  `docs/deployment.md`.
+- The demo has two drawn books.
+
 ### The syllabus is a plan by month
 
 - **A subject has topics for every month of the school year; chapters are gone.** That is how the schools plan. Migration `0012-plan-by-month` spreads the

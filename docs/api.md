@@ -15,9 +15,9 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 - Lists marked *paged* accept `page` (from 1) and `pageSize` (default 50, max 100) and return `meta.total`. Ask for the
   next page until you have `total` rows; a larger `pageSize` is cut to 100.
 - Dates are `YYYY-MM-DD` in the school's timezone (default Asia/Kolkata); a day that does not exist is `INVALID_DATE`.
-- Rate limits: 600 requests/min per IP overall; 20 *failed* logins / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
-- `Idempotency-Key: <8–80 letters, digits, - or _>` (optional) on `POST /students`, `POST /students-import`, `POST /users` and
-  `POST /schools`: sent again with the same key by the same user within a week, the request returns the first result instead of
+- Rate limits: 600 requests/min per IP overall, besides them 12,000 pictures of book pages; 20 *failed* logins / 15 min; refresh 120 / 15 min → `429 RATE_LIMITED`.
+- `Idempotency-Key: <8–80 letters, digits, - or _>` (optional) on `POST /students`, `POST /students-import`, `POST /users`,
+  `POST /books` and `POST /schools`: sent again with the same key by the same user within a week, the request returns the first result instead of
   adding the children, person or school twice.
 - Responses over 1 KB are gzip-compressed when the client accepts it.
 - Some heavy reads (`/dashboard`, `/today`, `/sections`, `/syllabus/progress`, `/attendance/today`) are cached per
@@ -37,21 +37,24 @@ Base URL: `/api/v1`. JSON in and out. Every response is `{ data, meta? }` or `{ 
 | `ACCOUNT_INACTIVE` | 403 | Deactivated user |
 | `SHARED_ACCOUNT` | 403 | The person also works in a school you do not manage |
 | `ACCOUNT_LOCKED`, `RATE_LIMITED` | 429 | Too many attempts |
-| `FORBIDDEN`, `NO_SCHOOL` | 403 | Role not allowed / not assigned to this class / no school |
+| `FORBIDDEN`, `NO_SCHOOL` | 403 | Role not allowed / not assigned to this class / no school, or only as `support` |
 | `NOT_FOUND` | 404 | Missing or another school's record |
 | `ROLL_TAKEN` | 409 | Another child of the class has this roll number (`params.name`) |
 | `DUPLICATE`, `GR_DUPLICATE`, `IN_USE`, `YEAR_OVERLAP`, `YEAR_HAS_DATA`, `YEAR_DATES_IN_USE`, `TOPIC_HAS_COMPLETION`, `NO_ACTIVE_YEAR`, `LAST_SCHOOL` | 409 | Conflicts |
+| `BOOK_INCOMPLETE` | 409 | The book cannot be shown yet: `params.missing` are the numbers of the missing pages |
 | `YEAR_CLOSED`, `ATTENDANCE_LOCKED` | 423 | Read-only year / date older than the edit window |
 | `DATE_IN_FUTURE`, `DATE_OUTSIDE_YEAR`, `ROLLOVER_INVALID`, `WRONG_PASSWORD`, `FILE_TYPE` | 400 | |
 | `GRADE_CIRCLE` | 400 | “After this comes” would lead back to the same level |
 | `TOO_MANY_ROWS`, `IMPORT_HEADINGS` | 400 | Import file with more than 2,000 children / without the headings of the template (`params.missing`) |
-| `FILE_TOO_LARGE` | 413 | Photo > 8 MB, sheet > 5 MB |
+| `FILE_TOO_LARGE` | 413 | Photo or page > 8 MB, sheet > 5 MB |
 | `UNAVAILABLE` | 503 | The database is restarting or unreachable; try again after `Retry-After` seconds |
 | `INTERNAL` | 500 | Logged with the request id |
 
 ## Roles
 
-`owner` (trust), `admin` (principal), `clerk` (office), `teacher`. The full matrix is in
+`owner` (trust), `admin` (principal), `clerk` (office), `teacher`, and `support`: staff who do not teach. They stand in the list of staff, have no
+permission, and nobody logs in as `support`: somebody who is only that in all their schools gets `403 NO_SCHOOL`, and for others the
+school in which they are `support` is not among their schools. The full matrix is in
 [`src/config/permissions.js`](../src/config/permissions.js). Teachers additionally write only to classes/subjects
 assigned to them; owners and admins bypass assignment checks.
 
@@ -62,7 +65,7 @@ assigned to them; owners and admins bypass assignment checks.
 ### Auth & profile
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | public | `{ identifier (mobile or email), password }` → tokens + profile. `+91 98765 43210`, `09876543210` and `9876543210` are the same number |
+| POST | `/auth/login` | public | `{ identifier (mobile, email or login name), password }` → tokens + profile. `+91 98765 43210`, `09876543210` and `9876543210` are the same number |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new pair; old token revoked. The same token may be sent again for 60 s (the answer got lost on a bad connection); after that a replay revokes all sessions. Tokens ended by logout or a password change never work again |
 | POST | `/auth/logout` | public | `{ refreshToken }` |
 | GET / PATCH | `/me` | any | name, `preferredLanguage` (`en`/`hi`/`mr`/`gu`), `look` (own colours or `null`, see School) |
@@ -86,14 +89,14 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 ### Staff & assignments
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/users` | any | `role`, `status`, `q` (name; for the office also mobile and email). Paged when `page` is sent, else everybody. Teachers get names only |
+| GET | `/users` | any | `role`, `status`, `q` (name; for those who manage staff also mobile, email and login name). Paged when `page` is sent, else everybody. Teachers get names only |
 | GET | `/users/:id` | any | one member of this school; teachers get the name only |
-| POST | `/users` | owner, admin | returns `tempPassword` once (null when an existing trust user is linked). Repeated with the same `Idempotency-Key`: a new `tempPassword` while the first login is still to come |
-| PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile and email cannot both be empty |
-| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner; someone who also works in another school: only by an owner or an admin of all their schools (`403 SHARED_ACCOUNT`). The same rule protects email and phone in `PATCH` |
+| POST | `/users` | owner, admin | `role`, `name` and at least one of `phone`, `email`, `username` (login name: 3–40 of `a-z 0-9 . _ -` with a letter; lower case), which `support` does not need. Returns `tempPassword` once (null when an existing trust user is linked, and for `support`). A login name that is taken links only somebody with the same name, else `DUPLICATE`. Repeated with the same `Idempotency-Key`: a new `tempPassword` while the first login is still to come |
+| PATCH | `/users/:id` | owner, admin | only owners change somebody who is an owner in any school of the trust; nobody changes their own role; mobile, email and login name cannot all be empty, except for `support`. Somebody who becomes `support` is logged out; somebody who was `support` gets a first password with `/reset-password` |
+| POST | `/users/:id/reset-password`, `/activate`, `/deactivate` | owner, admin | owners: only by an owner; someone who also works in another school: only by an owner or an admin of all their schools (`403 SHARED_ACCOUNT`). The same rule protects email, phone and login name in `PATCH`. No password for somebody who is only `support` (`403 NO_SCHOOL`) |
 | GET | `/users/:id/activity` | owner, admin | paged |
 | GET | `/assignments` | any | `userId`, `classSectionId` |
-| POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; closed years are refused |
+| POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; not for `support`; closed years are refused |
 
 ### Structure
 | Method | Path | Who |
@@ -104,6 +107,26 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 
 Names of levels, classes (per year) and subjects (per class) are unique, `std 1` and `Std 1` being the same (`409 DUPLICATE`). A new class
 or subject takes the last `sortOrder` of its level or class.
+
+### Books
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/books` | any | the books of this school and those of all schools of the trust; `sectionId`: only those for the level of that class. Books that are not ready are seen only by those who may change them |
+| GET | `/books/:id` | any | one of them |
+| GET | `/books/:id/pages/:n?size=s\|m\|l` | any | the picture (WebP) of page `n`, from 1: 240, 900 (default) or 1600 px wide, never enlarged. `Cache-Control: private, no-store`: the app keeps its own, locked copies |
+| POST | `/books` | admin, owner | `{ title, pageCount (1–500), levels?, forAll?, contents?, frontPages? }` → 201, not ready. `forAll` (all schools of the trust), and every change of such a book: owner |
+| PUT | `/books/:id/pages/:n` | admin, owner | multipart `page` (JPEG, PNG or WebP) → 204; the server makes the three sizes. The pages may come in any order, several at once, and again |
+| PATCH | `/books/:id` | admin, owner | `title`, `levels`, `forAll`, `contents`, `frontPages`, `ready`. `ready: true` shows it to everybody, `409 BOOK_INCOMPLETE` while pages are missing |
+| DELETE | `/books/:id` | admin, owner | → 204, with its pages |
+
+A book is `{ id, title, levels, forAll, pageCount, ratio, bytes: { s, m, l }, contents, frontPages, ready, mayEdit, missing? }`. `levels` are names of
+class levels (`Std 5`; none: every class), so that one book is for that level in every school. `ratio` is height ÷ width, `bytes` how much
+all pages weigh in each size, `missing` the pages that an unfinished book still needs.
+
+`contents` leads from the plan to the page: up to 1,000 times `{ page, title, month? (1–12), subjects?, topics? }`, returned in the order of the
+pages. `topics` are the texts of topics of the syllabus that begin there (60 at most), `subjects` the names of the subjects for which that is so
+(30 at most; none: any). `page` is the number of the picture, like everywhere here; `frontPages` says how many pictures come before the page on
+which the book itself prints 1. The web app finds the page for a topic by itself. `BEYOND_LAST_PAGE` in `fields`: a page that the book does not have.
 
 ### Academic years
 | Method | Path | Who | Notes |
@@ -165,7 +188,7 @@ or subject takes the last `sortOrder` of its level or class.
 | GET | `/search` | any | `q` (1–100 letters). Up to 6 of each kind, best first: `{ students [{ id, name, grNumber, status, sectionName, thumbUrl }], staff, sections, subjects, topics, holidays, activities, years }`. Every word must begin a word of the name (children also by GR number or a guardian's phone); names of subjects in all languages. `staff` and `years` only for those who manage them, `activities` for the office. Phone numbers are never in the answer |
 | GET | `/dashboard` | any (web app: office roles) — counts, today, trend, at-risk (< 75%), `consecutiveAbsences` (latest 3+ marked days absent), syllabus, birthdays, `counts.healthFollowUps`, `counts.withoutClass` (see `/academic-years/:id/unplaced`), `counts.withoutTeacher` and `counts.withoutSubjects` (classes) |
 | GET | `/today` | any (teacher home; `missed` per class as in `/attendance/today`) |
-| GET | `/audit?userId&areas&page&pageSize` | owner, admin — `summary` holds names only; dates, counts, reasons and roles are in `after`, for the app to say in the reader's language. `areas` is a comma list of action prefixes (`attendance`, `student`, `syllabus`, `marks`, `diary`, `health`, `user`, `assignment`, `year`, `school`, `organization`, `section`, `subject`, `grade`, `activity`, `holiday`) |
+| GET | `/audit?userId&areas&page&pageSize` | owner, admin — `summary` holds names only; dates, counts, reasons and roles are in `after`, for the app to say in the reader's language. `areas` is a comma list of action prefixes (`attendance`, `student`, `syllabus`, `marks`, `diary`, `health`, `user`, `assignment`, `year`, `school`, `organization`, `section`, `subject`, `grade`, `activity`, `holiday`, `book`) |
 
 ### Files
 

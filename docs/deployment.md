@@ -19,11 +19,11 @@ A small NGO server is enough: 1 vCPU, 1–2 GB RAM. Two ways to run it:
 | `CORS_ORIGINS` | yes | `https://app.signalschool.org` | Comma-separated exact origins |
 | `PUBLIC_API_URL` | when web and API are on different origins and local storage is used | `https://api.signalschool.org` | Makes photo links absolute |
 | `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | | Leave `S3_BUCKET` empty to store files on disk |
-| `S3_ENDPOINT` | for Cloudflare R2 or another S3-compatible store | `https://<account id>.r2.cloudflarestorage.com` | With R2: `AWS_REGION=auto` and the keys of an R2 API token with read/write on the bucket. The bucket stays private (photos are shown through signed links) |
+| `S3_ENDPOINT` | for Cloudflare R2 or another S3-compatible store | `https://<account id>.r2.cloudflarestorage.com` | With R2: `AWS_REGION=auto` and the keys of an R2 API token with read/write on the bucket. The bucket stays private (photos are shown through signed links, pages of books come through the API) |
 | `UPLOAD_DIR` | | `uploads` | Must be persistent and backed up when used |
 | `LOG_LEVEL` | | `info` | |
 | `LOGIN_RATE_LIMIT` | | `20` | Logins per IP per 15 min. Keep the default in production; raise only for local e2e runs |
-| `API_RATE_LIMIT` | | `600` | Requests per IP per minute across the API; raise only for load tests |
+| `API_RATE_LIMIT` | | `600` | Requests per IP per minute across the API (pages of books: 20 times as many, counted apart); raise only for load tests |
 | `DB_POOL_MAX` | | `10` | Database connections per API instance; keep instances × this below Postgres `max_connections` |
 | `CACHE_TTL` | | `60` | Seconds a cached read may live; writes invalidate at once. `0` turns the cache off |
 | `RUN_MIGRATIONS` | | `true` | Docker image only: run migrations before starting. Set `false` when several API containers start together |
@@ -161,6 +161,7 @@ npm run stack -- owner --org "Samarth Bharat Vyaspeeth" --school "Signal Shala, 
 npm run stack -- demo            # or: the demo school instead (WIPES the stack's database, unless it has real accounts; ~40 s)
 npm run stack -- qa              # or: the demo plus the fixed data of the web app's manual-qa/ pack (WIPES it too)
 npm run stack -- load data/school.json --name "Principal" --phone 98XXXXXXXX    # or: your own schools and children from a file, see below
+npm run stack -- add data/additions.tar     # later: staff and books for a server in use, see below
 npm run stack -- ps | logs | down
 npm run stack -- down -v         # also DELETES the database and the photos, for a fresh start (backs up and asks first; .env.stack and backups/ stay)
 npm run stack -- update          # later: backup, newest version of API and web app, rebuild, restart
@@ -205,6 +206,43 @@ real accounts, it stops unless you add `--replace`. The file is loaded as a whol
 
 Without Docker: `npm run db:load -- --name "Principal" --phone 98XXXXXXXX < data/school.json` after `npm run db:migrate`, with a backup
 made by hand; then restart the API, which remembers old answers for up to a minute.
+
+### Add staff and books to a live server
+
+`add` is for a server in use: it never replaces, changes or deletes anything, and nobody is logged out. Prepare a folder with
+`additions.json` and the pages of the books, each page a WebP picture of 1600 px width, and pack it:
+
+```bash
+tar cf additions.tar -C additions .                     # additions/additions.json, additions/books/<folder>/1.webp, 2.webp, …
+scp additions.tar server:/opt/Signal-School-Backend/data/
+# on the server, after `sh scripts/stack.sh update`:
+sh scripts/stack.sh add data/additions.tar --check      # says what would be added, or every mistake; changes nothing
+sh scripts/stack.sh add data/additions.tar              # backup, adds all of it or nothing, prints the new logins
+```
+
+**The first passwords are shown only this once**: keep the list until everybody has logged in (later: Teachers & staff → Reset password).
+Keep the file in `data/` (git-ignored); it holds names and phone numbers.
+
+```json
+{ "format": "signal-school-additions/1",
+  "staff": [ { "name": "Rekha Example", "role": "teacher", "schools": ["Your School"], "username": "rekha.example", "classTeacherOf": ["Std 5"] },
+             { "name": "Gopal Example", "role": "support", "schools": "all" } ],
+  "books": [ { "title": "Reader, Std 5", "folder": "reader-5", "pages": 42, "levels": ["Std 5"], "frontPages": 1,
+               "contents": [ { "page": 3, "title": "The river", "month": 6, "subjects": ["English"], "topics": ["Reading aloud"] } ] } ] }
+```
+
+- `role`: `owner`, `admin`, `clerk`, `teacher` or `support` (does not teach and never logs in). All but `support` need a `username` (3–40 of a–z, 0–9,
+  `.`, `_`, `-`), a `phone` or an `email` to log in with.
+- Somebody with the same login, or with the same name in the organization, is not made again and keeps role, login and password. Only a school of the
+  list in which they are not yet is added.
+- `classTeacherOf`: classes of the present year by their name, or by their level when it has one class. A class that has a class teacher keeps
+  that person.
+- Books are for all schools of the organization. `levels`: for which class levels (none: every class). `contents` and `frontPages`: see
+  [api.md](api.md#books). A book with a title that is there already is left alone, whatever the file says about it.
+- With several organizations on one server, add `"organization": "Your Trust"`.
+- The file is unpacked in memory, so there must be room for it; make several files of many books. A changed class teacher shows after a minute at the latest.
+
+Without Docker: make a backup, then `npm run db:add -- <folder> --check` and `npm run db:add -- <folder>`.
 
 **A managed database.** By default the stack runs its own Postgres. To use an outside one, add `EXTERNAL_DATABASE_URL` (and
 `EXTERNAL_DATABASE_SSL=true` if it needs TLS) to `.env.stack` (`POSTGRES_PASSWORD` must still have some value), then start

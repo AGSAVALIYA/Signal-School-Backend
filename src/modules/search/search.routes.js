@@ -52,7 +52,7 @@ router.get(
       staff:
         office &&
         `SELECT u.id, u.name, us.role, u.status, u.photo_key AS "photoKey" FROM users u JOIN user_schools us ON us.user_id = u.id AND us.school_id = :s
-       WHERE (${words.map((_, i) => `u.name ILIKE :w${i}`).join(' AND ')}) OR u.email ILIKE :part OR (:digits <> '' AND u.phone LIKE '%' || :digits || '%')
+       WHERE (${words.map((_, i) => `u.name ILIKE :w${i}`).join(' AND ')}) OR u.email ILIKE :part OR u.username ILIKE :part OR (:digits <> '' AND u.phone LIKE '%' || :digits || '%')
        ORDER BY u.status <> 'active', u.name NOT ILIKE :start, u.name, u.id LIMIT ${EACH}`,
       sections: `SELECT cs.id, cs.name, u.name AS "teacherName" FROM class_sections cs JOIN grades g ON g.id = cs.grade_id
                LEFT JOIN teacher_assignments ta ON ta.class_section_id = cs.id AND ta.role = 'class_teacher' LEFT JOIN users u ON u.id = ta.user_id

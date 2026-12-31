@@ -57,7 +57,8 @@ const makeThumb = (buffer) =>
 
 async function put(key, body) {
   if (s3) {
-    await s3.send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType: 'image/jpeg' }));
+    const ContentType = key.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    await s3.send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType }));
   } else {
     const file = path.join(localDir, key);
     await fs.mkdir(path.dirname(file), { recursive: true });
@@ -131,4 +132,74 @@ const thumbUrlFor = (key) => urlFor(key && thumbKey(key));
 // Replaces `photoKey` on query rows with a thumbnail link (lists of children with their faces).
 const withThumbs = (rows) => Promise.all(rows.map(async ({ photoKey, ...row }) => ({ ...row, thumbUrl: await thumbUrlFor(photoKey) })));
 
-module.exports = { saveImage, replaceImage, ensureThumb, remove, urlFor, thumbUrlFor, thumbKey, verifySigned, localDir, withThumbs };
+// Pages of books, `books/<folder>/<page>.<size>.webp`: small for the overview, medium for a phone, large for zooming in and a
+// computer. WebP is about a third smaller than JPEG, and a phone keeps whole books.
+const PAGE = { s: { width: 240, quality: 60 }, m: { width: 900, quality: 72 }, l: { width: 1600, quality: 76 } };
+const pageKey = (folder, n, size) => `books/${folder}/${n}.${size}.webp`;
+
+// Makes and stores the three sizes. Returns how large they are ([s, m, l] in bytes) and height ÷ width. `keep`: a WebP that is
+// not wider than the large size stays as it is (files that whoever runs the server prepared, not uploads).
+async function savePage(folder, n, buffer, { keep = false } = {}) {
+  let files;
+  let ratio;
+  try {
+    // Unpacked once; each size is made from the next larger one.
+    const { data, info } = await sharp(buffer, { limitInputPixels: 40_000_000 })
+      .rotate()
+      .flatten({ background: '#fff' })
+      .resize({ width: PAGE.l.width, withoutEnlargement: true })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
+    ratio = info.height / info.width;
+    const { format, width } = await sharp(buffer).metadata();
+    files = await Promise.all(
+      Object.entries(PAGE).map(([size, o]) =>
+        size === 'l' && keep && format === 'webp' && width <= PAGE.l.width
+          ? buffer
+          : sharp(data, raw).resize({ width: o.width, withoutEnlargement: true }).webp({ quality: o.quality, smartSubsample: true }).toBuffer(),
+      ),
+    );
+  } catch {
+    throw new AppError(400, 'FILE_TYPE');
+  }
+  await Promise.all(Object.keys(PAGE).map((size, i) => put(pageKey(folder, n, size), files[i])));
+  return { bytes: files.map((f) => f.length), ratio };
+}
+
+async function readPage(folder, n, size) {
+  try {
+    return await get(pageKey(folder, n, size));
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.name === 'NoSuchKey') throw new AppError(404, 'NOT_FOUND');
+    throw err;
+  }
+}
+
+// All pages of a book that the database no longer knows (or never came to know).
+async function removePages(folder, pageCount) {
+  try {
+    if (!s3) return await fs.rm(path.join(localDir, 'books', folder), { recursive: true, force: true });
+    const keys = Array.from({ length: pageCount }, (_, i) => Object.keys(PAGE).map((size) => pageKey(folder, i + 1, size))).flat();
+    while (keys.length) await Promise.all(keys.splice(0, 30).map((Key) => s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key }))));
+  } catch (err) {
+    logger.warn({ err: err.message, folder }, 'could not delete the pages of a book');
+  }
+}
+
+module.exports = {
+  saveImage,
+  replaceImage,
+  ensureThumb,
+  remove,
+  urlFor,
+  thumbUrlFor,
+  thumbKey,
+  verifySigned,
+  localDir,
+  withThumbs,
+  savePage,
+  readPage,
+  removePages,
+  PAGE_SIZES: Object.keys(PAGE),
+};
