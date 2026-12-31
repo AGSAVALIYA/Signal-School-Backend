@@ -12,7 +12,7 @@ const FORMS = [
   ['mid', /^(std|class|इयत्ता)\.?\s*[5-7५-७](?![\d०-९])/i],
   ['low', /^(std|class|इयत्ता)\.?\s*[1-4१-४](?![\d०-९])/i],
   ['kg', /^(senior|sr\.?|upper)\s*kg|^ukg|^balwadi|मोठा शिशु|बालवाडी/i],
-  ['jkg', /^(junior|jr\.?|lower)\s*kg|^lkg|छोटा शिशु/i],
+  ['jkg', /^(junior|jr\.?|lower)\s*kg|^lkg|^nursery|छोटा शिशु|नर्सरी/i], // Nursery has no card of its own
 ];
 const formOf = (level = '') => FORMS.find(([, name]) => name.test(level.trim()))?.[0] ?? null;
 

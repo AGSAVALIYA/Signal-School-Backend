@@ -19,10 +19,10 @@ const put = (who, enrollmentId, answers) => as(who).put('/report-forms').send({ 
 test('the name of the level decides which card a class has', () => {
   for (const name of ['Senior KG', 'Sr. KG', 'UKG', 'Balwadi', 'मोठा शिशु']) expect([name, formOf(name)]).toEqual([name, 'kg']);
   for (const name of ['Std 8', 'Std 9', 'Std 10', 'Class 8', 'इयत्ता ८', 'Std. 10']) expect([name, formOf(name)]).toEqual([name, 'high']);
-  for (const name of ['Junior KG', 'Jr. KG', 'LKG', 'छोटा शिशु']) expect([name, formOf(name)]).toEqual([name, 'jkg']);
+  for (const name of ['Junior KG', 'Jr. KG', 'LKG', 'छोटा शिशु', 'Nursery', 'नर्सरी']) expect([name, formOf(name)]).toEqual([name, 'jkg']);
   for (const name of ['Std 1', 'Std 4', 'Class 2', 'इयत्ता ३', 'Std. 1 ']) expect([name, formOf(name)]).toEqual([name, 'low']);
   for (const name of ['Std 5', 'Std 7', 'Class 6', 'इयत्ता ७']) expect([name, formOf(name)]).toEqual([name, 'mid']);
-  for (const name of ['Std 11', 'Std 12', 'Std 50', 'Std 80', 'Std 100', 'इयत्ता १२', 'Nursery', 'Bridge class', '', undefined])
+  for (const name of ['Std 11', 'Std 12', 'Std 50', 'Std 80', 'Std 100', 'इयत्ता १२', 'Bridge class', '', undefined])
     expect([name, formOf(name)]).toEqual([name, null]);
 });
 

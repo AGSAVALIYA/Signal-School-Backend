@@ -7,7 +7,7 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ### Report cards for every class
 
-- Three more printed cards of the school: `jkg` (Junior KG), `low` (Std 1–4) and `mid` (Std 5–7). `reportForm` of a section says which one it has; what was filled in stays.
+- Three more printed cards of the school: `jkg` (Nursery, Junior KG), `low` (Std 1–4) and `mid` (Std 5–7). `reportForm` of a section says which one it has; what was filled in stays.
 
 ### Monthly review of teachers
 

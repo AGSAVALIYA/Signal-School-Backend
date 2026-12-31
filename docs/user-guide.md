@@ -89,7 +89,7 @@ Everything you did is under **Me → My work**.
   On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
 - **Marks → Results** adds everything up: each child with all subjects, the total, the percent and the attendance. **Orange** means that marks are
   still missing; tap the subject to enter them. Choose a semester or the **whole year**.
-- **Marks → Report card** (Junior KG to Std 10): the school's own card, गुणपत्रिका. There are five: छोटा शिशु, मोठा शिशु, Std 1–4, 5–7 and 8–10. Choose the term (तिमाही, सहामाही, नवमाही, वार्षिक), tap a child and
+- **Marks → Report card** (Nursery to Std 10): the school's own card, गुणपत्रिका. There are five: छोटा शिशु (also for Nursery), मोठा शिशु, Std 1–4, 5–7 and 8–10. Choose the term (तिमाही, सहामाही, नवमाही, वार्षिक), tap a child and
   tap अ, ब or क for every line. Most lines the same? One tap fills all empty lines, also **Same as last term**; then change the few that differ.
   **Save and next child** goes on. Behaviour, "एकंदरीत विद्यार्थ्याविषयी" and शेरा are asked in सहामाही and वार्षिक, parents' meetings at any time.
   Name, photo, age, attendance of every month, weight and height are on the card by themselves: weigh and measure under the child's **Health**.
