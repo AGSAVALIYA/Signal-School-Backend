@@ -19,12 +19,16 @@ const put = (who, enrollmentId, answers) => as(who).put('/report-forms').send({ 
 test('the name of the level decides which card a class has', () => {
   for (const name of ['Senior KG', 'Sr. KG', 'UKG', 'Balwadi', 'मोठा शिशु']) expect([name, formOf(name)]).toEqual([name, 'kg']);
   for (const name of ['Std 8', 'Std 9', 'Std 10', 'Class 8', 'इयत्ता ८', 'Std. 10']) expect([name, formOf(name)]).toEqual([name, 'high']);
-  for (const name of ['Std 1', 'Std 7', 'Std 80', 'Std 100', 'Junior KG', 'Nursery', '', undefined]) expect([name, formOf(name)]).toEqual([name, null]);
+  for (const name of ['Junior KG', 'Jr. KG', 'LKG', 'छोटा शिशु']) expect([name, formOf(name)]).toEqual([name, 'jkg']);
+  for (const name of ['Std 1', 'Std 4', 'Class 2', 'इयत्ता ३', 'Std. 1 ']) expect([name, formOf(name)]).toEqual([name, 'low']);
+  for (const name of ['Std 5', 'Std 7', 'Class 6', 'इयत्ता ७']) expect([name, formOf(name)]).toEqual([name, 'mid']);
+  for (const name of ['Std 11', 'Std 12', 'Std 50', 'Std 80', 'Std 100', 'इयत्ता १२', 'Nursery', 'Bridge class', '', undefined])
+    expect([name, formOf(name)]).toEqual([name, null]);
 });
 
 test('classes and their children say which card they have', async () => {
   const sections = (await as(A.admin).get('/sections')).body.data;
-  expect(sections.map((s) => s.reportForm)).toEqual(['kg', null]);
+  expect(sections.map((s) => s.reportForm)).toEqual(['kg', 'low']);
   const { data } = (await as(A.teacher).get(`/report-forms?sectionId=${A.s1.id}`).expect(200)).body;
   expect(data.form).toBe('kg');
   expect(data.children.map((c) => [c.name, c.answers])).toEqual([
@@ -32,6 +36,9 @@ test('classes and their children say which card they have', async () => {
     ['Bala A', {}],
     ['Chitra A', {}],
   ]);
+  // A class with another name has none.
+  const { gradeId } = await m.ClassSection.findByPk(A.s2.id);
+  await m.Grade.update({ name: 'Bridge class' }, { where: { id: gradeId } });
   expect((await as(A.teacher).get(`/report-forms?sectionId=${A.s2.id}`)).body.data.form).toBeNull();
 });
 

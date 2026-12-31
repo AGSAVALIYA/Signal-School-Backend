@@ -8,8 +8,11 @@ const { childName } = require('../../utils/language');
 // The printed cards of the school (गुणपत्रिका): six pages with skills graded A, B or C in four terms. Which class has which card is
 // decided here, by the name of its level; what stands on a card, and where, is in the web app (features/cards).
 const FORMS = [
-  ['high', /^(std|class|इयत्ता)\.?\s*(8|9|10|८|९|१०)(?!\d)/i],
+  ['high', /^(std|class|इयत्ता)\.?\s*(8|9|10|८|९|१०)(?![\d०-९])/i],
+  ['mid', /^(std|class|इयत्ता)\.?\s*[5-7५-७](?![\d०-९])/i],
+  ['low', /^(std|class|इयत्ता)\.?\s*[1-4१-४](?![\d०-९])/i],
   ['kg', /^(senior|sr\.?|upper)\s*kg|^ukg|^balwadi|मोठा शिशु|बालवाडी/i],
+  ['jkg', /^(junior|jr\.?|lower)\s*kg|^lkg|छोटा शिशु/i],
 ];
 const formOf = (level = '') => FORMS.find(([, name]) => name.test(level.trim()))?.[0] ?? null;
 

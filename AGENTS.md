@@ -103,7 +103,7 @@ Demo logins after seeding (password `password123`): `owner@demo.test`, `principa
     of the year (`monthsOf`, `syllabus.service.js`). Open topics count as late only from the month in which the first child of the class came.
 19. **This repository is public.** Real data of a school (names, lists, the file for `db:load`) stays in `data/`, which git ignores, or outside.
     Tests, docs and the seed use made-up names.
-20. **The places of the school's printed card** (`src/modules/marks/forms.js`, web app `src/features/cards/forms.js`) are numbers that saved answers belong to:
+20. **The places of the school's printed card** (`src/modules/marks/forms.js`, web app `src/features/cards/designs/`) are numbers that saved answers belong to:
     never renumber or reorder lines. A changed design is a new form with a name of its own.
 21. **Names of children in lists** come from `childName(alias)` / `childNameAttribute()` (`src/utils/language.js`), never `st.name` alone; sort by `st.name`. Only `GET /students/:id`
     gives `name` as entered, so that a form never saves a translation. Never send a child's name to a service outside.

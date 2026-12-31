@@ -465,14 +465,20 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
   }
   for (let i = 0; i < entries.length; i += 2000) await m.ReportEntry.bulkCreate(entries.slice(i, i + 2000));
 
-  // The school's own card: Balwadi has the one for the oldest before Std 1. The first half of this year is filled in, except for the
-  // last three children. No random numbers here, so that the rest of the demo stays as it is.
-  const LINES = [8, 5, 6, 5, 4, 3, 4, 2, 2, 4, 4, 4, 3];
-  const little = kids.flatMap((k) =>
-    k.enrollments.filter((x) => x.yearIndex === years.length - 1 && x.gradeIndex === 0 && x.status === 'active').map((e) => [k, e]),
-  );
-  little.sort(([, a], [, b]) => a.roll - b.roll);
-  const forms = little.slice(0, -3).map(([k, e], i) => {
+  // The school's own cards: Balwadi has the one for the oldest before Std 1. There, in Std 1 and in Std 5 the first half of this year is
+  // filled in, except for the last three children. No random numbers here, so that the rest of the demo stays as it is.
+  const LINES = {
+    0: [8, 5, 6, 5, 4, 3, 4, 2, 2, 4, 4, 4, 3],
+    1: [8, 6, 8, 6, 3, 6, 3, 3, 3, 3, 4, 5],
+    5: [10, 7, 7, 7, 4, 6, 2, 3, 3, 4, 4, 5],
+  };
+  const withCard = Object.keys(LINES).flatMap((grade) => {
+    const list = kids.flatMap((k) =>
+      k.enrollments.filter((x) => x.yearIndex === years.length - 1 && x.gradeIndex === Number(grade) && x.status === 'active').map((e) => [k, e]),
+    );
+    return list.sort(([, a], [, b]) => a.roll - b.roll).slice(0, -3);
+  });
+  const forms = withCard.map(([k, e], i) => {
     const answers = {
       'meet.1.topic': 'शाळेची ओळख',
       'meet.1.who': i % 3 ? 'mother' : 'both',
@@ -480,14 +486,14 @@ async function buildSchool({ school, users, yearCount, gradeNames, size, lateJoi
       'remark.1': k.ability > 0.6 ? 'A' : 'B',
     };
     for (const term of [1, 2]) {
-      LINES.forEach((count, s) => {
+      LINES[e.gradeIndex].forEach((count, s) => {
         for (let n = 1; n <= count; n += 1)
           answers[`${s + 1}.${n}.${term}`] = 'ABC'[clamp(Math.floor((1 - k.ability) * 3 + ((n + s + i) % 3) / 3 - (term - 1) / 3), 0, 2)];
       });
-      for (const n of [1, 7, 8, 13]) if ((n + i) % 4) answers[`nature.${n}.${term}`] = 'Y';
+      if (e.gradeIndex === 0) for (const n of [1, 7, 8, 13]) if ((n + i) % 4) answers[`nature.${n}.${term}`] = 'Y';
     }
     for (const c of [1, 2, 3, 4]) Object.assign(answers, { [`care.${c}.1`]: (c + i) % 3 ? 'A' : 'B', [`home.${c}.1`]: (c + i) % 4 ? 'A' : 'B' });
-    return { schoolId: school.id, academicYearId: years.at(-1).id, enrollmentId: e.id, answers, updatedBy: users[classTeachers[0]]?.id ?? null };
+    return { schoolId: school.id, academicYearId: years.at(-1).id, enrollmentId: e.id, answers, updatedBy: users[classTeachers[e.gradeIndex]]?.id ?? null };
   });
   await m.ReportForm.bulkCreate(forms);
 
