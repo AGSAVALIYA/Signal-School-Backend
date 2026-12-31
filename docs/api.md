@@ -104,6 +104,21 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 | GET | `/assignments` | any | `userId`, `classSectionId` |
 | POST / DELETE | `/assignments`, `/assignments/:id` | owner, admin | one class teacher per class (a new one replaces the old); a subject teacher needs `subjectId`; not for `support`; closed years are refused |
 
+### Staff attendance (attendance machine)
+All of them need the right `staff.attendance` (owner, admin).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/staff-attendance` | `month`, or `from` and `to` (366 days at most), `userId` (one person), `format=xlsx`. `{ today, days [{ date, off, holiday, known }], staff [{ userId, name, linked, since, days, totals { came, absent, minutes } }] }`. `days[date]` is `{ in, out, between [], minutes }`, or `{ absent: true }` when the school was open, somebody used the machine that day (`known`) and the person had used it before. Punches less than two minutes after another count once. Times are those of the machine's clock |
+| GET | `/staff-attendance/machines` | the machines with `connected` (called in the last 3 minutes), `lastSeenAt`, `lastPunchAt`, `fetching`, `clockAhead`, `problem`; `meta`: `since` (first punch of the school), `open` (people nobody has linked) |
+| POST | `/staff-attendance/machines` | `{ name, serial }`; `409 MACHINE_TAKEN` when a school has it. One that was removed from this school comes back with its people |
+| PATCH / DELETE | `/staff-attendance/machines/:id` | `name`, `serial`, `fetchAll: true` (ask it for everything again). After DELETE it is refused; its attendance stays |
+| GET | `/staff-attendance/people` | `show`: `open`, `linked`, `ignored` or `all`; paged. Everybody the machines know, with `suggestion`: the one of the staff with the same name |
+| PUT | `/staff-attendance/people` | `{ links: [{ id, userId, ignored }] }`: who that is; `userId: null` nobody yet, with `ignored: true` nobody of the staff |
+
+**`/iclock/…`** (not under `/api/v1`, plain text, no login) is where the machines call, in ZKTeco's ADMS words: `GET cdata` (how shall I work?), `GET getrequest` (is there
+a question?), `POST cdata?table=ATTLOG` (punches), `POST cdata?table=OPERLOG` (people), `POST devicecmd`. `SN` is the serial number; one that no school has added gets 404.
+
 ### Structure
 | Method | Path | Who |
 |---|---|---|

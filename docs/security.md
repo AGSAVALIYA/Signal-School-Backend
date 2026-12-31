@@ -84,6 +84,12 @@ When an owner asks for the name of a role in other languages, that name (at most
 MyMemory, unless it is a usual title that the app knows. The key of Google stays on the server. Names of children never do: the web app writes them in the other
 letters itself (`src/shared/utils/transliterate.js` there).
 
+## Attendance machines of the staff
+
+The machines cannot log in: they say their serial number, mostly over plain http. So `/iclock/` only takes from them and tells nothing about anybody, refuses serial
+numbers that no school has added, and has the usual limit per address. Whoever knows the serial number of a machine could send false punches; it is shown only to those with
+the right `staff.attendance` and should not be passed around. Fingerprints, faces and passwords of the machine are not asked for, and thrown away if it sends them.
+
 ## Files of health check-ups
 
 Photos and PDFs of check-ups are the most private files of the app. They are stored under `health/<school>/`, opened only through links that expire (like

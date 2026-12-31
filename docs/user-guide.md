@@ -243,6 +243,19 @@ Give them a **login name** such as `rekha.patil` instead; it works at the login 
 - A change counts at once. Everybody can see children and classes; the ticks are about what can be changed, printed or managed.
 - The trust owner may always do everything, so that nobody is locked out. A principal can give roles, but none with more rights than they have.
 
+### When teachers and staff come and go (attendance machine)
+**Staff attendance** in the menu shows the times from the machine at the door. Children's attendance has nothing to do with it.
+
+1. **Connect the machine (once):** tap **Add machine** and type its serial number (on the machine: Menu, System info, Device info). The page then says what to fill in
+   on the machine. After a few minutes it says **Connected**, and names and old punches arrive.
+2. **Who is who (once):** choose the teacher for each name on the machine. Equal names are offered with one tap. A visitor's card is **Not one of the staff**.
+3. **Times (every day):** a day shows in, out, all punches in between and the hours; a week or month is one table. Tap a name for all days of that person. **Print** and
+   **Excel** are above.
+
+- The first punch of a day is the time in, the last one the time out. Whoever punches only once has no time out.
+- **Did not come** is written only on school days on which the machine was working.
+- The machine keeps its punches while there is no internet and sends them later.
+
 ### Staff leaving
 **Teachers & staff** → the person → **Make inactive**. They are logged out on every phone immediately; their past work stays.
 If the person also works in another school of the trust, only the trust owner can change their login.

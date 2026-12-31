@@ -78,6 +78,7 @@ organizations ─< schools ─< user_schools >─ users ─< refresh_tokens
                     │       ├─< report_entries (subject × term)            health_checks ─< health_files
                     ├─< books (pages in the file storage; without a school: of all schools of the organization)
                     ├─< holidays, activity_groups ─< activity_members
+                    ├─< staff_machines ─< machine_people (who of the staff), machine_punches
                     └─< audit_logs, rollover_runs, request_keys (idempotency)
 ```
 
@@ -101,6 +102,19 @@ Key decisions:
 - **Staff who do not teach** (`support`) are only in the list. `authenticate` leaves these memberships out, so no check of a role can forget them.
 - **Concurrency.** GR numbers are allocated with an atomic `UPDATE … RETURNING`; attendance upserts keep the newest
   `marked_at` (offline saves never overwrite newer marks); rollover runs once per idempotency key.
+
+## Attendance machines
+
+The staff punch in at a machine (fingerprint, card or face), and it sends every punch to `/iclock/…` by itself (`src/modules/staff-attendance/`). `machine.js` knows
+the words of ZKTeco's "ADMS" or "cloud server" protocol, which eSSL and others use too; `iclock.routes.js` answers; the rest is ordinary API.
+
+- A machine says only its serial number, so somebody has to add that first. Then it is asked, one question each time it calls, for its people and all punches since three
+  years ago. The same punch sent twice is one row.
+- Punches are kept as the machine sent them (number and time on its clock). Who that is stands in `machine_people.user_id`, so linking somebody later counts for all old
+  punches, and in, out and between are worked out when somebody looks.
+- Removing a machine only sets `removed_at`; its punches still count.
+- What is not understood is written into `staff_machines.problem` and the log as method, path and table, without its content. That is where to look when another make of
+  machine is connected.
 
 ## Academic years
 

@@ -71,6 +71,7 @@ server {
 
   location /api/  { proxy_pass http://127.0.0.1:3000; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header X-Forwarded-Proto $scheme; }
   location /files/ { proxy_pass http://127.0.0.1:3000; }
+  location /iclock/ { proxy_pass http://127.0.0.1:3000; proxy_set_header X-Forwarded-For $remote_addr; client_max_body_size 20m; }
   location /health { proxy_pass http://127.0.0.1:3000; }
 
   location = /sw.js { add_header Cache-Control "no-cache"; }
@@ -81,6 +82,17 @@ server {
 
 `style-src 'unsafe-inline'` is needed by the component library's runtime styles. The API trusts one proxy hop
 (`trust proxy = 1`) so rate limits see the real client IP; keep exactly one proxy in front of it.
+
+### Attendance machine for the staff
+
+The machine calls `http://<address of the app>/iclock/…` on port 80. Most of them cannot do https and do not follow a redirect, so `/iclock/` has to answer over plain http
+too: behind Cloudflare, leave **Always Use HTTPS** off (or make an exception for `/iclock/*`) and do not put a login or a bot check in front of it. Check it from anywhere:
+
+```bash
+curl -i "http://<address of the app>/iclock/cdata?SN=TEST&options=all"     # right: 404 "Unknown machine". Wrong: 301, or a web page
+sudo sh scripts/stack.sh logs api | grep -i machine                          # a machine that calls with a number nobody has added
+sudo sh scripts/stack.sh logs web | grep iclock                              # every call of a machine
+```
 
 ## Backups & restore
 

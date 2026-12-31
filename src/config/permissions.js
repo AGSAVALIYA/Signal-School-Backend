@@ -9,6 +9,7 @@ const P = {
   'years.manage': ['owner', 'admin'],
   'structure.manage': ['owner', 'admin'],
   'users.manage': ['owner', 'admin'],
+  'staff.attendance': ['owner', 'admin'], // see when the staff came, and connect the machine at the door
   'students.write': ['owner', 'admin', 'clerk', 'teacher'],
   'students.leave': ['owner', 'admin', 'clerk'],
   'students.import': ['owner', 'admin', 'clerk'],

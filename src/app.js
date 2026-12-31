@@ -42,7 +42,16 @@ function createApp() {
     res.setHeader('X-Request-Id', req.id);
     next();
   });
-  app.use(pinoHttp({ logger, serializers: logger.serializers, genReqId: (req) => req.id, autoLogging: env.NODE_ENV !== 'test' }));
+  app.use(
+    pinoHttp({
+      logger,
+      serializers: logger.serializers,
+      genReqId: (req) => req.id,
+      autoLogging: env.NODE_ENV !== 'test' && { ignore: (req) => req.url.startsWith('/iclock/') },
+    }),
+  );
+  // Attendance machines call every few seconds; what they say that matters is logged there.
+  app.use('/iclock', limiter(env.API_RATE_LIMIT), require('./modules/staff-attendance/iclock.routes'));
   app.use(languageOfRequest);
   // JSON shrinks ~85% with gzip: the difference between seconds and instant on 2G/3G school phones.
   app.use(compression({ threshold: 1024 }));

@@ -18,6 +18,7 @@ const realAccounts = require('./lib/realAccounts');
 const { addWholeBook } = require('../src/modules/books/books.service');
 const avatars = require('./demo/avatars');
 const demoBooks = require('./demo/books');
+const { addMachine } = require('./demo/machine');
 const C = require('./demo/content');
 const QA_DATA = require('./demo/qa');
 
@@ -643,6 +644,10 @@ async function seed() {
     extraKids: QA && ((years) => QA_DATA.kids(years, today)),
   });
   await activityLog(thane, users, main);
+  const atThane = await q(
+    `SELECT u.id, u.name FROM users u JOIN user_schools us ON us.user_id = u.id WHERE us.school_id = ${thane.id} AND us.role <> 'owner' AND u.status = 'active' ORDER BY u.id`,
+  );
+  await addMachine(thane, atThane);
   const small = await buildSchool({
     school: nerul,
     users,

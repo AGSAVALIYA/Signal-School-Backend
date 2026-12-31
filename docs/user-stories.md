@@ -124,6 +124,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 |---|---|---|---|
 | US-60 | As an owner I **compare my schools** | Students, teachers, 30-day attendance %, syllabus % per school; open, add, close and reopen schools | ✅ |
 | US-61 | As an owner I **add a school** and switch between schools | Every owner gets access to the new school; data never mixes between schools or trusts | ✅ |
+| US-62 | As a principal I **see when each teacher came and went** | Attendance machine sends punches by itself; in, out, in between and hours per day, week, month or person; print and Excel; people of the machine are linked with the staff once, also for old punches; apart from the children's attendance | ✅ |
 
 ## Quality stories (apply to every screen)
 
@@ -144,6 +145,6 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 
 ## Later (not in v1)
 
-- Staff attendance and leave.
+- Leave of the staff (asking for it, days that are left).
 - Learning-level assessments (e.g. reading level: letter / word / paragraph / story) tracked per term.
 - ID cards with photo and QR code.

@@ -32,7 +32,8 @@ beforeAll(async () => {
     createdBy: A.teacher.user.id,
   });
   const book = await m.Book.create({ organizationId: A.org.id, title: 'Reader', pageCount: 1, folder: 'none', ready: true });
-  ids = { holiday: holiday.id, activity: activity.id, assignment: assignment.id, log: log.id, book: book.id };
+  const machine = await m.StaffMachine.create({ schoolId: A.school.id, name: 'Door', serial: 'SEC0001' });
+  ids = { machine: machine.id, holiday: holiday.id, activity: activity.id, assignment: assignment.id, log: log.id, book: book.id };
 });
 afterAll(close);
 
@@ -56,6 +57,7 @@ function fill(path) {
     ['/activities', ids.activity],
     ['/holidays', ids.holiday],
     ['/books', ids.book],
+    ['/staff-attendance/machines', ids.machine],
   ];
   const id = (byPrefix.find(([p]) => path.startsWith(p)) || [null, 1])[1];
   return path

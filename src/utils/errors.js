@@ -18,6 +18,7 @@ const MESSAGES = {
   IN_USE: 'This is in use and cannot be deleted',
   LAST_SCHOOL: 'This is your only open school, so it cannot be archived',
   TOO_MANY_ROWS: 'The file has more than 2,000 rows. Split it into smaller files',
+  MACHINE_TAKEN: 'This machine is already connected to a school',
   GR_DUPLICATE: 'This register (GR) number is already used',
   AADHAAR_TAKEN: 'Another child of this school has this Aadhaar number',
   AADHAAR_UNREADABLE: 'This Aadhaar number was saved with another key of the server. Enter it again',

@@ -5,6 +5,12 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Attendance of the staff
+
+- **Attendance machines** (ZKTeco/eSSL "ADMS" push) send punches to `/iclock/…`. `/staff-attendance`: in, out and between by day, month or person, as Excel too; linking the
+  people of a machine with the staff. New right `staff.attendance` (owner, principal). Migration `0020-staff-machines` adds three tables and changes nothing else.
+- The activity log can be filtered by roles again.
+
 ### Names, papers and comments
 
 - **Names of children in every language** (`nameTranslations`, migration `0019-child-names-documents`): lists answer in the language of `Accept-Language`, search finds all

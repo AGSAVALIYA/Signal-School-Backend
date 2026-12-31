@@ -11,6 +11,7 @@ for (const mod of [
   'schools',
   'users',
   'roles',
+  'staff-attendance',
   'structure',
   'years',
   'students',
