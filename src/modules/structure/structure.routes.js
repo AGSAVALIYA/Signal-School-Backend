@@ -17,7 +17,8 @@ const {
   SECTION_ORDER,
 } = require('../../db/models');
 const audit = require('../../utils/audit');
-const { findInSchool, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
+const { findInSchool, assertSectionWrite, assertYearWritable, assertYearIdWritable } = require('../../utils/scope');
+const { giveRolls } = require('../../utils/rollNumbers');
 const { conflict, badRequest } = require('../../utils/errors');
 
 const name = z.string().trim().min(1).max(100);
@@ -142,6 +143,21 @@ router.patch('/sections/:id', manage, validate({ body: sectionBody.partial() }),
   await audit(req, 'section.update', { entityType: 'section', entityId: section.id, summary: section.name, after: req.v.body });
   res.json({ data: section });
 });
+
+// Roll numbers for a whole class: for those who have none, or for everybody anew. Also the class teacher and the office do it.
+router.post(
+  '/sections/:id/roll-numbers',
+  requirePerm('students.write'),
+  validate({ body: z.object({ order: z.enum(['name', 'girls', 'boys']).default('name'), anew: z.boolean().default(false) }) }),
+  async (req, res) => {
+    const section = await findInSchool(ClassSection, req.params.id, req);
+    if (req.role !== 'clerk') await assertSectionWrite(req, section.id);
+    await assertYearIdWritable(section.academicYearId);
+    const count = await sequelize.transaction((transaction) => giveRolls([section.id], { ...req.v.body, transaction }));
+    if (count) await audit(req, 'section.numbers', { entityType: 'section', entityId: section.id, summary: section.name, after: { count } });
+    res.json({ data: { count } });
+  },
+);
 
 router.delete('/sections/:id', manage, async (req, res) => {
   const section = await findInSchool(ClassSection, req.params.id, req);

@@ -97,6 +97,38 @@ test('a repeated request that starts just before the first one is done gets the 
   expect(await m.AcademicYear.count()).toBe(2);
 });
 
+test('the plan says how each child came and learnt, activities go along, and the new classes get roll numbers', async () => {
+  const [asha, bala] = A.students;
+  const [subjectId, enrollmentId] = [A.maths.id, asha.enrollment.id];
+  for (const [term, marks] of [
+    ['S1', 30],
+    ['S2', 40],
+  ])
+    await as(A.admin)
+      .put('/marks')
+      .send({ subjectId, term, entries: [{ enrollmentId, marks, maxMarks: 50 }] })
+      .expect(200);
+  const common = { schoolId: A.school.id, academicYearId: A.year.id };
+  const day = { ...common, enrollmentId, studentId: asha.student.id, classSectionId: A.s1.id, markedBy: A.teacher.user.id, markedAt: new Date() };
+  await A.school.update({ weeklyOffs: [] });
+  await m.Attendance.bulkCreate(['P', 'A'].map((status, i) => ({ ...day, status, date: addDays(A.year.startDate, i) })));
+  await m.ActivityGroup.create({ ...common, name: 'Kho-kho' });
+
+  await A.year.update({ endDate: addDays(today(), -1) });
+  const plan = { ...(await preview()).body.data, startDate: today(), endDate: addDays(today(), 300) };
+  expect(plan.promotions.find((p) => p.enrollmentId === enrollmentId)).toMatchObject({ attendance: 50, result: 70 });
+  expect(plan.promotions.find((p) => p.enrollmentId === bala.enrollment.id)).toMatchObject({ attendance: null, result: null });
+
+  const year = (await as(A.admin).post('/academic-years/rollover').send({ idempotencyKey: 'numbers-1', plan })).body.data.academicYearId;
+  expect(await m.ActivityGroup.count({ where: { academicYearId: year, name: 'Kho-kho' } })).toBe(1);
+  const rows = await m.Enrollment.findAll({ where: { academicYearId: year }, include: [m.Student], order: [['rollNumber', 'ASC']] });
+  expect(rows.map((e) => [e.Student.name, e.rollNumber])).toEqual([
+    ['Asha A', 1],
+    ['Bala A', 2],
+    ['Chitra A', 3],
+  ]);
+});
+
 test('an invalid plan creates nothing', async () => {
   const plan = (await preview()).body.data;
   plan.promotions[0].targetKey = 'missing';

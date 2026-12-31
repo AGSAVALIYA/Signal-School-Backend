@@ -1,20 +1,18 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { QueryTypes } = require('sequelize');
 const validate = require('../../middlewares/validate');
 const { requirePerm, yearScope } = require('../../middlewares/auth');
 const m = require('../../db/models');
 const audit = require('../../utils/audit');
-const storage = require('../../utils/storage');
 const { findInSchool, assertSectionWrite, assertYearWritable } = require('../../utils/scope');
-const { badRequest } = require('../../utils/errors');
-const { PRESENT } = require('../attendance/attendance.service');
-const { IN_CLASS, countedDay } = require('../../utils/enrollment');
+const { AppError, badRequest } = require('../../utils/errors');
+const { IN_CLASS } = require('../../utils/enrollment');
+const results = require('./results.service');
 
 // Postgres returns NUMERIC as text ("42.50"); screens and calculations need a number.
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 
-const TERM = z.enum(['S1', 'S2', 'ANNUAL']);
+const TERM = z.enum(results.TERMS);
 
 // Grid of all children of a subject's class for one term.
 router.get('/marks', validate({ query: z.object({ subjectId: z.coerce.number().int(), term: TERM }).passthrough() }), async (req, res) => {
@@ -104,44 +102,50 @@ router.put(
   },
 );
 
-// Everything a printable report card needs for one student, one year and one term.
-router.get('/report-cards/:studentId', yearScope(), validate({ query: z.object({ term: TERM }).passthrough() }), async (req, res) => {
+// ---- Results ----
+const RESULT_TERM = z.enum([...results.TERMS, results.YEAR]);
+
+// A class: children × subjects with totals. Without `sectionId`: one line per class of the year, and which marks are missing.
+// Without `term`: the latest one with a result.
+router.get(
+  '/results',
+  requirePerm('reports.view'),
+  yearScope({ required: false }),
+  validate({
+    query: z
+      .object({ sectionId: z.coerce.number().int().optional(), term: RESULT_TERM.optional(), format: z.enum(['json', 'xlsx']).default('json') })
+      .passthrough(),
+  }),
+  async (req, res) => {
+    const { sectionId, format } = req.v.query;
+    const section = sectionId ? await findInSchool(m.ClassSection, sectionId, req, { include: [m.AcademicYear] }) : null;
+    const year = section?.AcademicYear ?? req.year;
+    if (!year) throw new AppError(409, 'NO_ACTIVE_YEAR');
+    const term = req.v.query.term ?? (await results.latestTerm(req, year));
+    if (format === 'json') return res.json({ data: section ? (await results.sheets(req, [section], term))[0] : await results.overview(req, year, term) });
+    const { name, body } = await results.file(req, year, section, term);
+    return res.attachment(name).type('xlsx').send(body);
+  },
+);
+
+// Everything the printed report cards of a whole class need.
+router.get(
+  '/report-cards',
+  requirePerm('reports.view'),
+  validate({ query: z.object({ sectionId: z.coerce.number().int(), term: RESULT_TERM }).passthrough() }),
+  async (req, res) => {
+    const section = await findInSchool(m.ClassSection, req.v.query.sectionId, req, { include: [m.AcademicYear] });
+    res.json({ data: await results.cards(req, section.AcademicYear, { section }, req.v.query.term) });
+  },
+);
+
+// The same for one child in one year.
+router.get('/report-cards/:studentId', yearScope(), validate({ query: z.object({ term: RESULT_TERM }).passthrough() }), async (req, res) => {
   const student = await findInSchool(m.Student, req.params.studentId, req);
   const enrollment = await m.Enrollment.findOne({ where: { studentId: student.id, academicYearId: req.year.id }, include: [m.ClassSection] });
   if (!enrollment) throw badRequest('VALIDATION');
-  const subjects = await m.sequelize.query(
-    `SELECT sb.name AS subject, r.grade, r.marks::float AS marks, r.max_marks::float AS "maxMarks", r.remarks
-     FROM subjects sb LEFT JOIN report_entries r ON r.subject_id = sb.id AND r.enrollment_id = :e AND r.term = :t
-     WHERE sb.class_section_id = :c ORDER BY sb.sort_order, sb.name`,
-    { replacements: { e: enrollment.id, t: req.v.query.term, c: enrollment.classSectionId }, type: QueryTypes.SELECT },
-  );
-  // Counted in SQL (index on enrollment_id) instead of loading a year of rows.
-  const [att] = await m.sequelize.query(
-    `SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN (:present))::int AS present FROM attendance a
-     WHERE a.enrollment_id = :e AND ${countedDay('a')}`,
-    { replacements: { e: enrollment.id, present: PRESENT, s: req.school.id }, type: QueryTypes.SELECT },
-  );
-  const { present } = att;
-  res.json({
-    data: {
-      school: { name: req.school.name, address: req.school.address, logoUrl: await storage.urlFor(req.school.logoKey) },
-      year: { id: req.year.id, name: req.year.name },
-      term: req.v.query.term,
-      student: {
-        id: student.id,
-        name: student.name,
-        grNumber: student.grNumber,
-        dob: student.dob,
-        estimatedBirthYear: student.estimatedBirthYear,
-        guardianName: student.guardianName || student.fatherName || student.motherName,
-        photoUrl: await storage.urlFor(student.photoKey),
-      },
-      section: enrollment.ClassSection.name,
-      rollNumber: enrollment.rollNumber,
-      subjects,
-      attendance: { present, total: att.total, percent: att.total ? Math.round((100 * present) / att.total) : null },
-    },
-  });
+  const { cards, ...sheet } = await results.cards(req, req.year, { enrollmentId: enrollment.id, section: enrollment.ClassSection }, req.v.query.term);
+  res.json({ data: { ...sheet, ...cards[0] } });
 });
 
 module.exports = router;

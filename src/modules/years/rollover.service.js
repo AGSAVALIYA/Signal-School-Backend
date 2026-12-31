@@ -2,6 +2,7 @@ const { Op, QueryTypes } = require('sequelize');
 const m = require('../../db/models');
 const { conflict, badRequest, notFound } = require('../../utils/errors');
 const { inClass } = require('../../utils/enrollment');
+const { yearsWork } = require('../marks/results.service');
 
 const suffixOf = (section, grade) => (section.name.startsWith(grade.name) ? section.name.slice(grade.name.length).trim() : section.name);
 
@@ -31,6 +32,8 @@ async function buildPlan(schoolId, sourceYearId, { name, startDate, endDate }) {
     order: [[m.Student, 'name', 'ASC']],
   });
 
+  const work = await yearsWork(schoolId, source.id);
+
   const targets = sections.map((s) => ({ key: `src-${s.id}`, sourceId: s.id, gradeId: s.gradeId, name: s.name, include: true }));
   const sectionById = new Map(sections.map((s) => [s.id, s]));
   const position = new Map(sections.map((s, i) => [s.id, i]));
@@ -44,6 +47,7 @@ async function buildPlan(schoolId, sourceYearId, { name, startDate, endDate }) {
       studentId: e.studentId,
       studentName: e.Student.name,
       grNumber: e.Student.grNumber,
+      ...work.get(e.id), // attendance and result in percent
       fromSectionId: from.id,
       fromSectionName: from.name,
       action: graduate ? 'graduate' : 'promote',
@@ -247,6 +251,13 @@ function createFromPlan(schoolId, userId, plan, idempotencyKey) {
         topicCount = topics.length;
       }
     }
+
+    // Activities (games, music …) by name; who takes part is chosen anew
+    const activities = await m.ActivityGroup.findAll({ where: { academicYearId: source.id, schoolId }, transaction });
+    await m.ActivityGroup.bulkCreate(
+      activities.map(({ name, nameTranslations }) => ({ schoolId, academicYearId: year.id, name, nameTranslations })),
+      { transaction },
+    );
 
     // Teacher assignments (active teachers only)
     let assignmentCount = 0;

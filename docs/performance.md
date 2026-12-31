@@ -153,6 +153,9 @@ without a break:
 | Every page of the student list looked up today's mark of all 1,200 children | A subquery, which Postgres runs for the 50 children on the page only: 7.1 → 3.2 ms |
 | Search put together the names of subject and class again for every topic | Once per subject (`WITH taught`): a word that many topics have ("ch", "topic 3") 25 → 11 ms in the database, others 7–10 ms. With 10 schools in one database Postgres reads only the school's own topics |
 
+Added afterwards: the results of a class (`GET /results`) and its report cards take 39 ms with 10 clients. The first version took 436:
+one join over attendance made Postgres read the whole school's; counted child by child (`LATERAL`) it uses the index.
+
 **How many people at the same time?** With people who look at each screen for 1 to 3 s and all use the app without a break (p95, ms):
 
 | People | Requests/s | Home screen | Class list | Search | Save attendance | Slowest kind (whole school's file) |

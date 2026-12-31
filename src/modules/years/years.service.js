@@ -5,6 +5,7 @@ const m = require('../../db/models');
 const cache = require('../../utils/cache');
 const { todayIn } = require('../../utils/dates');
 const { conflict } = require('../../utils/errors');
+const { giveRolls } = require('../../utils/rollNumbers');
 const { applyPromotions, lockSchool, mapTarget } = require('./rollover.service');
 
 // So long the results and the last attendance of a year that has just ended can still be entered.
@@ -47,7 +48,18 @@ async function settle(schoolId, transaction) {
   if (current.status !== 'active') await set({ status: 'active', closedAt: null, unlockedUntil: null }, current.id);
 
   const placed = was && was.startDate < current.startDate ? await placeRest(was, current, transaction) : 0;
-  return { current, was, started: current.status !== 'active', placed };
+  const started = current.status !== 'active';
+  if (started) await numberClasses(current, transaction);
+  return { current, was, started, placed };
+}
+
+// The register of a new year needs roll numbers. Numbers that somebody has given already stay.
+async function numberClasses(year, transaction) {
+  const classes = await m.ClassSection.findAll({ where: { academicYearId: year.id }, attributes: ['id'], raw: true, transaction });
+  await giveRolls(
+    classes.map((c) => c.id),
+    { transaction },
+  );
 }
 
 // Applies it for one school and says which year is current now.
@@ -222,4 +234,4 @@ const firstDay = (year, admissionDate, today) => {
   return day < year.startDate ? year.startDate : day;
 };
 
-module.exports = { settleYears, settleDueYears, unplaced, changeYear, discardYear, inUse, firstDay };
+module.exports = { numberClasses, settleYears, settleDueYears, unplaced, changeYear, discardYear, inUse, firstDay };

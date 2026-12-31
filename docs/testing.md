@@ -45,6 +45,7 @@ user needs the right to create databases, or run `npx jest --runInBand` to use o
 | `students.test.js` | Admission (teacher's own class, clerk any class), GR allocation and duplicates, import preview/commit, leave/readmit, history; list order, status filter, literal `%`/`_` search, paging totals; photo thumbnails (size, deleted with the photo) |
 | `cache.test.js` | Response cache: a write shows on the next read, refused writes keep the cache, per-user and per-school keys. |
 | `attendance.test.js` | Sheets, edit window, future dates, holidays, newest-mark-wins for offline saves, closed/unlocked years, register (month, any dates, all classes, Excel), school timezone |
+| `results.test.js` | Results of a class and the school, missing marks, totals, the whole year, Excel, report cards of a class, roll numbers |
 | `search.test.js` | The one search: what each role finds, words in any order and language, order of the answers, other schools stay unseen |
 | `xlsx.test.js` | Our Excel files, read again with ExcelJS: cells, header, printing, odd names of sheets |
 | `years.test.js` | Date validation and overlaps, rollover preview/apply (class-level order, no ticks copied), idempotency under concurrency, late promotions |

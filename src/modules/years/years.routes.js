@@ -9,7 +9,7 @@ const { findInSchool, assertYearWritable } = require('../../utils/scope');
 const { badRequest } = require('../../utils/errors');
 const { zDate: date } = require('../../utils/dates');
 const svc = require('./rollover.service');
-const { settleYears, unplaced, changeYear, discardYear, inUse } = require('./years.service');
+const { numberClasses, settleYears, unplaced, changeYear, discardYear, inUse } = require('./years.service');
 
 const manage = requirePerm('years.manage');
 // Why a child leaves when the year changes (the same list as everywhere else; the column accepts nothing else).
@@ -165,7 +165,11 @@ router.post(
     const { items } = req.v.body;
     const wanted = [...new Set(items.map((i) => i.targetSectionId).filter(Boolean))];
     if (wanted.length && (await ClassSection.count({ where: { id: wanted, academicYearId: year.id } })) !== wanted.length) throw badRequest('ROLLOVER_INVALID');
-    const counts = await sequelize.transaction((transaction) => svc.applyPromotions(items, { targetYear: year, transaction }));
+    const counts = await sequelize.transaction(async (transaction) => {
+      const done = await svc.applyPromotions(items, { targetYear: year, transaction });
+      if (year.status === 'active') await numberClasses(year, transaction);
+      return done;
+    });
     const processed = Object.values(counts).reduce((a, b) => a + b, 0);
     await audit(req, 'year.promotions', { entityType: 'year', entityId: year.id, summary: year.name, after: { count: processed } });
     res.json({ data: { processed } });

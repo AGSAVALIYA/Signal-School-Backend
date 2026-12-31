@@ -16,14 +16,16 @@ Node.js 26 · Express 5 · PostgreSQL 19 (Sequelize, SQL migrations) · zod · J
 |---|---|---|
 | <img src="docs/screenshots/desktop-dashboard.png" width="320" alt="Today: a greeting that says what is missing, the school in six numbers, and a table of the classes"> | <img src="docs/screenshots/desktop-student-profile.png" width="320" alt="A child's page: this month's calendar beside the year's attendance and marks"> | <img src="docs/screenshots/desktop-new-year-wizard.png" width="320" alt="New academic year wizard with four steps"> |
 
-| Children as a table | Attendance register of a month | Search finds everything |
-| --- | --- | --- |
-| <img src="docs/screenshots/desktop-students.png" width="300" alt="Table of the children with photo, GR number, class, roll number and parent"> | <img src="docs/screenshots/desktop-register.png" width="300" alt="Attendance register: children by days with totals"> | <img src="docs/screenshots/desktop-search.png" width="300" alt="Search with a child, its health tab and pages"> |
+| Children as a table | Attendance register of a month | Results of a class | Search finds everything |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/desktop-students.png" width="230" alt="Table of the children with photo, GR number, class, roll number and parent"> | <img src="docs/screenshots/desktop-register.png" width="230" alt="Attendance register: children by days with totals"> | <img src="docs/screenshots/desktop-results.png" width="230" alt="Results of a class: every child with every subject, total, percent and attendance"> | <img src="docs/screenshots/desktop-search.png" width="230" alt="Search with a child, its health tab and pages"> |
 
 The design is Material 3 Expressive. The school chooses **one colour** (a tap, a slider, or taken from its logo) and the app works
 out all others so that everything stays readable; everybody can also have their own colours, and an "easier to read" switch.
 
 <img src="docs/screenshots/looks.png" alt="Teacher home screen in six colours">
+
+The whole system explained for teachers, office and principals, with flows and an index: `docs/Signal-School-Guide.pdf` in the web repo.
 
 Screenshots use demo data (`npm run db:seed -- --school-day`) and are regenerated with `npm run screenshots` in the
 web repo.

@@ -18,6 +18,7 @@ const { isPhone } = require('../../utils/phone');
 const { sounds } = require('../../utils/names');
 const once = require('../../utils/once');
 const { firstDay } = require('../years/years.service');
+const { nextRoll } = require('../../utils/rollNumbers');
 const { zDate, zMonth, todayIn } = require('../../utils/dates');
 
 const opt = (s) => s.nullish().transform((v) => (v === '' ? null : v));
@@ -200,6 +201,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
   const { result, repeated } = await once(req, async (transaction) => {
     const owner = rollNumber && (await rollOwner(section.id, rollNumber));
     if (owner) throw rollTaken(rollNumber, owner);
+    const roll = rollNumber || (await nextRoll(section.id, transaction));
     if (fields.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction);
     else [fields.grNumber] = await svc.allocateGr(req.school, 1, transaction);
     const s = await m.Student.create(
@@ -212,7 +214,7 @@ router.post('/students', requirePerm('students.write'), validate({ body: createB
         academicYearId: section.academicYearId,
         studentId: s.id,
         classSectionId: section.id,
-        rollNumber,
+        rollNumber: roll,
         enrolledOn: firstDay(section.AcademicYear, fields.admissionDate, todayIn(req.school.timezone)),
       },
       { transaction },
@@ -303,12 +305,13 @@ router.patch('/students/:id', requirePerm('students.write'), yearScope(), valida
   const roll = place.rollNumber ?? (place.classSectionId && place.rollNumber !== null ? enrollment.rollNumber : null);
   const owner = roll && (await rollOwner(place.classSectionId ?? enrollment.classSectionId, roll, enrollment.id));
   if (owner && place.rollNumber) throw rollTaken(roll, owner);
-  if (owner) place.rollNumber = null; // moved with the number of the old class, which somebody else has in the new one
+  const next = Boolean(owner); // moved with the number of the old class, which somebody else has in the new one
   if (Object.keys(place).length || (enrollment && activityIds)) assertYearWritable(req.year);
   const before = student.toJSON();
   await m.sequelize.transaction(async (transaction) => {
     if (fields.grNumber && fields.grNumber !== student.grNumber) await svc.assertGrFree(req.school.id, fields.grNumber, transaction, student.id);
     await student.update(fields, { transaction });
+    if (next) place.rollNumber = await nextRoll(place.classSectionId, transaction);
     if (Object.keys(place).length) await enrollment.update(place, { transaction });
     if (enrollment && activityIds) {
       const groups = await m.ActivityGroup.findAll({ where: { id: activityIds, academicYearId: enrollment.academicYearId }, transaction });
@@ -385,9 +388,9 @@ router.post('/students/:id/readmit', requirePerm('students.leave'), validate({ b
       defaults: { schoolId: req.school.id, classSectionId: section.id, enrolledOn: firstDay(section.AcademicYear, null, todayIn(req.school.timezone)) },
       transaction,
     });
-    if (created) return;
-    const owner = enrollment.rollNumber && (await rollOwner(section.id, enrollment.rollNumber, enrollment.id));
-    await enrollment.update({ classSectionId: section.id, status: 'active', exitedOn: null, ...(owner && { rollNumber: null }) }, { transaction });
+    const free = !created && enrollment.rollNumber && !(await rollOwner(section.id, enrollment.rollNumber, enrollment.id));
+    const rollNumber = free ? enrollment.rollNumber : await nextRoll(section.id, transaction);
+    await enrollment.update({ classSectionId: section.id, status: 'active', exitedOn: null, rollNumber }, { transaction });
   });
   await audit(req, 'student.readmit', { entityType: 'student', entityId: student.id, summary: `${student.name} → ${section.name}` });
   res.json({ data: { ok: true } });

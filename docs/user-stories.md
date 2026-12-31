@@ -80,14 +80,16 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-46 | As an admin I see, print and download the **attendance register** for the time I choose | A day, a week, a month or any dates of the year; one class (children × days, totals, % below 75 highlighted) or all classes (one line each); Excel of one class or the whole school; a month of a class prints on one A4 page | ✅ |
 | US-46b | As anyone I **search for anything** from every page | Children, staff, classes, subjects, topics, holidays, pages, tabs and settings; only what I may see; the place opens and is marked for a moment; a name with a word ("asha health") opens that tab | ✅ |
 | US-46c | As the office I read **lists as tables** on a computer | Header in sight, lines between rows and columns, children ordered by name, class or GR number, a click on a row opens it; rows on a phone | ✅ |
-| US-47 | As a principal I print **report cards** | One page per child per term, A4 portrait, signatures | ✅ |
+| US-47 | As a principal I print **report cards** | One page per child, for a term or the whole year (terms side by side), with total, attendance and signatures, A4 portrait; **a whole class in one go** | ✅ |
+| US-47b | As a teacher or principal I see the **results of a class** | Children × subjects with total, percent and attendance; missing marks in orange with the way to them; all classes in one table with the teacher to ask; print on one page, Excel | ✅ |
+| US-47c | As a teacher or clerk I give **roll numbers to a whole class** | Only children without one, or everybody anew by name, girls or boys first; a new child gets the next number; a new year numbers its classes by itself | ✅ |
 | US-48 | As an admin I see an **activity log** | Who did what and when, with dates, numbers and reasons in the reader's language (2-year retention); filter by person and kind of change; page through history | ✅ |
 
 ## New academic year
 
 | ID | Story | Acceptance criteria | Status |
 |---|---|---|---|
-| US-50 | As an admin I **prepare the new year with a wizard** | 4 steps: suggested name/dates; classes; children (move up / stay / left / completed); check. Subjects, syllabus (without ticks) and teachers are taken over unless switched off; one transaction; safe to click twice; can be discarded and done again until it begins | ✅ |
+| US-50 | As an admin I **prepare the new year with a wizard** | 4 steps: suggested name/dates; classes; children (move up / stay / left / completed) with attendance and result of each; check. Subjects, syllabus (without ticks) and teachers are taken over unless switched off; one transaction; safe to click twice; can be discarded and done again until it begins | ✅ |
 | US-50b | As an admin I need **no button to switch the year** | The prepared year starts by itself on its first day and the old one closes; between two years the app says so and asks nobody for attendance; from 45 days before the end Today reminds the principal, after it a big button does | ✅ |
 | US-50c | As an admin I **place the children who have no class** in the new year | Who came late moves up alone when the next class is clear; the others are counted on Today and placed child by child, in as many rounds as needed | ✅ |
 | US-50d | As a teacher I enter **last year's marks in the first weeks** of the new one | The old year stays open for 30 days; Marks has a line that leads there | ✅ |

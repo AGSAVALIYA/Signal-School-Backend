@@ -100,6 +100,7 @@ accepts the same `look` for the person alone (`null`: the school's). `/me` retur
 |---|---|---|
 | GET | `/grades`, `/sections`, `/activities`, `/activities/:id/members` | any |
 | POST, PATCH, DELETE | `/grades…`, `PUT /grades/order`, `/sections…`, `/subjects…`, `/activities…`, `PUT /activities/:id/members` | owner, admin |
+| POST | `/sections/:id/roll-numbers` | teacher (own class), clerk, admin, owner | `{ order: name|girls|boys, anew: false }`: numbers after the last one for children without one, or with `anew` everybody from 1. Returns `{ count }` |
 
 Names of levels, classes (per year) and subjects (per class) are unique, `std 1` and `Std 1` being the same (`409 DUPLICATE`). A new class
 or subject takes the last `sortOrder` of its level or class.
@@ -153,7 +154,9 @@ or subject takes the last `sortOrder` of its level or class.
 | PUT | `/syllabus/subjects/:id` (whole tree; ids keep ticks) | owner, admin |
 | POST / DELETE | `/syllabus/topics/:id/complete` | teacher (own subject), admin, owner |
 | GET / PUT | `/marks?subjectId&term` / `/marks` | any / teacher (own subject), admin, owner |
-| GET | `/report-cards/:studentId?term` | any |
+| GET | `/results` | any | `term` (`S1`, `S2`, `ANNUAL`, or `YEAR` for all together; without it the latest one with a result), `sectionId`, `format=json|xlsx`. One class: `{ section, term, subjects [{ id, name, teacher, missing }], students [{ …, results { subjectId: { grade, marks, maxMarks } }, total { marks, maxMarks, percent }, missing, attendance }] }`. Without `sectionId`: `{ term, sections [{ id, name, children, subjects, percent, missing [{ name, teacher, children }] }] }` |
+| GET | `/report-cards` | any | `sectionId`, `term`: `{ school, year, term, cards [{ student, section, rollNumber, subjects, total, attendance }] }` in the order of the roll numbers; with `YEAR` also `terms`, and `terms` in every subject |
+| GET | `/report-cards/:studentId` | any | The same for one child in the year of `X-Academic-Year`; `term` as above |
 | GET / POST | `/students/:id/health` | any / teacher, clerk, admin, owner |
 | DELETE | `/health/:id` | author, admin, owner |
 | GET | `/health/follow-ups` (paged; class and picture, longest waiting first) | any |

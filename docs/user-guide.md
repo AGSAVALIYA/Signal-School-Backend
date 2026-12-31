@@ -69,6 +69,14 @@ A button you tap opens into its page, and folds back when you go back. If you do
 - **Marks** shows only your subjects. Choose the class, subject and term, type the grade or marks and **Save**.
   **Add a remark** opens a line for a few words about the child.
   On a computer **Enter** jumps to the next child. The printer sign next to a name opens the report card.
+- **Marks → Results** adds everything up: each child with all subjects, the total, the percent and the attendance. **Orange** means that marks are
+  still missing; tap the subject to enter them. Choose a semester or the **whole year**.
+- **All report cards** opens the cards of the class, one page for each child; **Print / Save PDF** prints them in one go. **Print the list** prints
+  the table on one page, **Download Excel** gives it as a file.
+
+### Roll numbers
+**Students** → choose the class → **Give roll numbers** below the list. Usually only the children without a number get one, after the last. You can also
+number everybody anew: by name, girls first or boys first. A new child gets the next number by itself, and so does every class when a new year begins.
 
 ### Health camp
 - Child's page → **Health** → **Add health check-up**: height, weight, what the doctor found. Tick **Needs a doctor
@@ -115,7 +123,8 @@ certificate. Nothing is deleted. Then tap **Leaving certificate** → **Print** 
   arrows go to the time before and after. **Download Excel** gives the whole of it as a file, **Print / Save PDF** prints it; a
   month of one class fits on one page (A4, lying).
 - **Students → Download Excel**: the children that the list shows at that moment (one class, a search, or all).
-- Child's page → **Open report card** → choose the term → **Print**.
+- **Marks → Results → All report cards**: a whole class in one go. One child: the child's page → **Open report card** → choose the term → **Print**.
+- **Marks → Results** (office: **Results** in the menu): the marks of a class with totals, printed or as Excel.
 
 ## For the principal / admin
 
@@ -146,11 +155,12 @@ adds a child, a teacher, a holiday or a class from every page. The button with t
 
 ### New academic year (once a year)
 **Academic years** → **Start new academic year** and follow the 4 steps: name and dates → classes → children → check and
-create. Classes, subjects, chapters and teachers are taken over from this year. Every class moves up as a whole; open
-**Change single children** for those who stay in the same class, left or completed school.
+create. Classes, subjects, chapters, teachers and activities are taken over from this year. Every class moves up as a whole; open
+**Change single children** to see the attendance and the result of each child, and to choose who stays in the same class, left or completed school.
+When marks are still missing, the first step says so.
 
 Do it any time before the first day, best in April. **The new year starts by itself on its first day**, and the old one
-closes; you do not switch anything. Until then everybody works in the old year as before. **Today** reminds you from 45 days
+closes; you do not switch anything. Every class gets its roll numbers, by name. Until then everybody works in the old year as before. **Today** reminds you from 45 days
 before the end.
 
 - **Made a mistake?** **Academic years** → **Discard and prepare again**. Possible until the new year has begun or a child was

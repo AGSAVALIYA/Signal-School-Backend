@@ -30,11 +30,11 @@ describe('children', () => {
     await as(S.admin).patch(`/students/${bala}`).send({ rollNumber: 2 }).expect(200);
   });
 
-  test('a child who changes the class gives up a roll number that is taken there', async () => {
+  test('a child who changes the class gets the next roll number when the old one is taken there', async () => {
     const [, , chitra, dev] = S.students;
     await dev.enrollment.update({ rollNumber: 3 });
     const moved = await as(S.admin).patch(`/students/${chitra.student.id}`).send({ classSectionId: S.s2.id, rollNumber: 3 });
-    expect([moved.status, moved.body.data.enrollment.rollNumber]).toEqual([200, null]);
+    expect([moved.status, moved.body.data.enrollment.rollNumber]).toEqual([200, 6]);
     await as(S.admin).patch(`/students/${chitra.student.id}`).send({ classSectionId: S.s1.id, rollNumber: 3 }).expect(200);
     await dev.enrollment.update({ rollNumber: 4 });
   });

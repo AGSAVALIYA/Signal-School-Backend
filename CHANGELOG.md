@@ -5,6 +5,16 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Results of a class, roll numbers, and a year change without loose ends
+
+- **Roll numbers by themselves when a new year begins.** Until now every child lost the number with the year, and somebody had to type a new one
+  for each. Classes are numbered by name on the first day; numbers given before stay. `POST /sections/:id/roll-numbers` does it for a class at any
+  time: only for those who have none, or for everybody anew (by name, girls first, boys first). A new child gets the next number.
+- `GET /results`: a class with all subjects, totals, percent and attendance, and which marks are missing; without a class one line for each, with
+  the teacher to ask. Also as Excel. `term=YEAR` adds all terms up.
+- `GET /report-cards?sectionId=`: the cards of a whole class in one answer. Cards have a total, and one of the whole year shows its terms side by side.
+- The plan of the new year says how each child came and learnt (`attendance`, `result`), to decide who moves up. Activities are taken over too.
+
 ### Search, register, order
 
 - `GET /search?q=`: children, staff, classes, subjects, topics, holidays, activities and years in one answer, with one query.
