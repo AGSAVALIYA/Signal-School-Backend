@@ -256,7 +256,8 @@ Give them a **login name** such as `rekha.patil` instead; it works at the login 
 - The numbers: planned topics done, activities, photos, attendance taken, diary notes, and the days at school from the attendance machine.
 - Every activity with its photos. Give one to five stars and write a remark; both are saved by themselves.
 - **Monthly review:** stars and a remark for each of the seven points of the school (syllabus completed, innovation, quality of teaching, bond with the children, contact with
-  parents, part in the programmes of the organisation, commitment to the goals of Signal Shala). The average is worked out. Choose **Month** to see it. Printed before anything
+  parents, part in the programmes of the organisation, commitment to the goals of Signal Shala). The average is worked out. Choose **Month** to see it. The trust owner changes the points under
+  **Change points**: add, rename, move, remove and bring back, for all schools at once. Months that were rated before keep what they had. Printed before anything
   is filled in, it is an empty form to fill in by hand.
 - **Print** makes a report with all photos, also to save as PDF. Without **Print ratings and remarks** it can be given to the teacher. **Excel** has everything as a table.
 

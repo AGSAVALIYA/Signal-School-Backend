@@ -5,6 +5,11 @@ All notable changes to the Signal School API. Dates are release dates; the forma
 
 ## Unreleased
 
+### Points of the monthly review
+
+- **`GET` and `PUT /teacher-work/points`**: the trust adds, renames, reorders and removes the points a month is judged on. Kept in the settings of the trust, no migration. A report
+  says its `points`; removed ones stay in the months that were rated on them.
+
 ### Report cards for every class
 
 - Three more printed cards of the school: `jkg` (Nursery, Junior KG), `low` (Std 1–4) and `mid` (Std 5–7). `reportForm` of a section says which one it has; what was filled in stays.

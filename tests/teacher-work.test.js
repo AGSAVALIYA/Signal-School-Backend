@@ -218,6 +218,49 @@ describe('what the school thinks of it', () => {
     await put({ points: { syllabus: { rating: 5 } } }, A.teacher).expect(403);
   });
 
+  test('the trust changes the points: add, rename, reorder, remove, and bring back', async () => {
+    const points = async (who = A.owner) => (await as(who).get('/teacher-work/points').expect(200)).body.data;
+    const save = (list, who = A.owner) => as(who).put('/teacher-work/points').send({ points: list });
+    const judgeMonth = (body) => as(A.admin).put(`/teacher-work/${A.teacher.user.id}/months/${month()}`).send({ points: body });
+    const start = await points(A.admin);
+    expect(start.map((p) => p.key)).toEqual(['syllabus', 'innovation', 'teaching', 'children', 'parents', 'programmes', 'goals']);
+    await judgeMonth({ parents: { rating: 2, remark: 'Calls nobody' }, syllabus: { rating: 4 } }).expect(200);
+
+    // Without parents, with a new one in front and another name for the first.
+    const rest = start.filter((p) => p.key !== 'parents').map(({ key }) => (key === 'syllabus' ? { key, name: 'Topics done' } : { key }));
+    const { body } = await save([{ name: ' Comes on time ' }, ...rest]).expect(200);
+    expect(body.data.map((p) => [p.name, p.removed])).toEqual([
+      ['Comes on time', false],
+      ['Topics done', false],
+      ...Array(5).fill([null, false]),
+      [null, true],
+    ]);
+    const [added] = body.data;
+    await judgeMonth({ [added.key]: { rating: 5 } }).expect(200);
+    // What was judged before is still there, and counts.
+    const data = await report();
+    expect(data.points).toEqual(body.data);
+    expect(data.reviews[0]).toMatchObject({ rating: 3.7, points: { parents: { rating: 2, remark: 'Calls nobody' }, [added.key]: { rating: 5 } } });
+    expect(await sheets(`/teacher-work/${A.teacher.user.id}?month=${month()}&format=xlsx`)).toContainEqual(['Review of the month', 10]);
+
+    // It comes back with what belongs to it; another trust has its own list.
+    const back = await save(body.data.map(({ key, name }) => ({ key, name }))).expect(200);
+    expect(back.body.data.every((p) => !p.removed)).toBe(true);
+    const B = await makeSchool('B');
+    expect((await points(B.owner)).map((p) => p.name)).toEqual(Array(7).fill(null));
+    await as(B.owner)
+      .put(`/teacher-work/${B.teacher.user.id}/months/${month()}`)
+      .send({ points: { [added.key]: { rating: 5 } } })
+      .expect(400);
+    await save([{ key: 'goals' }, { key: added.key, name: 'x' }], B.owner).expect(400);
+
+    for (const wrong of [[], [{ name: '' }], [{}], [{ key: 'nonsense' }], [{ key: added.key }], [{ name: 'x'.repeat(121) }]]) await save(wrong).expect(400);
+    expect(await code(save([{ name: 'Same' }, { name: 'same' }]))).toBe('DUPLICATE');
+    expect(await code(save([{ key: 'goals' }, { key: 'goals', name: 'Twice' }]))).toBe('DUPLICATE');
+    await save([{ name: 'x' }], A.admin).expect(403);
+    await as(A.teacher).get('/teacher-work/points').expect(403);
+  });
+
   test('stays when the teacher takes the tick back, without the teacher noticing', async () => {
     await taught(A.teacher, [A.topic], { photoIds: await photoIds(A.teacher) }).expect(200);
     const [work] = (await report()).works;

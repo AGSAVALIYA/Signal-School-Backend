@@ -126,7 +126,7 @@ Status: ✅ implemented and covered by automated tests (API tests in `tests/`, b
 | US-60 | As an owner I **compare my schools** | Students, teachers, 30-day attendance %, syllabus % per school; open, add, close and reopen schools | ✅ |
 | US-61 | As an owner I **add a school** and switch between schools | Every owner gets access to the new school; data never mixes between schools or trusts | ✅ |
 | US-63 | As a teacher I **show what we did** when I mark a topic as done | One to three photos are needed, for one or all classes at once; sent while I write, again with a tap when one fails; all my work with photos under Me | ✅ |
-| US-64 | As a principal I **judge the work of each teacher** | Report by day, week, month: numbers, every activity with photos, stars and remarks (never seen by teachers), a monthly review on seven points, PDF with photos, Excel | ✅ |
+| US-64 | As a principal I **judge the work of each teacher** | Report by day, week, month: numbers, every activity with photos, stars and remarks (never seen by teachers), a monthly review on points that the trust chooses, PDF with photos, Excel | ✅ |
 | US-62 | As a principal I **see when each teacher came and went** | Attendance machine sends punches by itself; in, out, in between and hours per day, week, month or person; print and Excel; people of the machine are linked with the staff once, also for old punches; apart from the children's attendance | ✅ |
 
 ## Quality stories (apply to every screen)

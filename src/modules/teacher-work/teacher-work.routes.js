@@ -14,7 +14,7 @@ const { badRequest, forbidden, notFound } = require('../../utils/errors');
 const { frameOf } = require('../attendance/register.service');
 const works = require('./works.service');
 const svc = require('./report.service');
-const { KEYS, ratingOf } = require('./points');
+const { MOST: MOST_POINTS, pointsOf, savePoints, ratingOf } = require('./points');
 
 const id = z.object({ id: z.coerce.number().int() });
 const time = { month: zMonth.optional(), from: zDate.optional(), to: zDate.optional() };
@@ -112,9 +112,29 @@ const send = (res, file) => res.attachment(file.name).type('xlsx').send(file.bod
 router.get('/teacher-work', may, yearScope({ required: false }), validate({ query: z.object({ ...time, format }) }), async (req, res) => {
   const frame = frameOf(req.v.query);
   const data = await svc.overview(req, req.year, frame);
-  if (req.v.query.format === 'xlsx') return send(res, await svc.overviewFile(data, frame));
+  if (req.v.query.format === 'xlsx') return send(res, await svc.overviewFile(req, data, frame));
   return res.json({ data });
 });
+
+// The points of the monthly review. They belong to the trust, like the roles: the same in all its schools, and only owners change them.
+router.get('/teacher-work/points', may, async (req, res) => res.json({ data: await pointsOf(req) }));
+router.put(
+  '/teacher-work/points',
+  requirePerm('org.manage'),
+  validate({
+    body: z.object({
+      points: z
+        .array(z.object({ key: z.string().max(40).nullish(), name: z.string().trim().min(1).max(120).nullish() }))
+        .min(1)
+        .max(MOST_POINTS),
+    }),
+  }),
+  async (req, res) => {
+    const data = await savePoints(req, req.v.body.points);
+    await audit(req, 'work.points', { entityType: 'organization', entityId: req.school.organizationId, after: { points: data } });
+    res.json({ data });
+  },
+);
 
 async function member(req, userId) {
   const membership = await m.UserSchool.findOne({ where: { userId, schoolId: req.school.id }, include: [m.User] });
@@ -147,12 +167,14 @@ router.put(
   may,
   validate({
     params: id.extend({ month: zMonth }),
-    body: z.object({ rating: rating.optional(), remark, points: z.object(Object.fromEntries(KEYS.map((key) => [key, point.optional()]))).optional() }),
+    body: z.object({ rating: rating.optional(), remark, points: z.record(z.string().max(40), point).optional() }),
   }),
   async (req, res) => {
     const { user } = await member(req, req.v.params.id);
     const { month } = req.v.params;
     const { body } = req.v;
+    const known = new Set((await pointsOf(req)).map((p) => p.key));
+    if (Object.keys(body.points ?? {}).some((key) => !known.has(key))) throw badRequest('VALIDATION', { fields: { points: 'INVALID' } });
     const where = { schoolId: req.school.id, userId: user.id, month };
     const review = await m.sequelize.transaction(async (transaction) => {
       await m.TeacherReview.bulkCreate([where], { ignoreDuplicates: true, transaction });

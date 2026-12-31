@@ -6,7 +6,7 @@ const { safeName } = require('../../utils/http');
 const { rolesOf, withPermissions } = require('../roles/roles.service');
 const staffAttendance = require('../staff-attendance/staffAttendance.service');
 const { WITH, plain, select } = require('./works.service');
-const { POINTS, KEYS, ratingOf } = require('./points');
+const { pointsOf, titleOf, ratingOf } = require('./points');
 
 // What the teachers did in some time, and what the school thinks of it: only for those with the right `work.review`.
 const round = (n) => (n === null ? null : Math.round(Number(n) * 10) / 10);
@@ -106,6 +106,7 @@ async function report(req, year, frame, user, membership) {
       // From the attendance machine, when the person is linked there.
       attendance: present?.linked ? present.totals : null,
     },
+    points: await pointsOf(req),
     reviews: reviews.map((r) => ({ month: r.month, rating: ratingOf(r), remark: r.remark, points: r.points })),
     works: await Promise.all(
       works.map(async (w) => ({
@@ -123,7 +124,8 @@ async function report(req, year, frame, user, membership) {
 // ---- Excel ----
 const nameOf = ({ month, from, to }) => month ?? `${from}-to-${to}`;
 
-async function overviewFile(rows, frame) {
+async function overviewFile(req, rows, frame) {
+  const points = (await pointsOf(req)).filter((p) => !p.removed || rows.some((r) => r.points[p.key]));
   const sheet = {
     name: 'Teachers',
     filter: true,
@@ -137,7 +139,7 @@ async function overviewFile(rows, frame) {
       ['Topics planned', 15],
       ['Topics taught', 14],
       ['Review of the month', 20],
-      ...KEYS.map((key) => [POINTS[key], 24]),
+      ...points.map((p) => [titleOf(p), 24]),
     ],
     rows: rows.map((r) => [
       r.name,
@@ -149,7 +151,7 @@ async function overviewFile(rows, frame) {
       r.planned,
       r.done,
       r.monthRating,
-      ...KEYS.map((key) => r.points[key]),
+      ...points.map((p) => r.points[p.key]),
     ]),
   };
   return { name: safeName(`teachers-work-${nameOf(frame)}.xlsx`), body: await xlsx([sheet]) };
@@ -216,7 +218,7 @@ async function reportFile(data) {
       ['Remark', 60],
     ],
     rows: data.reviews.flatMap((r) => [
-      ...KEYS.map((key) => [r.month, POINTS[key], r.points[key]?.rating, r.points[key]?.remark]),
+      ...data.points.filter((p) => !p.removed || r.points[p.key]).map((p) => [r.month, titleOf(p), r.points[p.key]?.rating, r.points[p.key]?.remark]),
       [r.month, 'The whole month', r.rating, r.remark],
     ]),
   };

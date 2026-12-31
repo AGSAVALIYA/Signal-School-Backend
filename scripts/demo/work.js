@@ -3,7 +3,8 @@ const sharp = require('sharp');
 const m = require('../../src/db/models');
 const storage = require('../../src/utils/storage');
 const { addDays, todayIn } = require('../../src/utils/dates');
-const { KEYS } = require('../../src/modules/teacher-work/points');
+
+const KEYS = ['syllabus', 'innovation', 'teaching', 'children', 'parents', 'programmes', 'goals'];
 
 const WALL = ['#F6E7C8', '#DCEBF5', '#E6F2DC', '#F8DFD6'];
 const SHIRT = ['#4F86C6', '#7FB3E6', '#3E6FA8', '#8EC5FF'];
